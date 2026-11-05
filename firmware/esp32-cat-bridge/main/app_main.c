@@ -20,6 +20,14 @@
 #if CONFIG_BRIDGE_BOARD_S3
 #include "iq_dsp.h"
 #include "status_display.h"
+#include "time_sync.h"
+#include "ft8_rx.h"
+#include "ft8_tx.h"
+#include "ft8_auto.h"
+#include "qso_log.h"
+#include "psk_report.h"
+#include "tx_control.h"
+#include "log_ring.h"
 #endif
 #include "audio_ws.h"
 #include "bridge_settings.h"
@@ -38,6 +46,9 @@
 static const char *TAG = "app_main";
 
 void app_main(void) {
+#if CONFIG_BRIDGE_BOARD_S3
+    log_ring_start();         // first: the console log kept for GET /log, boot included
+#endif
     ESP_LOGI(TAG, "esp32-cat-bridge starting");
 
     bridge_settings_init();   // NVS init — must run before anything reads persisted settings
@@ -48,6 +59,9 @@ void app_main(void) {
     pa_watchdog_start();       // after led_status_start() — calls led_status_set_pa_emergency()
     wifi_net_start();
     ws_server_start();
+#if CONFIG_BRIDGE_BOARD_S3
+    log_ring_register();      // GET /log, as early as the server exists
+#endif
     audio_ws_start(ws_server_get_httpd()); // needs ws_server's httpd handle — after ws_server_start()
     audio_sniff_start(ws_server_get_httpd()); // read-only mic-to-radio tap — see audio_sniff.h
     http_control_start();     // needs ws_server's httpd handle — after ws_server_start()
@@ -61,6 +75,13 @@ void app_main(void) {
     io_routing_start(ws_server_get_httpd());  // /capabilities, /routing — after the audio backend and iq_dsp exist
 #if CONFIG_BRIDGE_BOARD_S3
     status_display_start(ws_server_get_httpd());  // the edge-mounted LCD — draws what the modules above measure
+    time_sync_start();        // SNTP + /time; after the converters, which need the internal RAM first
+    ft8_rx_start();           // FT8 receiver + decode benchmark (ft8_rx.h) — after the audio backend
+    ft8_tx_start();           // FT8 transmitter, one message by hand (ft8_tx.h)
+    qso_log_start();          // the QSO log in flash (qso_log.h)
+    ft8_auto_start();         // automatic QSOs, off at boot (ft8_auto.h)
+    tx_control_start();       // who may transmit: the bridge or its clients (tx_control.h)
+    psk_report_start();       // PSK Reporter uploads of what the receiver hears (psk_report.h)
 #endif
 
 

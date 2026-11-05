@@ -623,11 +623,13 @@ Raw 96 kHz I/Q is about 375 KB/s per listener, too much for Wi-Fi. The S3 sends 
 - **Web app:** it detects this from `/info` (`iq_spectrum` + `iq_passband`). It then reads these two streams, sends its passband centre, I/Q correction and DC removal to the bridge, and demodulates at 0 Hz. Imbalance correction isn't available in this mode. Any other bridge keeps the raw `/iq-data` path.
 - **Test signal:** until the WM8782 is wired, `"source":"test"` feeds a synthetic signal: tones at +5000 Hz (−20 dBFS), −12000 Hz (−40 dBFS) and +20300 Hz (−60 dBFS).
 
+
+**Turning I/Q processing off** (`POST /iq-config {"enabled":false}`, or the switch on the `/ft8` page) is saved and applied by a restart: none of its buffers, filter or tasks start, which frees about 60 KB of internal RAM (13.5 KB free with it, 73 KB without, measured 2026-11-04 with the FT8 receiver and transmitter running). The I/Q streams stay silent and the LCD's spectrum view says I/Q OFF. For the standalone FT8 station, which does not use it. `GET /iq-config` reports `enabled`.
 #### S3: status LCD (0.13.0)
 
 A Nokia 5110 module (PCD8544, 84 × 48) on the board edge beside J3 (`hardware/bridge-s3/wiring.md` section 11): SPI2 at 4 MHz, LED 43, CLK 44, DIN 1, D/C 2, RST 42, CE 41. `main/status_display.c` redraws it 5 times a second on core 0; `main/lcd_gfx.c` has the fonts, shapes and pixel icons.
 
-- **Views:** radio (frequency, mode, RX/TX, S-meter), spectrum (from the bridge's own I/Q FFT), levels (peak meters on the WM8782, PCM1808 and PCM5102A), TX (slots, playback, DAC level, last TX report), system (CPU per core, RAM, PSRAM, temperature, uptime) and network (RSSI history, clients, IP, CAT traffic). One shows at a time, picked on the control page or auto-cycled.
+- **Views:** radio (frequency, mode, RX/TX, S-meter), spectrum (from the bridge's own I/Q FFT), levels (peak meters on the WM8782, PCM1808 and PCM5102A), TX (slots, playback, DAC level, last TX report), system (CPU per core, RAM, PSRAM, temperature, uptime), network (RSSI history, clients, IP, CAT traffic) and FT8 RX (the bridge's own FT8 receiver, below). One shows at a time, picked on the control page or auto-cycled.
 - **While transmitting:** the glass switches to the TX view (or a client view registered with `focus_on_tx`) at key-down and goes back to the previous view 2 s after key-up, unless another view was picked meanwhile. Auto-cycle pauses meanwhile.
 - **Overlays:** PA emergency, Wi-Fi setup (AP fallback), firmware or page upload progress, TUNE while the radio is keyed in CW (the web app's TUNE carrier: band, frequency, seconds on; "TUNE DRY" in diagnostic mode), and Last TX for 6 s after key-up (the radio's `TA` report, judged like the web app's chip).
 - **Memory:** the radio and DSP come first. `iq_dsp_start()` builds its passband FIR before the converters and the LCD start (`/iq-config` reports `fir_memory`). The LCD starts last, and its stack and frame buffers sit in PSRAM, so it takes about 1.5 KB of internal RAM.
@@ -650,6 +652,109 @@ A Nokia 5110 module (PCD8544, 84 × 48) on the board edge beside J3 (`hardware/b
 **A client view's picture:** rows 8–47 of the frame, 420 bytes in the controller's layout (5 banks of 84 column bytes, bit 0 at the top). Row 8 is drawn over by the title bar, so the client's own drawing starts at row 9. Ids are 1–23 of `a-z 0-9 - _`; registering an id already in use takes it over (a reloaded page replaces its view). Titles are drawn in the tiny font: capitals, digits, space and `- . : / + %`.
 
 The module on this board ignores the contrast command (its contrast is fixed in hardware; checked with raw commands on 2026-10-28), so the page has no contrast controls. The firmware still sends `contrast`/`bias` at start-up, as a genuine PCD8544 expects.
+
+#### S3: clock (NTP, 0.14.0)
+
+The bridge has no RTC chip, so it takes its time from NTP (`main/time_sync.c`): it asks at start-up and every 15 minutes. The first answer after boot sets the clock; later ones are slewed in (`adjtime`, about 1 ms per 64 ms), so the clock never jumps. Standalone FT8 (`doc/plans/standalone-ft8/PLAN.md`) will need it synced within the last hour to transmit. The control page's Status card shows the clock, the last sync and the server, with a button to change the server.
+
+| Endpoint | What |
+|---|---|
+| `GET /time` | `synced`, `ok` (synced within the last hour), `now_ms` (UTC), `server`, `last_sync_age_s`, `last_offset_ms` (NTP time minus the clock at the last sync), `last_stepped` (that sync set the clock), `slewing_ms` (correction still being applied), `syncs`, `interval_s`, `max_age_s` |
+| `POST /time` | `{"server":"a.st1.ntp.br"}`: a host name or IPv4 address, saved. `""` restores `pool.ntp.org`. `{"utc_offset_min":-180}`: local time for the times the bridge shows (the LCD), saved; the clock and the API stay UTC |
+
+#### S3: FT8 receiver (0.14.0)
+
+Phases 0 and 1 of standalone FT8 (`doc/plans/standalone-ft8/PLAN.md`, results there): ft8_lib (`lib/ft8_lib`, built `-O2`, its allocations in PSRAM through `main/ft8_psram.h`) decoding on the bridge, every window, with no computer. `main/ft8_rx.c` takes the `/audio` source (`/audio-source`: PCM1808 or WM8782), builds the spectrogram block by block as the audio arrives, aligned to the NTP clock, then decodes the best 60 candidates on two workers (core 1, and a helper on core 0): done about 1.2 s after each window ends. The audio clock's drift against NTP is measured every window and corrected (skipped or padded samples) past 30 ms. It waits for NTP after boot.
+
+**The FT8 RX view** on the LCD: the state (RX, DEC while decoding, NTP?, NO AUDIO, BENCH, OFF), local time (`utc_offset_min`) and the window as a filling dial; the newest window's decodes, the stations heard in 10 minutes, the mean DT (less the nominal 0.5 s); a graph of the decodes in each window, newest on the right (about 18 minutes), with its scale on the left (the peak, and 0); how long after the window's end the decode finished, against the 1.5 s budget (the tick; the bar blinks past it) and the window count; then the newest window's messages in turn.
+
+| Endpoint | What |
+|---|---|
+| `GET /ft8` | **The receiver's page**, from the storage partition (`spiffs_data/ft8.html`, `ft8.js`): live messages (CQs, calls to your call, sign-offs in their own colours; a filter and CQ only), stations heard in 10 minutes with their grids, and charts of the last 80 windows (decodes and candidates, decode time against the 1.5 s budget, mean DT), with each window's figures on hover. Times in the browser's time zone; a button sets the LCD's to the same. Linked from the control page |
+| `GET /ft8/decodes` | `on`, `state`, `clock_ok`, `windows`, `stations_10min`, `mean_dt`, `recent`: the last 4 windows, newest first, each with its timings, `dropped` samples, `drift_ms` and `messages` (`dt`, `hz`, `score`, `text`); and `history`: the last 80 windows, oldest first, as `[utc, decoded, candidates, used, after_ms, dt_ms, drift_ms]` |
+| `POST /ft8/rx` | `{"on":true\|false}`, saved; on by default |
+
+The phase 0 benchmark shares the decoder: a run pauses the receiver after its current window, and the receiver resumes after the run.
+
+| Endpoint | What |
+|---|---|
+| `POST /ft8-bench?live=N` | Decode N (1–40) consecutive live windows of the `/audio` source (`/audio-source`), aligned to the NTP clock. `&end_s=` (12.5–15) decodes early, on the first S seconds |
+| `POST /ft8-bench` | Body: a WAV (12 kHz, mono, 16-bit, up to 15 s), decoded once |
+| either, `&cands=N&iters=N&cores=1\|2` | The best N candidates (default 60), LDPC iterations (25), workers (2); they stay, for the receiver too, until a reboot |
+| `POST /ft8-bench?stop=1` | Stop a live run after the current window |
+| `GET /ft8-bench` | State, settings, per window the timings (`stft_ms`, `find_ms`, `ldpc_ms`, `done_at_s` after the window start), `dropped` samples, memory, and the newest window's messages |
+| `GET /ft8-bench/wav` | The last complete live window (the receiver's or a run's) as a WAV: replay it with `POST /ft8-bench`, or decode it elsewhere to compare |
+
+#### S3: FT8 transmitter, by hand (0.14.0)
+
+Phase 2 of standalone FT8: `main/ft8_tx.c` sends one message the bridge encodes itself (ft8_lib, standard messages), synthesized as GFSK at 16 kHz into TX slot 3. It keys the radio over CAT (`TX;`, confirmed by the radio's `TX0`) at the window boundary, starts the audio 0.5 s in (DT 0), and un-keys (`RX;`, retried until `RX0`). A timer un-keys at 13.3 s whatever happens. Meanwhile the receiver decodes the TX loop (the PCM1808's right channel) instead of the `/audio` source, so each transmission is checked by its own decode (DT and Hz) when the TX audio is routed to the loop (loop mode: the PCM5102A into the PCM1808, not the radio). The radio's TX audio report (`TA`) is kept too; one saying no audio reached the radio blocks on-air TX until a dry run shows audio again. **Dry run** (the default) puts the radio in diagnostic mode (`DG1`): its whole TX path runs, with no RF.
+
+Refused, with the reason, before anything keys: no station call, a message not from it, NTP not synced or the band's median DT beyond ±0.5 s (once 10 messages are in, so one station's bad clock does not count), the dial off 7.074/21.074 MHz or not USB, audio outside 200–2900 Hz, on air with nothing decoded in 10 minutes, or anything else transmitting.
+
+| Endpoint | What |
+|---|---|
+| `GET`/`POST /ft8/station` | `{"call":"PU7FTW","grid":"HI22"}`, saved (grid sent as 4 characters) |
+| `POST /ft8/tx` | `{"msg":"CQ PU7FTW HI22","hz":1500,"parity":"next"\|"even"\|"odd","dry":true}`; `{"stop":true}` un-keys now |
+| `GET`/`POST /ft8/radio` | The dial: `{"band":"40m"\|"15m"}` (the FT8 dials), `{"hz":21074000}`, `{"mode":"USB"}`; refused while keyed; confirmed by the radio's read-back. `GET`: `vfo_hz`, `mode`, `usb`, `keyed`, `diag` |
+| `GET /ft8/tx` | `state` (idle, scheduled, keying, sending, finishing, done, failed), `error`, the job, `ptt_confirmed`, `rx_confirmed`, `audio_late_ms`, `ta` (the radio's report), `own_decode` (DT, Hz), and what the radio last said (`vfo_hz`, `mode`, `keyed`, `diag`) |
+
+The `/ft8` page has the same as a panel (dry run ticked by default; on air asks first).
+
+#### S3: automatic FT8 QSOs and the QSO log (0.14.0)
+
+Phases 3 and 4 of standalone FT8. `main/ft8_seq.c` is the QSO sequencer, pure logic with host tests (`test/run.sh`). Automation uses its **run** mode only: it calls CQ once every N minutes (10 by default, `cq_every_min`; 0 for every window of its half), listens between, and works the strongest station that answers, even minutes after the CQ; **it never answers a CQ by itself** (the sequencer's pounce and alternate modes are kept, tested, unused). Standard messages only, one QSO at a time; a step repeated 6 times without the expected answer drops the QSO; 12 unanswered CQs pause CQing for 5 minutes. Reports are the receiver's SNR estimate (signal against the window's median noise, in 2500 Hz).
+
+`main/ft8_auto.c` feeds it every window the receiver decodes (not the bridge's own TX windows) and queues its answer for the next window; meanwhile the receiver decodes early, at 14 s, so the answer starts on time. Off at every boot; once started it runs until stopped. The dial changed at the radio stops it; so does a transmission refused for a fault (no audio at the radio, keying not confirmed, the dial or mode wrong), with its reason. A refusal for a passing condition (the band's DT, nothing decoded lately, something else transmitting, too late for the window) only skips that transmission; the status says so, and the next CQ or QSO step tries again. **Dry** (the default) holds the radio's diagnostic mode for the whole session (no RF) and logs nothing.
+
+**The band schedule** (`main/band_sched.c`, host-tested; on by default): 15 m from 1 h after sunrise to 1 h before sunset at the station's grid (NOAA's solar formulas), 40 m otherwise. At each change, and once when automation starts: a QSO in progress may finish (up to 2 minutes); the dial is set and read back; **TUNE** as the web app's (CW, `TU1`, a 5 s carrier, un-keyed, `TU0`, back to USB, each step confirmed; skipped in dry sessions, since it is RF); the **TX level calibration** of the web app (dry: diagnostic mode, the test tone, two keyed 2.2 s windows and a check), starting from the band's last level and saving the new one per band; then two windows of listening before the first CQ. Any failed step stops automation, with what failed. With the schedule on, a band where nothing was decoded for 10 minutes is listened to rather than called on.
+
+`main/qso_log.c` keeps the log: append-only ADIF records in 256-byte slots with a CRC, in a `qsolog` partition (1 MB at 0xC00000, in `partitions_s3.csv`; registered at run time on boards whose table predates it). 4096 records; a record is written once, right after its QSO.
+
+| Endpoint | What |
+|---|---|
+| `GET /ft8/auto` | `on`, `dry`, `mode`, `tx_hz`, `cq_even`, the QSO in progress (`step`, `them`, `tries`), `last_tx`, `why` (the last decision), `stopped_because`, `qsos` this session, `log_count`, `dial_hz` |
+| `POST /ft8/auto` | `{"on":true,"dry":true,"tx_hz":1500,"cq":"even"\|"odd"}`; `{"on":false}`; `{"cq_every_min":10}` (saved); the band schedule: `{"schedule":true\|false}`, `{"after_min":60}`, `{"before_min":60}` (saved) |
+| `POST /ft8/auto` `{"answer":"ZS6ABC","grid":"KG33","window":N,"snr":-12}` | A CQ picked by hand (the ↩ by a CQ on the `/ft8` page): your call in the next window of the other half of the minute, the QSO carried through and logged; refused while a QSO runs. With automation off, the page sends one message from the transmit panel instead |
+| `GET /ft8/auto` → `schedule` | `on`, `after_min`, `before_min`, `band_now` (the band it wants), today's `day_from`/`day_until` and `next_switch` (UTC seconds), `switching`, `listening_s`, `note` (the last band change) |
+| `GET /ft8/log?last=N` | `count`, `capacity`, and the newest N records (ADIF text) |
+| `GET /ft8/log.adi` | The whole log as an ADIF file |
+
+The `/ft8` page has an Automatic QSOs panel (dry ticked by default; on air asks first) and the log with its ADIF download; the FT8 RX LCD view shows automation's status on its bottom line while it runs.
+
+#### S3: TX control, the bridge or the web app (0.14.0)
+
+Who may transmit through the bridge (`main/tx_control.c`), set by hand and saved; every RF path is held to it, since all go through the bridge. **Bridge:** a client's CAT `TX` commands are dropped before the radio (the client gets `?;`, so its confirmation fails at once), `POST /tx-play` is refused; `RX;` always passes. **Client** (the web app): the bridge's transmitter refuses everything and automatic QSOs cannot start. Switching is refused while anything is keyed or queued, and to the web app while the bridge's automation runs. The web app reads it (`src/lib/cat/bridgeTxControl.ts`): its PTT and TUNE refuse with the reason while the bridge holds control, and a "TX: bridge / TX: this app" chip next to PTT hands it over; the `/ft8` page has the same switch.
+
+| Endpoint | What |
+|---|---|
+| `GET /tx-control` | `owner` (`bridge` or `client`), `keyed` |
+| `POST /tx-control` | `{"owner":"bridge"\|"client"}` |
+
+#### S3: the console log over Wi-Fi
+
+`GET /log`: the last 16 KB of the console log (ESP_LOG output kept in a PSRAM ring, boot included), for a bridge out of USB reach. It found why the FT8 transmitter, automation and PSK uploads did not start with I/Q processing on (internal RAM at boot); now the I/Q test-signal task starts only when its source is picked and the PSK task's stack is in PSRAM, and all of it starts with I/Q at 96 kHz (13.6 KB internal free).
+
+#### S3: never RF in two consecutive windows
+
+The operator's rule, in the transmitter (`main/ft8_tx.h`, `FT8_TX_MIN_GAP_MS`): an RF key-down at least 20 s after the last one, whatever asks: automation, a manual send, a CQ answered by hand, the band change's TUNE carrier. That allows FT8's normal cadence (every other window, odd or even) and refuses the next window. Dry runs and the dry TX level calibration (no RF) do not count. A band change waits for it before its TUNE.
+
+#### S3: PSK Reporter uploads (0.14.0)
+
+`main/psk_report.c` reports what the receiver hears to PSK Reporter, as the web app does (`src/lib/ft/pskreporter/ipfix.ts`, `spotQueue.ts`: the same IPFIX templates and rules), but straight over UDP to `report.pskreporter.info:4739`: the sender of each message (not hashed calls, your own call or the bridge's own TX windows), at the dial plus its audio offset, with its grid when the message carries one, the bridge's SNR estimate; one packet every 5 minutes with ±30 s of jitter, each callsign at most once per 5 minutes, the templates in the first 3 packets and then hourly; the receiver record is the station call, grid and "Signal-Decoder bridge <version>". Off by default; with the web app reporting under the same call, keep only one on.
+
+| Endpoint | What |
+|---|---|
+| `GET /ft8/psk` | `on`, `queued`, `packets`, `spots`, `last_sent`, `last_error` |
+| `POST /ft8/psk` | `{"on":true\|false}` (saved; the first packet a minute after); `{"test":true}`: the queue as it is to the test listener (port 14739), nothing consumed |
+
+#### S3: crash dumps over Wi-Fi
+
+`GET /coredump` returns the last crash's core dump (404 when there is none); `POST /coredump` erases it. Decode it against the ELF of the build that crashed:
+
+```sh
+curl -o core.bin http://<bridge>/coredump
+esp-coredump --chip esp32s3 info_corefile -t raw -c core.bin build-s3/esp32-cat-bridge.elf
+```
 
 #### S3: tuner and frequency-module serial lines
 

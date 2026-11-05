@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FT8 receiver</title>
+<link rel="icon" href="data:,">
+<style>
+:root {
+  color-scheme: light dark;
+  --fg: #1b1d21;
+  --fg2: #5b6270;
+  --muted: #8a909c;
+  --bg: #f4f5f7;
+  --card: #ffffff;
+  --border: #dde0e5;
+  --grid: #eceef1;
+  --mark: #2a6fdb;
+  --mark2: #9bb8ea;
+  --good: #23864a;
+  --warn: #b26b00;
+  --bad: #c0392b;
+  --cq: #1f7a44;
+  --tome: #b4490a;
+  --tome-bg: #fff1e6;
+  --row-hover: #f2f5fb;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fg: #e6e8eb;
+    --fg2: #a9b0bc;
+    --muted: #7a818d;
+    --bg: #14161a;
+    --card: #1e2126;
+    --border: #30343b;
+    --grid: #282c32;
+    --mark: #6ea2ff;
+    --mark2: #3d5a8c;
+    --good: #4cc27a;
+    --warn: #e0a33a;
+    --bad: #ef6b5d;
+    --cq: #5fd08d;
+    --tome: #ff9d5c;
+    --tome-bg: #3a2515;
+    --row-hover: #252a31;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  padding: 16px;
+  max-width: 1400px;
+  margin-inline: auto;
+  font: 14px/1.4 system-ui, -apple-system, sans-serif;
+  color: var(--fg);
+  background: var(--bg);
+}
+a { color: var(--mark); }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 14px; }
+h1 { font-size: 18px; margin: 0; }
+h2 { font-size: 13px; margin: 0 0 8px; color: var(--fg2); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+.badge { padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; border: 1px solid currentColor; }
+.badge.listening { color: var(--good); }
+.badge.decoding { color: var(--mark); }
+.badge.waiting_for_clock, .badge.benchmark { color: var(--warn); }
+.badge.no_audio, .badge.off, .badge.down { color: var(--bad); }
+.clock { font-variant-numeric: tabular-nums; font-size: 16px; font-weight: 600; }
+.window { flex: 0 0 120px; height: 6px; border-radius: 3px; background: var(--grid); overflow: hidden; }
+.window > div { height: 100%; width: 0; background: var(--mark); }
+.spacer { flex: 1; }
+button, input[type=text] {
+  font: inherit; color: var(--fg); background: var(--card); border: 1px solid var(--border);
+  border-radius: 6px; padding: 4px 10px;
+}
+button { cursor: pointer; }
+button:hover { border-color: var(--mark); }
+.card { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-bottom: 12px; }
+.tile .v { font-size: 22px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.tile .k { font-size: 12px; color: var(--fg2); }
+.tile .s { font-size: 12px; color: var(--muted); }
+.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 10px; margin-bottom: 12px; }
+.chart svg { width: 100%; height: 120px; display: block; overflow: visible; }
+.chart .sub { font-size: 12px; color: var(--muted); margin: -4px 0 6px; }
+.main { display: grid; grid-template-columns: minmax(0, 3fr) minmax(240px, 1fr); gap: 10px; }
+@media (max-width: 800px) { .main { grid-template-columns: 1fr; } }
+.tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+.tools label { font-size: 13px; color: var(--fg2); display: flex; gap: 6px; align-items: center; }
+.tools input[type=text] { width: 9em; }
+.scroll { max-height: 60vh; overflow: auto; }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+th { text-align: left; font-size: 12px; color: var(--fg2); font-weight: 600; position: sticky; top: 0; background: var(--card); padding: 4px 6px; border-bottom: 1px solid var(--border); }
+td { padding: 3px 6px; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+td.num, th.num { text-align: right; }
+td.num { color: var(--fg2); }
+td.num.strong { color: var(--good); font-weight: 600; }
+td.num.weak { color: var(--muted); }
+td.num.off { color: var(--warn); font-weight: 600; }
+td.grid { color: var(--fg2); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+b.cqw { color: var(--cq); }
+.cqmark { font-size: 10px; font-weight: 700; color: var(--cq); border: 1px solid currentColor; border-radius: 3px; padding: 0 3px; }
+td.msg { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+tr:hover td { background: var(--row-hover); }
+tr.cq td.msg { font-weight: 600; }
+tr.tome td { background: var(--tome-bg); }
+tr.tome td.msg { color: var(--tome); font-weight: 650; }
+tr.end td.msg { opacity: 0.6; }
+tr.newwin td { border-top: 1px solid var(--border); }
+tr.own td.msg { font-style: italic; }
+button.answer { font-size: 12px; line-height: 1; padding: 1px 6px; margin-left: 6px; color: var(--cq); border-color: var(--cq); background: transparent; }
+button.answer:hover { background: var(--cq); color: var(--card); }
+.tag { font-size: 11px; font-weight: 600; color: var(--mark); border: 1px solid currentColor; border-radius: 4px; padding: 0 4px; margin-right: 6px; font-style: normal; }
+.tx { margin-bottom: 12px; }
+.tx .row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-bottom: 8px; }
+.tx label { font-size: 13px; color: var(--fg2); display: flex; gap: 6px; align-items: center; }
+.tx input[type=text].wide { width: 18em; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.tx input[type=number] { width: 6em; font: inherit; color: var(--fg); background: var(--card); border: 1px solid var(--border); border-radius: 6px; padding: 4px 6px; }
+.tx select { font: inherit; color: var(--fg); background: var(--card); border: 1px solid var(--border); border-radius: 6px; padding: 4px 6px; }
+.tx button.send { background: var(--mark); color: #fff; border-color: var(--mark); }
+.tx button.send.air { background: var(--bad); border-color: var(--bad); }
+.tx .status { font-size: 13px; color: var(--fg2); min-height: 1.4em; }
+.tx .status b { color: var(--fg); }
+.tx .status .bad { color: var(--bad); }
+.tx .status .good { color: var(--good); }
+.legend { display: flex; gap: 12px; font-size: 12px; color: var(--fg2); margin-top: 6px; flex-wrap: wrap; }
+.legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; background: var(--c); }
+.empty { color: var(--muted); padding: 12px 6px; }
+.tip {
+  position: fixed; pointer-events: none; z-index: 10; background: var(--card); color: var(--fg);
+  border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; font-size: 12px;
+  box-shadow: 0 4px 14px rgba(0,0,0,.15); white-space: nowrap; display: none;
+}
+.tip b { font-variant-numeric: tabular-nums; }
+.foot { margin-top: 12px; font-size: 12px; color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>FT8 receiver</h1>
+  <span id="state" class="badge">…</span>
+  <span id="clock" class="clock">--:--:--</span>
+  <div class="window" title="The current 15 s window"><div id="winbar"></div></div>
+  <span class="spacer"></span>
+  <button id="rx-toggle" type="button">…</button>
+  <button id="tz-btn" type="button" title="Use this browser's time zone for the times on the bridge's LCD">LCD time zone</button>
+  <a href="/">Bridge</a>
+</header>
+
+<section class="tiles">
+  <div class="card tile"><div class="k">Last window</div><div class="v" id="t-dec">–</div><div class="s" id="t-dec-s">decodes</div></div>
+  <div class="card tile"><div class="k">Stations, 10 min</div><div class="v" id="t-stn">–</div><div class="s">distinct senders</div></div>
+  <div class="card tile"><div class="k">Decode time</div><div class="v" id="t-after">–</div><div class="s">after the window, budget 1.5 s</div></div>
+  <div class="card tile"><div class="k">Mean DT</div><div class="v" id="t-dt">–</div><div class="s">last 8 windows, less 0.5 s</div></div>
+  <div class="card tile"><div class="k">Windows</div><div class="v" id="t-win">–</div><div class="s" id="t-win-s">since start</div></div>
+  <div class="card tile"><div class="k">Audio clock</div><div class="v" id="t-drift">–</div><div class="s">drift against NTP, per window</div></div>
+</section>
+
+<section class="charts">
+  <div class="card chart"><h2>Decodes per window</h2><div class="sub">Solid: decoded. Light: candidates tried (best 60 of those found).</div><svg id="c-dec"></svg></div>
+  <div class="card chart"><h2>Decode time</h2><div class="sub">Seconds after each window ended. Dashed: the 1.5 s budget to answer in the next window.</div><svg id="c-after"></svg></div>
+  <div class="card chart"><h2>Mean DT</h2><div class="sub">Seconds, less the nominal 0.5 s. The band: ±0.5 s.</div><svg id="c-dt"></svg></div>
+</section>
+
+<section class="card tx">
+  <h2>Radio</h2>
+  <div class="row">
+    <span class="clock" id="rd-dial">–</span>
+    <span id="rd-mode" class="badge">–</span>
+    <button id="rd-40" type="button" title="7.074 MHz USB">40 m FT8</button>
+    <button id="rd-15" type="button" title="21.074 MHz USB">15 m FT8</button>
+    <label>Dial <input type="number" id="rd-khz" min="1000" max="30000" step="0.1" placeholder="kHz" style="width:8em"></label>
+    <button id="rd-set" type="button">Set</button>
+    <button id="rd-usb" type="button">USB</button>
+    <button id="txc-btn" type="button" title="Who may transmit through the bridge: this FT8 station or the web app, never both">TX: …</button>
+    <label title="The bridge's I/Q spectrum and passband (the LCD spectrum view, the web app's I/Q mode). Off saves ~36 KB of internal RAM. Applied by a restart."><input type="checkbox" id="iq-on"> I/Q processing</label>
+  </div>
+  <div class="status" id="rd-status">The radio's dial, over CAT. A new band needs a TUNE and the TX level set (web app) before transmitting on air.</div>
+</section>
+
+<section class="card tx">
+  <h2>Transmit, one message by hand</h2>
+  <div class="row">
+    <label>Station <input type="text" id="st-call" placeholder="call" autocomplete="off" spellcheck="false"></label>
+    <label>Grid <input type="text" id="st-grid" placeholder="HI22" autocomplete="off" spellcheck="false" style="width:5em"></label>
+    <button id="st-save" type="button">Save station</button>
+  </div>
+  <div class="row">
+    <label>Message <input type="text" id="tx-msg" class="wide" placeholder="CQ PU7FTW HI22" autocomplete="off" spellcheck="false"></label>
+    <button id="tx-cq" type="button" title="Fill in a CQ from the station">CQ</button>
+    <label>Hz <input type="number" id="tx-hz" min="200" max="2900" step="10" value="1500"></label>
+    <label>Window <select id="tx-parity"><option value="next">next</option><option value="even">even (00/30)</option><option value="odd">odd (15/45)</option></select></label>
+    <label title="Diagnostic mode: the radio runs its whole TX path with no RF"><input type="checkbox" id="tx-dry" checked> Dry run (no RF)</label>
+    <button id="tx-send" type="button" class="send">Send</button>
+    <button id="tx-stop" type="button">Stop</button>
+  </div>
+  <div class="status" id="tx-status">Idle.</div>
+</section>
+
+<section class="card tx">
+  <h2>Automatic QSOs</h2>
+  <div class="row">
+    <label title="The bridge calls CQ and works the stations that answer it; it never answers a CQ by itself">CQ every <input type="number" id="au-every" min="0" max="60" step="1" value="10"> min</label>
+    <label>Hz <input type="number" id="au-hz" min="200" max="2900" step="10" value="1500"></label>
+    <label>CQ in <select id="au-cq"><option value="even">even (00/30)</option><option value="odd">odd (15/45)</option></select></label>
+    <label title="The radio's diagnostic mode for the whole session: no RF, nothing logged"><input type="checkbox" id="au-dry" checked> Dry (no RF)</label>
+    <button id="au-start" type="button" class="send">Start</button>
+    <button id="au-stop" type="button">Stop</button>
+  </div>
+  <div class="row">
+    <label title="15 m by day, 40 m by night, from sunrise and sunset at the station's grid. Each change: dial, TUNE (5 s carrier, on air only), TX level, then 2 windows of listening. The same tuning runs when automation starts."><input type="checkbox" id="au-sched" checked> Band schedule: 15 m by day, 40 m by night</label>
+    <label>15 m from <input type="number" id="au-after" min="-120" max="240" step="15" value="60"> min after sunrise</label>
+    <label>until <input type="number" id="au-before" min="-120" max="240" step="15" value="60"> min before sunset</label>
+  </div>
+  <div class="status" id="au-sched-status"></div>
+  <div class="status" id="au-status">Off.</div>
+</section>
+
+<section class="main">
+  <div class="card">
+    <h2>Messages</h2>
+    <div class="tools">
+      <label>My call <input type="text" id="mycall" placeholder="e.g. PU7FTW" autocomplete="off" spellcheck="false"></label>
+      <label>Filter <input type="text" id="filter" placeholder="call, grid, text" autocomplete="off" spellcheck="false"></label>
+      <label><input type="checkbox" id="cq-only"> CQ only</label>
+      <button id="clear-btn" type="button">Clear</button>
+    </div>
+    <div class="scroll"><table>
+      <thead><tr><th>Time</th><th class="num" title="Estimated, dB in 2500 Hz">SNR</th><th class="num">DT</th><th class="num">Hz</th><th>Message</th></tr></thead>
+      <tbody id="msgs"></tbody>
+    </table></div>
+    <div class="legend">
+      <span style="--c: var(--cq)">CQ</span>
+      <span style="--c: var(--tome)">To my call</span>
+      <span style="--c: var(--muted)">RR73 / 73</span>
+    </div>
+  </div>
+  <div>
+  <div class="card" style="margin-bottom:10px">
+    <h2>Log <a href="/ft8/log.adi" style="float:right;text-transform:none;font-weight:500">ADIF</a></h2>
+    <div class="scroll" style="max-height:30vh"><table>
+      <thead><tr><th>UTC</th><th>Call</th><th>Grid</th><th class="num">Sent</th><th class="num">Rcvd</th><th>Band</th></tr></thead>
+      <tbody id="log"></tbody>
+    </table></div>
+    <div class="status" id="log-count"></div>
+  </div>
+  <div class="card">
+    <h2>Stations, last 10 minutes</h2>
+    <div class="scroll"><table>
+      <thead><tr><th>Call</th><th>Grid</th><th class="num" title="Best SNR heard">SNR</th><th class="num" title="Messages heard">Msgs</th><th class="num">Last</th></tr></thead>
+      <tbody id="stations"></tbody>
+    </table></div>
+  </div>
+  </div>
+</section>
+
+<p class="foot">Decoded by the bridge itself (ft8_lib), every window of its <code>/audio</code> source. Times in this browser's time zone. Messages collect while this page is open.</p>
+<div id="tip" class="tip"></div>
+<script src="/ft8.js"></script>
+</body>
+</html>

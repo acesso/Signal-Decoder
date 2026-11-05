@@ -1,0 +1,36 @@
+// Automatic FT8 QSOs on the bridge (S3): phase 3 of doc/plans/standalone-ft8/PLAN.md.
+// Each window the receiver decodes goes through the sequencer (ft8_seq.h);
+// its answer is queued with the transmitter (ft8_tx.h) for the next window,
+// and completed QSOs go to the log (qso_log.h). The receiver decodes early
+// (at 14 s) while this runs, so a reply starts on time.
+//
+//   GET  /ft8/auto   {"on","dry","mode","tx_hz","cq_even","cq_every_min","next_cq",
+//                     "step","them","tries",
+//                     "last_tx","why","stopped_because","qsos","log_count",
+//                     "dial_hz"}
+//   POST /ft8/auto   {"on":true,"dry":true,"tx_hz":1500,"cq":"even"|"odd"}   start
+//                    {"answer":"ZS6ABC","grid":"KG33","window":N,"snr":-12}
+//                                                       a CQ picked by hand (window: its UTC
+//                                                       start): our call in the next window of
+//                                                       the other half, the QSO carried through
+//                    {"cq_every_min":10}                a CQ every N minutes, 0-60
+//                                                       (0: every window of my half), saved
+// Run only: the bridge calls CQ and works the stations that answer it; it
+// never answers a CQ by itself (decided 2026-11-04). The sequencer keeps
+// pounce and alternate, unused.
+//                    {"on":false}                       stop
+//
+// Safety, on top of the transmitter's checks: off at every boot; runs until
+// stopped (no presence timer, by the operator's decision 2026-11-04); the dial
+// changed at the radio stops it; any refused transmission stops it, with the
+// reason; dry runs hold the radio's diagnostic mode for the whole session and
+// never log.
+#pragma once
+#include <stdbool.h>
+#include <stddef.h>
+
+void ft8_auto_start(void);
+bool ft8_auto_is_on(void);
+
+/** A short line for the LCD ("RUN CQ 3", "EA1SS R 2/6"), false when off. */
+bool ft8_auto_line(char *out, size_t cap);

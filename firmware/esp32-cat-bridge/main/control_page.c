@@ -50,6 +50,17 @@ static esp_err_t app_js_handler(httpd_req_t *req) {
     return send_file(req, "/spiffs/app.js", "application/javascript");
 }
 
+#if CONFIG_BRIDGE_BOARD_S3
+// The FT8 receiver's page (ft8_rx.h).
+static esp_err_t ft8_page_handler(httpd_req_t *req) {
+    return send_file(req, "/spiffs/ft8.html", "text/html");
+}
+
+static esp_err_t ft8_js_handler(httpd_req_t *req) {
+    return send_file(req, "/spiffs/ft8.js", "application/javascript");
+}
+#endif
+
 static bool s_mounted = false;
 
 void control_page_storage_unmount(void) {
@@ -98,5 +109,11 @@ void control_page_start(void) {
     ESP_ERROR_CHECK(httpd_register_uri_handler(server, &index_uri));
     ESP_ERROR_CHECK(httpd_register_uri_handler(server, &style_uri));
     ESP_ERROR_CHECK(httpd_register_uri_handler(server, &app_js_uri));
+#if CONFIG_BRIDGE_BOARD_S3
+    httpd_uri_t ft8_uri = { .uri = "/ft8", .method = HTTP_GET, .handler = ft8_page_handler };
+    httpd_uri_t ft8_js_uri = { .uri = "/ft8.js", .method = HTTP_GET, .handler = ft8_js_handler };
+    ESP_ERROR_CHECK(httpd_register_uri_handler(server, &ft8_uri));
+    ESP_ERROR_CHECK(httpd_register_uri_handler(server, &ft8_js_uri));
+#endif
     ESP_LOGI(TAG, "control page routes registered at GET /");
 }

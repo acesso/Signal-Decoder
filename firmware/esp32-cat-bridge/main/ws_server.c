@@ -1,4 +1,7 @@
 #include "ws_server.h"
+#if CONFIG_BRIDGE_BOARD_S3
+#include "tx_control.h"
+#endif
 
 #include <string.h>
 #include <unistd.h>
@@ -260,7 +263,21 @@ static esp_err_t cat_ws_handler(httpd_req_t *req) {
         // reads plain ASCII Kenwood frames over Web Serial; this transport
         // is byte-transparent so that logic doesn't need to change, only
         // the underlying I/O call.
+#if CONFIG_BRIDGE_BOARD_S3
+        // TX control (tx_control.h): with the bridge holding it, a client's TX
+        // commands never reach the radio; "?;" tells that client at once.
+        bool dropped = false;
+        size_t kept = tx_control_filter_client(frame.payload, frame.len, frame.payload, &dropped);
+        if (kept) cat_bridge_write(frame.payload, kept);
+        if (dropped) {
+            httpd_ws_frame_t no = { .type = HTTPD_WS_TYPE_TEXT, .payload = (uint8_t *)"?;", .len = 2 };
+            httpd_ws_send_frame(req, &no);
+            ESP_LOGW(TAG, "a client's TX refused: TX control is with the bridge");
+        }
+        frame.len = kept;
+#else
         cat_bridge_write(frame.payload, frame.len);
+#endif
         // Also broadcast this outgoing frame to every OTHER connected /cat
         // client — without this, a second viewer (e.g. the standalone
         // control page's own CAT monitor, or any other browser tab) never
@@ -392,7 +409,7 @@ void ws_server_start(void) {
     // rather than inching it up by exactly 4 — cheap insurance (this only
     // costs a bit of static handler-table memory, not a scarce resource
     // worth rationing tightly).
-    config.max_uri_handlers = 72;  // 66 registered on the S3 (aux serial lines, I/Q streams, /audio-source, /dac-level, /capabilities, /routing, /display, /display-ws, /display/event)
+    config.max_uri_handlers = 128;  // ~100 registered on the S3 with the FT8 station (its tx, station, radio, auto, log, psk, tx-control routes on top of the I/Q, LCD and control ones): past 96 the last ones were refused (seen 2026-11-04). Cheap: a pointer per slot.
     // Wildcard matching so http_control.c can register a single "/*" OPTIONS
     // handler for CORS preflight instead of one per concrete route — exact
     // routes (/cat, /status, /reset) still match themselves first under this

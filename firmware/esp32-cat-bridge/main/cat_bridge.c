@@ -127,9 +127,15 @@ static void request_snoop_recovery(bool from_radio);
 // a frame that terminates normally but doesn't parse as FA/SM is just some
 // OTHER CAT command going by (e.g. "MD2;"), not corruption, so only the
 // overflow case triggers recovery — everything else stays purely passive.
-static cat_bridge_frame_cb_t s_frame_cb;
+#define FRAME_OBSERVERS 3
+static cat_bridge_frame_cb_t s_frame_cb[FRAME_OBSERVERS];
 
-void cat_bridge_set_frame_observer(cat_bridge_frame_cb_t cb) { s_frame_cb = cb; }
+void cat_bridge_set_frame_observer(cat_bridge_frame_cb_t cb) { s_frame_cb[0] = cb; }
+
+bool cat_bridge_add_frame_observer(cat_bridge_frame_cb_t cb) {
+    for (int i = 1; i < FRAME_OBSERVERS; i++) if (!s_frame_cb[i]) { s_frame_cb[i] = cb; return true; }
+    return false;
+}
 
 static void feed_cat_snoop(cat_linebuf_t *lb, const uint8_t *data, size_t len, bool from_radio) {
     for (size_t i = 0; i < len; i++) {
@@ -138,7 +144,7 @@ static void feed_cat_snoop(cat_linebuf_t *lb, const uint8_t *data, size_t len, b
             try_extract_vfo(lb->buf, lb->len);
             try_extract_smeter(lb->buf, lb->len);
             cat_log_append(from_radio, lb->buf, lb->len);
-            if (s_frame_cb) s_frame_cb(from_radio, lb->buf, lb->len);
+            for (int o = 0; o < FRAME_OBSERVERS; o++) if (s_frame_cb[o]) s_frame_cb[o](from_radio, lb->buf, lb->len);
             lb->len = 0;
             continue;
         }

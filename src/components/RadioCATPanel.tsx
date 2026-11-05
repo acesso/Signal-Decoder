@@ -24,6 +24,7 @@ import { assessTxReport, TX_MIC_RAIL, type TxReport } from '../lib/cat/txReport'
 import { calibrate, followStep } from '../lib/cat/txLevelAuto'
 import { txLevelFollow } from '../lib/cat/txLevelFollow'
 import { bridgeTxLevel } from '../lib/audio/bridgeTxLevel'
+import { bridgeTxControl, type TxOwner } from '../lib/cat/bridgeTxControl'
 import { loadBaseFreq } from '../lib/ft/useFTTransmit'
 import CalibrationWizard from './CalibrationWizard'
 import NumberField from './NumberField'
@@ -246,6 +247,38 @@ function TxReportChip(props: { report: TxReport & { at: number; live: boolean };
       <span style={{ color: TX_REPORT_COLORS[a().level] }}>{a().summary}</span>
       <span class="text-[#8b949e]">· mic {a().micPct}%</span>
     </span>
+  )
+}
+
+// Who may transmit through the bridge (bridgeTxControl.ts): this app or the
+// bridge's own FT8 station. Clicking hands it to the other, after a confirm.
+function TxControlChip(props: { owner: TxOwner }) {
+  const [error, setError] = createSignal<string | null>(null)
+  const toggle = async () => {
+    const next: TxOwner = props.owner === 'bridge' ? 'client' : 'bridge'
+    const what = next === 'client'
+      ? 'Take TX control for this app? The bridge\'s own FT8 station then cannot transmit.'
+      : 'Give TX control to the bridge\'s FT8 station? This app then cannot transmit through the bridge.'
+    if (!confirm(what)) return
+    const why = await bridgeTxControl.set(next)
+    setError(why)
+    if (why) setTimeout(() => setError(null), 15_000)
+  }
+  return (
+    <div class="flex flex-col items-start gap-0.5 shrink-0">
+      <button
+        onClick={toggle}
+        class={`px-2 py-1 rounded text-[11px] font-semibold border transition-colors ${props.owner === 'bridge'
+          ? 'border-[#d29922] text-[#d29922] hover:bg-[#d2992222]'
+          : 'border-[#3fb950] text-[#3fb950] hover:bg-[#3fb95022]'}`}
+        title={props.owner === 'bridge'
+          ? "TX control is with the bridge's FT8 station: PTT, TUNE and FT8 TX from this app are refused. Click to take it."
+          : 'TX control is with this app: the bridge\'s FT8 station cannot transmit. Click to give it to the bridge.'}
+      >
+        TX: {props.owner === 'bridge' ? 'bridge' : 'this app'}
+      </button>
+      <Show when={error()}><span class="max-w-[16rem] text-[10px] text-[#f85149]">{error()}</span></Show>
+    </div>
   )
 }
 
@@ -2260,6 +2293,11 @@ export default function RadioCATPanel(props: {
 
           {/* PTT */}
           <PTTButton ptt={state().ptt} onToggle={handlePTTToggle} confirmAlarm={state().pttConfirmAlarm} diag={state().diagMode === true} />
+
+          {/* TX control: the bridge's FT8 station or this app, never both */}
+          <Show when={config().transport === 'websocket' && bridgeTxControl.owner()}>
+            {(o) => <TxControlChip owner={o()} />}
+          </Show>
 
           {/* CW Tune (uSDX BLACK_BRICK TU command) — hidden when the radio's
               capability report (CL;) exists and doesn't list TU */}

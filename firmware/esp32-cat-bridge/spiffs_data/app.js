@@ -101,6 +101,13 @@ async function refreshStatus(silent) {
   }
 
   try {
+    const t = await fetch('/time');
+    if (t.ok) showClock(await t.json());
+  } catch (err) {
+    // An older bridge without /time: the row stays hidden by its data-feature.
+  }
+
+  try {
     const info = await (await fetch('/info')).json();
     document.getElementById('s-fw').textContent = info.firmware_version;
     applyBoardInfo(info);
@@ -109,6 +116,35 @@ async function refreshStatus(silent) {
     document.documentElement.classList.remove('features-pending');  // unknown bridge: show everything
   }
 }
+
+// ── Clock (GET/POST /time) ────────────────────────────────────────────────
+// The bridge's NTP clock: what TX timing will rely on. "ok" means synced
+// within the last hour.
+function showClock(t) {
+  const el = document.getElementById('s-clock');
+  if (!t.synced) {
+    el.textContent = `not synced yet (${t.server})`;
+    return;
+  }
+  const hhmmss = new Date(t.now_ms).toISOString().slice(11, 19);
+  const age = t.last_sync_age_s < 60 ? `${t.last_sync_age_s} s` : `${Math.round(t.last_sync_age_s / 60)} min`;
+  const offset = t.last_stepped ? 'clock set' : `offset ${t.last_offset_ms} ms`;
+  el.textContent = `${hhmmss} · synced ${age} ago, ${offset} (${t.server})${t.ok ? '' : ' · STALE'}`;
+  document.getElementById('ntp-server-btn').dataset.server = t.server;
+}
+
+document.getElementById('ntp-server-btn').addEventListener('click', async (ev) => {
+  const server = prompt('NTP server (empty for the default, pool.ntp.org):', ev.currentTarget.dataset.server || '');
+  if (server === null) return;
+  try {
+    const res = await fetch('/time', { method: 'POST', body: JSON.stringify({ server: server.trim() }) });
+    if (!res.ok) throw new Error(await res.text());
+    showClock(await res.json());
+    showMsg('NTP server saved.', 'ok');
+  } catch (err) {
+    showMsg(`NTP server not saved: ${err.message}`, 'error');
+  }
+});
 
 // ── Board ─────────────────────────────────────────────────────────────────
 // GET /info names the board ("a1s" / "s3") and lists what it can do. Every

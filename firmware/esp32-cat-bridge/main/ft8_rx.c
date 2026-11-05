@@ -1,0 +1,1057 @@
+#include "ft8_rx.h"
+
+#include <ctype.h>
+#include <math.h>
+#include <stdatomic.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/time.h>
+
+#include "esp_heap_caps.h"
+#include "esp_http_server.h"
+#include "esp_log.h"
+#include "esp_timer.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
+#include "freertos/stream_buffer.h"
+#include "freertos/task.h"
+
+#include <common/monitor.h>
+#include <ft8/decode.h>
+#include <ft8/encode.h>
+#include <ft8/message.h>
+
+#include "audio_monitor.h"
+#include "bridge_settings.h"
+#include "time_sync.h"
+#include "ws_server.h"
+
+static const char *TAG = "ft8_rx";
+
+#define RATE_HZ        12000
+#define WINDOW_SAMPLES (15 * RATE_HZ)
+#define MAX_CANDIDATES 140
+#define MIN_SCORE      10
+#define LDPC_ITERS     25
+#define MAX_MESSAGES   50
+#define MAX_WINDOWS    40   // a benchmark run's
+#define RX_KEEP        4    // windows GET /ft8/decodes reports
+#define RX_DT_WINDOWS  8    // windows the mean DT covers
+#define HEARD_MAX      128  // senders remembered
+#define HEARD_S        600  // "heard in the last 10 minutes"
+#define TASK_CORE      1
+#define TASK_PRIO      2
+#define NVS_RX_ON      "ft8_rx_on"
+
+// 48 -> 12 kHz in the capture tap: windowed-sinc low-pass at 4.5 kHz.
+#define DEC_FACTOR 4
+#define DEC_TAPS   48
+// Live samples waiting for the decoder task (12 kHz int16): room for a decode
+// that runs into the next window.
+#define LIVE_BUFFER_S 8
+// The audio clock (the board's 24.576 MHz oscillator) and NTP drift apart; a
+// window's end further off than this is pulled back by skipping or padding.
+#define DRIFT_FIX_MS 30
+
+typedef struct {
+    float dt, hz;
+    int16_t score;
+    int8_t snr;            // estimated, dB in 2500 Hz (see snr_of)
+    char text[36];
+} bench_msg_t;
+
+typedef struct {
+    int64_t window_utc_s;  // window start (live), 0 for a WAV
+    int samples;           // fed to the decoder
+    int candidates;
+    int decoded;
+    float stft_ms;         // spectrogram, all blocks (live: spread over the window)
+    float stft_block_max_ms;
+    float find_ms;         // candidate search
+    float ldpc_ms;         // LDPC + unpacking of the candidates decoded
+    int used;              // candidates decoded (the best `cands` of them)
+    float done_at_s;       // live: decode finished, seconds after the window start
+    unsigned dropped;      // live: 12 kHz samples lost to a full buffer
+    float dt_sum;          // sum of the messages' DT
+    int16_t drift_ms;      // live: the window's end against NTP, before correction
+    bool loop;             // decoded from the TX loop: the bridge's own transmission
+} bench_window_t;
+
+typedef struct {
+    bench_window_t w;
+    int n;
+    bench_msg_t msgs[MAX_MESSAGES];
+} rx_window_t;
+
+typedef enum { ST_IDLE, ST_WAITING, ST_RUNNING, ST_DONE, ST_ERROR } bench_state_t;
+static const char *const STATE_NAMES[] = { "idle", "waiting", "running", "done", "error" };
+static const char *const RX_STATE_NAMES[] = { "off", "waiting_for_clock", "listening", "decoding", "no_audio", "benchmark" };
+
+#define HASH_SIZE 256
+
+// The large tables, in PSRAM: internal RAM is what the I2S DMA buffers need,
+// and static arrays would land there (this build keeps .bss internal).
+typedef struct {
+    bench_window_t windows[MAX_WINDOWS];
+    bench_msg_t msgs[MAX_MESSAGES];
+    struct { char callsign[12]; uint32_t hash; } calls[HASH_SIZE];
+    // decode_window() scratch: candidates best first, each one's result
+    ftx_candidate_t cands[MAX_CANDIDATES];
+    ftx_message_t out[MAX_CANDIDATES];
+    bool ok[MAX_CANDIDATES];
+    ftx_message_t seen[MAX_MESSAGES];
+    bench_msg_t new_msgs[MAX_MESSAGES];
+    // the receiver
+    rx_window_t rx[RX_KEEP];  // ring, s_rx_head the newest
+    struct {                  // per window, oldest first (s_hist_n of them)
+        int64_t utc_s;
+        uint8_t decoded, candidates, used;
+        int16_t after_ms;     // decode finished after the window's end
+        int16_t dt_ms;        // mean DT less the nominal 0.5 s (0 when nothing decoded)
+        int16_t drift_ms;
+    } hist[FT8_RX_HIST];
+    struct { char call[12]; int64_t at_s; } heard[HEARD_MAX];
+    ft8_rx_window_t cb_window;  // what the window callback is handed
+} rx_mem_t;
+static rx_mem_t *s_mem;
+
+static SemaphoreHandle_t s_lock;  // guards everything below that the HTTP side or the LCD reads
+// the benchmark
+static bench_state_t s_state;
+static char s_error[64];
+static bool s_live;
+static float s_end_s = 15;
+static int s_windows_wanted;
+static int s_num_windows;
+static int s_num_msgs;
+static size_t s_internal_min, s_psram_used;
+static unsigned s_stack_min;
+// decoder settings (benchmark and receiver)
+static int s_cands_limit = 60;  // candidates decoded per window, best first
+static int s_ldpc_iters = LDPC_ITERS;
+static int s_cores = 2;          // decode workers: this task, plus one on core 0
+// the receiver
+static bool s_rx_on = true;
+static ft8_rx_state_t s_rx_state = FT8_RX_WAIT_CLOCK;
+static int64_t s_rx_window_ms;
+static uint32_t s_rx_windows;
+static int s_rx_head = -1, s_rx_count;
+static int s_hist_n;
+
+static atomic_bool s_stop;          // ends a benchmark live run
+static atomic_bool s_rx_interrupt;  // ends the receiver's run (a benchmark, or turned off)
+static atomic_bool s_job_pending;   // a benchmark run waits for the decoder
+static TaskHandle_t s_task;
+static int16_t *s_wav;  // PSRAM, a WAV run's samples
+static int s_wav_len;
+// The last complete live window (12 kHz), for GET /ft8-bench/wav: replayed
+// with POST /ft8-bench, or decoded elsewhere, it compares like with like.
+static int16_t *s_last;       // PSRAM, WINDOW_SAMPLES
+static int16_t *s_capture;    // the window being captured
+static atomic_bool s_last_ready;
+
+// ── 48 -> 12 kHz tap (runs in the /audio source's capture task) ────────────
+
+static float s_dec_coef[DEC_TAPS];
+static float s_dec_hist[DEC_TAPS];
+static int s_dec_pos, s_dec_phase;
+static StreamBufferHandle_t s_live_sb;
+static atomic_uint s_dropped;
+// While the bridge transmits, the receiver takes the TX loop (the PCM1808's
+// right channel) instead of the /audio source: it decodes its own signal.
+static atomic_bool s_from_loop;
+// The window the bridge transmits in (its UTC start, s), or -1: that window,
+// and only it, is the loop's. Matched by its time, not by when the receiver
+// happens to start it, which can be a few ms before the flag is cleared.
+static _Atomic int64_t s_loop_window_s = -1;
+// Where the receiver decodes each window (12.5-15 s): 15 for the whole
+// window, 14 for an early decode that leaves time to answer in the next one.
+static volatile float s_rx_end_s = 15;  // a word: written and read whole
+static ft8_rx_window_cb_t s_window_cb;
+
+void ft8_rx_set_end_s(float end_s) { s_rx_end_s = end_s < 12.5f ? 12.5f : end_s > 15 ? 15 : end_s; }
+void ft8_rx_set_window_cb(ft8_rx_window_cb_t cb) { s_window_cb = cb; }
+
+static void dec_design(void) {
+    const float fc = 4500.0f / 48000.0f;
+    float sum = 0;
+    for (int i = 0; i < DEC_TAPS; i++) {
+        float m = i - (DEC_TAPS - 1) / 2.0f;
+        float sinc = m == 0 ? 2 * fc : sinf(2 * (float)M_PI * fc * m) / ((float)M_PI * m);
+        float w = 0.42f - 0.5f * cosf(2 * (float)M_PI * i / (DEC_TAPS - 1)) + 0.08f * cosf(4 * (float)M_PI * i / (DEC_TAPS - 1));
+        s_dec_coef[i] = sinc * w;
+        sum += s_dec_coef[i];
+    }
+    for (int i = 0; i < DEC_TAPS; i++) s_dec_coef[i] /= sum;
+}
+
+static void decimate_push(const int16_t *in, int n) {
+    int16_t out[64];
+    int k = 0;
+    for (int i = 0; i < n; i++) {
+        s_dec_hist[s_dec_pos] = in[i];
+        s_dec_pos = (s_dec_pos + 1) % DEC_TAPS;
+        if (++s_dec_phase < DEC_FACTOR) continue;
+        s_dec_phase = 0;
+        float acc = 0;
+        for (int t = 0, p = s_dec_pos; t < DEC_TAPS; t++, p = (p + 1) % DEC_TAPS) acc += s_dec_hist[p] * s_dec_coef[t];
+        out[k++] = (int16_t)(acc > 32767 ? 32767 : acc < -32768 ? -32768 : acc);
+        if (k == 64) {
+            if (xStreamBufferSend(s_live_sb, out, sizeof(out), 0) < sizeof(out)) atomic_fetch_add(&s_dropped, k);
+            k = 0;
+        }
+    }
+    if (k && xStreamBufferSend(s_live_sb, out, k * sizeof(int16_t), 0) < k * sizeof(int16_t)) atomic_fetch_add(&s_dropped, k);
+}
+
+static void live_tap(const int16_t *in, int n) { if (!atomic_load(&s_from_loop)) decimate_push(in, n); }
+static void loop_tap(const int16_t *in, int n) { if (atomic_load(&s_from_loop)) decimate_push(in, n); }
+
+void ft8_rx_listen_loop(bool on) { atomic_store(&s_from_loop, on); }
+void ft8_rx_loop_window(int64_t window_utc_s) { atomic_store(&s_loop_window_s, window_utc_s); }
+
+// ── Callsign hash table (as lib/ft8_lib/demo/decode_ft8.c) ─────────────────
+
+static void hash_add(const char *callsign, uint32_t hash) {
+    int i = (((hash >> 12) & 0x3FFu) * 23) % HASH_SIZE;
+    for (int n = 0; n < HASH_SIZE && s_mem->calls[i].callsign[0]; n++, i = (i + 1) % HASH_SIZE) {
+        if ((s_mem->calls[i].hash & 0x3FFFFFu) == hash && !strcmp(s_mem->calls[i].callsign, callsign)) {
+            s_mem->calls[i].hash &= 0x3FFFFFu;  // seen again: age 0
+            return;
+        }
+    }
+    if (s_mem->calls[i].callsign[0]) return;  // full
+    strncpy(s_mem->calls[i].callsign, callsign, 11);
+    s_mem->calls[i].callsign[11] = '\0';
+    s_mem->calls[i].hash = hash;
+}
+
+static bool hash_lookup(ftx_callsign_hash_type_t type, uint32_t hash, char *callsign) {
+    uint8_t shift = type == FTX_CALLSIGN_HASH_10_BITS ? 12 : type == FTX_CALLSIGN_HASH_12_BITS ? 10 : 0;
+    int i = (((hash >> (12 - shift)) & 0x3FFu) * 23) % HASH_SIZE;
+    for (int n = 0; n < HASH_SIZE && s_mem->calls[i].callsign[0]; n++, i = (i + 1) % HASH_SIZE) {
+        if (((s_mem->calls[i].hash & 0x3FFFFFu) >> shift) == hash) {
+            strcpy(callsign, s_mem->calls[i].callsign);
+            return true;
+        }
+    }
+    callsign[0] = '\0';
+    return false;
+}
+
+static void hash_age(void) {
+    for (int i = 0; i < HASH_SIZE; i++) {
+        if (!s_mem->calls[i].callsign[0]) continue;
+        uint8_t age = (uint8_t)(s_mem->calls[i].hash >> 24);
+        if (age > 10) s_mem->calls[i].callsign[0] = '\0';
+        else s_mem->calls[i].hash = ((uint32_t)(age + 1) << 24) | (s_mem->calls[i].hash & 0x3FFFFFu);
+    }
+}
+
+static ftx_callsign_hash_interface_t s_hash_if = { .lookup_hash = hash_lookup, .save_hash = hash_add };
+
+// ── Decoding ───────────────────────────────────────────────────────────────
+
+static float ms_since(int64_t t0) { return (esp_timer_get_time() - t0) / 1000.0f; }
+
+static int64_t utc_ms(void) {
+    struct timeval tv;
+    gettimeofday(&tv, NULL);
+    return (int64_t)tv.tv_sec * 1000 + tv.tv_usec / 1000;
+}
+
+// A decode runs for seconds at a priority above the idle task; without a
+// pause the task watchdog fires (IDLE starved). One tick every 50 ms of work,
+// per task (last_yield is the caller's own).
+static void breathe(int64_t *last_yield) {
+    int64_t now = esp_timer_get_time();
+    if (now - *last_yield < 50000) return;
+    vTaskDelay(1);
+    *last_yield = esp_timer_get_time();
+}
+static int64_t s_last_yield;  // the decoder task's
+
+// The LDPC job both workers take candidates from.
+static const ftx_waterfall_t *s_job_wf;
+static int s_job_n;
+static atomic_int s_job_next;
+static TaskHandle_t s_helper;
+static SemaphoreHandle_t s_helper_done;
+
+static void decode_some(int64_t *last_yield) {
+    int i;
+    while ((i = atomic_fetch_add(&s_job_next, 1)) < s_job_n) {
+        breathe(last_yield);
+        ftx_decode_status_t status;
+        s_mem->ok[i] = ftx_decode_candidate(s_job_wf, &s_mem->cands[i], s_ldpc_iters, &s_mem->out[i], &status);
+    }
+}
+
+// The second worker, on core 0: ftx_decode_candidate() only reads the
+// spectrogram, so the two can share a window's candidates.
+static void helper_task(void *arg) {
+    int64_t last_yield = 0;
+    for (;;) {
+        ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+        decode_some(&last_yield);
+        xSemaphoreGive(s_helper_done);
+    }
+}
+
+static int by_score(const void *a, const void *b) {
+    return ((const ftx_candidate_t *)b)->score - ((const ftx_candidate_t *)a)->score;
+}
+
+static void track_memory(void) {
+    size_t internal = heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    if (!s_internal_min || internal < s_internal_min) s_internal_min = internal;
+    unsigned stack = uxTaskGetStackHighWaterMark(NULL);
+    if (!s_stack_min || stack < s_stack_min) s_stack_min = stack;
+}
+
+// The window's median spectrogram cell: the noise floor (0.5 dB steps).
+static int median_cell(const ftx_waterfall_t *wf) {
+    uint32_t hist[256] = { 0 };
+    size_t cells = (size_t)wf->num_blocks * wf->block_stride;
+    for (size_t i = 0; i < cells; i++) hist[wf->mag[i]]++;
+    size_t acc = 0;
+    int v = 0;
+    while (v < 255 && acc + hist[v] < cells / 2) acc += hist[v++];
+    return v;
+}
+
+// SNR of a decode, WSJT-X style (dB in 2500 Hz): its tones' mean level, from
+// the message re-encoded, against the noise floor, less 10log10(2500/3.125)
+// for the 3.125 Hz analysis bins. An estimate, to be calibrated against the
+// web app's engines.
+#define SNR_BW_DB 29.0f
+static int snr_of(const ftx_waterfall_t *wf, const ftx_candidate_t *c, const ftx_message_t *m, int noise) {
+    uint8_t tones[FT8_NN];
+    ft8_encode(m->payload, tones);
+    int sum = 0, k = 0;
+    for (int s = 0; s < FT8_NN; s++) {
+        int block = c->time_offset + s;
+        if (block < 0 || block >= wf->num_blocks) continue;
+        sum += wf->mag[block * wf->block_stride + c->time_sub * wf->freq_osr * wf->num_bins + c->freq_sub * wf->num_bins +
+                       c->freq_offset + tones[s]];
+        k++;
+    }
+    float snr = k ? ((float)sum / k - noise) / 2.0f - SNR_BW_DB : -30;
+    return snr < -30 ? -30 : snr > 40 ? 40 : (int)lroundf(snr);
+}
+
+// Candidates and LDPC on the spectrogram the monitor holds; fills w, and
+// s_mem->new_msgs with the messages (best first). Returns their number.
+static int decode_window(monitor_t *mon, bench_window_t *w) {
+    ftx_candidate_t *cands = s_mem->cands;
+    ftx_message_t *seen = s_mem->seen;
+    bench_msg_t *msgs = s_mem->new_msgs;
+    int num_seen = 0;
+
+    int64_t t0 = esp_timer_get_time();
+    int n = ftx_find_candidates(&mon->wf, MAX_CANDIDATES, cands, MIN_SCORE);
+    w->find_ms = ms_since(t0);
+    w->candidates = n;
+
+    t0 = esp_timer_get_time();
+    qsort(cands, n, sizeof(cands[0]), by_score);
+    s_job_wf = &mon->wf;
+    s_job_n = n < s_cands_limit ? n : s_cands_limit;
+    atomic_store(&s_job_next, 0);
+    bool helped = s_cores > 1 && s_helper;
+    if (helped) xTaskNotifyGive(s_helper);
+    decode_some(&s_last_yield);
+    if (helped) xSemaphoreTake(s_helper_done, portMAX_DELAY);
+    w->used = s_job_n;
+
+    // Unpack in score order, one task (the callsign hash table is not shared).
+    w->dt_sum = 0;
+    int noise = median_cell(&mon->wf);
+    for (int i = 0; i < s_job_n && num_seen < MAX_MESSAGES; i++) {
+        if (!s_mem->ok[i]) continue;
+        const ftx_candidate_t *c = &cands[i];
+        const ftx_message_t msg = s_mem->out[i];
+        bool dup = false;
+        for (int j = 0; j < num_seen && !dup; j++)
+            dup = seen[j].hash == msg.hash && !memcmp(seen[j].payload, msg.payload, sizeof(msg.payload));
+        if (dup) continue;
+        seen[num_seen] = msg;
+        bench_msg_t *m = &msgs[num_seen++];
+        ftx_message_offsets_t offsets;
+        char text[FTX_MAX_MESSAGE_LENGTH];
+        if (ftx_message_decode(&msg, &s_hash_if, text, &offsets) != FTX_MESSAGE_RC_OK) strcpy(text, "?");
+        strncpy(m->text, text, sizeof(m->text) - 1);
+        m->text[sizeof(m->text) - 1] = '\0';
+        m->hz = (mon->min_bin + c->freq_offset + (float)c->freq_sub / mon->wf.freq_osr) / mon->symbol_period;
+        m->dt = (c->time_offset + (float)c->time_sub / mon->wf.time_osr) * mon->symbol_period;
+        m->score = c->score;
+        m->snr = (int8_t)snr_of(&mon->wf, c, &msg, noise);
+        w->dt_sum += m->dt;
+    }
+    w->ldpc_ms = ms_since(t0);
+    w->decoded = num_seen;
+    hash_age();
+    track_memory();
+    return num_seen;
+}
+
+// One block (a symbol, 1920 samples) into the spectrogram, timed.
+static void feed_block(monitor_t *mon, const float *block, bench_window_t *w) {
+    int64_t t0 = esp_timer_get_time();
+    monitor_process(mon, block);
+    float ms = ms_since(t0);
+    w->stft_ms += ms;
+    if (ms > w->stft_block_max_ms) w->stft_block_max_ms = ms;
+}
+
+// ── Results ────────────────────────────────────────────────────────────────
+
+static void bench_publish(const bench_window_t *w, int n_msgs) {
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    if (s_num_windows < MAX_WINDOWS) s_mem->windows[s_num_windows++] = *w;
+    memcpy(s_mem->msgs, s_mem->new_msgs, n_msgs * sizeof(s_mem->msgs[0]));
+    s_num_msgs = n_msgs;
+    s_psram_used = heap_caps_get_total_size(MALLOC_CAP_SPIRAM) - heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
+    xSemaphoreGive(s_lock);
+}
+
+// The sender of a decoded message: the second word ("TO DE ..."), or for a CQ
+// the first word after CQ with a digit in it ("CQ DX DE GRID"). NULL when
+// there is none (a hashed <...> call, free text). out holds 12 bytes.
+static const char *sender(const char *text, char *out) {
+    char words[4][14];
+    int n = 0;
+    for (const char *p = text; *p && n < 4;) {
+        while (*p == ' ') p++;
+        int k = 0;
+        while (*p && *p != ' ') {
+            if (k < 13) words[n][k++] = *p;
+            p++;
+        }
+        if (k) words[n++][k] = '\0';
+    }
+    int pick = -1;
+    if (n >= 2 && !strcmp(words[0], "CQ")) {
+        for (int i = 1; i < n && pick < 0; i++) if (strpbrk(words[i], "0123456789")) pick = i;
+    } else if (n >= 2) {
+        pick = 1;
+    }
+    if (pick < 0 || words[pick][0] == '<' || strlen(words[pick]) > 11 || strlen(words[pick]) < 3) return NULL;
+    if (!strpbrk(words[pick], "0123456789")) return NULL;
+    strcpy(out, words[pick]);
+    return out;
+}
+
+static void heard_add(const char *call, int64_t now_s) {
+    int oldest = 0;
+    for (int i = 0; i < HEARD_MAX; i++) {
+        if (!strcmp(s_mem->heard[i].call, call)) { s_mem->heard[i].at_s = now_s; return; }
+        if (s_mem->heard[i].at_s < s_mem->heard[oldest].at_s) oldest = i;
+    }
+    strcpy(s_mem->heard[oldest].call, call);
+    s_mem->heard[oldest].at_s = now_s;
+}
+
+static int heard_count(int64_t now_s) {
+    int n = 0;
+    for (int i = 0; i < HEARD_MAX; i++) if (s_mem->heard[i].call[0] && now_s - s_mem->heard[i].at_s <= HEARD_S) n++;
+    return n;
+}
+
+static void rx_publish(const bench_window_t *w, int n_msgs) {
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    s_rx_head = (s_rx_head + 1) % RX_KEEP;
+    rx_window_t *r = &s_mem->rx[s_rx_head];
+    r->w = *w;
+    r->n = n_msgs;
+    memcpy(r->msgs, s_mem->new_msgs, n_msgs * sizeof(r->msgs[0]));
+    if (s_rx_count < RX_KEEP) s_rx_count++;
+    if (s_hist_n == FT8_RX_HIST) memmove(s_mem->hist, s_mem->hist + 1, (FT8_RX_HIST - 1) * sizeof(s_mem->hist[0]));
+    else s_hist_n++;
+    typeof(s_mem->hist[0]) *h = &s_mem->hist[s_hist_n - 1];
+    h->utc_s = w->window_utc_s;
+    h->decoded = (uint8_t)(n_msgs > 255 ? 255 : n_msgs);
+    h->candidates = (uint8_t)(w->candidates > 255 ? 255 : w->candidates);
+    h->used = (uint8_t)w->used;
+    h->after_ms = (int16_t)lroundf((w->done_at_s - 15.0f) * 1000);
+    h->dt_ms = n_msgs ? (int16_t)lroundf((w->dt_sum / n_msgs - 0.5f) * 1000) : 0;
+    h->drift_ms = w->drift_ms;
+    s_rx_windows++;
+    char call[12];
+    if (!w->loop)  // the bridge's own TX is not a station heard
+        for (int i = 0; i < n_msgs; i++) if (sender(r->msgs[i].text, call)) heard_add(call, w->window_utc_s);
+    xSemaphoreGive(s_lock);
+}
+
+static void set_state(bench_state_t st, const char *err) {
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    s_state = st;
+    snprintf(s_error, sizeof(s_error), "%s", err ? err : "");
+    xSemaphoreGive(s_lock);
+}
+
+static void set_rx_state(ft8_rx_state_t st, int64_t window_ms) {
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    s_rx_state = st;
+    s_rx_window_ms = window_ms;
+    xSemaphoreGive(s_lock);
+}
+
+// ── Runs ───────────────────────────────────────────────────────────────────
+
+static void run_wav(monitor_t *mon, float *block) {
+    bench_window_t w = { 0 };
+    int bs = mon->block_size;
+    for (int pos = 0; pos + bs <= s_wav_len && pos + bs <= WINDOW_SAMPLES; pos += bs) {
+        for (int i = 0; i < bs; i++) block[i] = s_wav[pos + i] / 32768.0f;
+        breathe(&s_last_yield);
+        feed_block(mon, block, &w);
+        w.samples = pos + bs;
+    }
+    bench_publish(&w, decode_window(mon, &w));
+}
+
+static bool keep_running(bool rx) { return rx ? !atomic_load(&s_rx_interrupt) : !atomic_load(&s_stop); }
+
+// Live windows from the next boundary on the NTP clock: `windows` of them
+// (0: until stopped), for the receiver (rx) or a benchmark run. false when
+// the audio stopped.
+static bool run_live(monitor_t *mon, float *block, int windows, float end_s, bool rx) {
+    int64_t start_ms = (utc_ms() / 15000 + 1) * 15000;
+    if (rx) set_rx_state(FT8_RX_LISTENING, start_ms);
+    else set_state(ST_WAITING, NULL);
+    for (int64_t now = utc_ms(); now < start_ms; now = utc_ms()) {
+        if (!keep_running(rx)) return true;
+        if (start_ms - now > 30) vTaskDelay(pdMS_TO_TICKS(start_ms - now > 200 ? 100 : 10));
+    }
+    xStreamBufferReset(s_live_sb);
+    atomic_store(&s_dropped, 0);
+    audio_monitor_set_rx_tap(live_tap);
+    audio_monitor_set_loop_tap(loop_tap);
+    if (!rx) set_state(ST_RUNNING, NULL);
+
+    int bs = mon->block_size;
+    int fed_limit = (int)(end_s * RATE_HZ) / bs * bs;  // the receiver's is read per window
+    int16_t chunk[256];
+    int skip = 0, pad = 0;  // drift correction for the next window, samples
+    for (int win = 0; (windows == 0 || win < windows) && keep_running(rx); win++) {
+        int64_t win_ms = start_ms + 15000LL * win;
+        int64_t win_us = esp_timer_get_time() - (int64_t)(utc_ms() - win_ms) * 1000;  // its start, monotonic clock
+        if (rx) set_rx_state(FT8_RX_LISTENING, win_ms);
+        bench_window_t w = { .window_utc_s = win_ms / 1000, .loop = false };
+        if (rx) fed_limit = (int)(s_rx_end_s * RATE_HZ) / bs * bs;
+        unsigned dropped0 = atomic_load(&s_dropped);
+        int in_window = 0, fill = 0;
+        bool decoded = false;
+        int n_msgs = 0;
+        // Samples arrive in real time; blocks go into the spectrogram as they fill.
+        while (in_window < WINDOW_SAMPLES) {
+            int16_t *src = chunk;
+            size_t got;
+            if (pad > 0) {  // the audio ran late: silence stands in for what it missed
+                got = pad < (int)(sizeof(chunk) / 2) ? pad : sizeof(chunk) / 2;
+                if ((int)got > WINDOW_SAMPLES - in_window) got = WINDOW_SAMPLES - in_window;
+                memset(chunk, 0, got * sizeof(int16_t));
+                pad -= got;
+            } else {
+                int want = WINDOW_SAMPLES - in_window;
+                if (want > (int)(sizeof(chunk) / 2)) want = sizeof(chunk) / 2;
+                got = xStreamBufferReceive(s_live_sb, chunk, want * sizeof(int16_t), pdMS_TO_TICKS(500)) / sizeof(int16_t);
+                if (got == 0) {
+                    audio_monitor_set_rx_tap(NULL);
+                    audio_monitor_set_loop_tap(NULL);
+                    return false;
+                }
+                if (skip > 0) {  // the audio ran early: these belong to the window before
+                    int k = skip < (int)got ? skip : (int)got;
+                    skip -= k;
+                    src += k;
+                    got -= k;
+                }
+            }
+            for (size_t i = 0; i < got; i++, in_window++) {
+                s_capture[in_window] = src[i];
+                if (in_window >= fed_limit) continue;  // past end_s: not decoded
+                block[fill++] = src[i] / 32768.0f;
+                if (fill == bs) {
+                    feed_block(mon, block, &w);
+                    w.samples += bs;
+                    fill = 0;
+                }
+            }
+            if (!decoded && in_window >= fed_limit) {
+                // Decode now (early with end_s < 15), while the rest of the window buffers.
+                if (rx) set_rx_state(FT8_RX_DECODING, win_ms);
+                w.loop = w.window_utc_s == atomic_load(&s_loop_window_s);  // known by now: set before T
+                n_msgs = decode_window(mon, &w);
+                w.done_at_s = (esp_timer_get_time() - win_us) / 1e6f;
+                decoded = true;
+                if (rx && s_window_cb) {  // to the automation now: the next window has just begun
+                    ft8_rx_window_t *cb = &s_mem->cb_window;
+                    cb->utc_s = w.window_utc_s;
+                    cb->loop = w.loop;
+                    cb->n = n_msgs < FT8_RX_CB_MSGS ? n_msgs : FT8_RX_CB_MSGS;
+                    for (int i = 0; i < cb->n; i++) {
+                        const bench_msg_t *m = &s_mem->new_msgs[i];
+                        strlcpy(cb->msgs[i].text, m->text, sizeof(cb->msgs[i].text));
+                        cb->msgs[i].dt = m->dt - 0.5f;
+                        cb->msgs[i].hz = m->hz;
+                        cb->msgs[i].snr = m->snr;
+                    }
+                    s_window_cb(cb);
+                }
+                if (rx) set_rx_state(FT8_RX_LISTENING, win_ms + 15000);
+            }
+        }
+        // Where the window's last sample really fell: now, less what still waits in the buffer.
+        int backlog = (int)(xStreamBufferBytesAvailable(s_live_sb) / sizeof(int16_t)) + pad - skip;
+        int drift = (int)(utc_ms() - backlog * 1000LL / RATE_HZ - (win_ms + 15000));
+        w.drift_ms = (int16_t)drift;
+        if (drift < -DRIFT_FIX_MS) skip += -drift * RATE_HZ / 1000;
+        else if (drift > DRIFT_FIX_MS) pad += drift * RATE_HZ / 1000;
+
+        w.dropped = atomic_load(&s_dropped) - dropped0;
+        xSemaphoreTake(s_lock, portMAX_DELAY);
+        int16_t *t = s_last;
+        s_last = s_capture;
+        s_capture = t;
+        xSemaphoreGive(s_lock);
+        atomic_store(&s_last_ready, true);
+        if (rx) rx_publish(&w, n_msgs);
+        else bench_publish(&w, n_msgs);
+        monitor_reset(mon);
+    }
+    audio_monitor_set_rx_tap(NULL);
+    audio_monitor_set_loop_tap(NULL);
+    return true;
+}
+
+static void decoder_task(void *arg) {
+    monitor_config_t cfg = { .f_min = 200, .f_max = 3000, .sample_rate = RATE_HZ, .time_osr = 2, .freq_osr = 2,
+                             .protocol = FTX_PROTOCOL_FT8 };
+    monitor_t mon;
+    monitor_init(&mon, &cfg);
+    float *block = heap_caps_malloc(mon.block_size * sizeof(float), MALLOC_CAP_SPIRAM);
+    s_capture = heap_caps_malloc(WINDOW_SAMPLES * sizeof(int16_t), MALLOC_CAP_SPIRAM);
+    s_last = heap_caps_malloc(WINDOW_SAMPLES * sizeof(int16_t), MALLOC_CAP_SPIRAM);
+    if (!mon.wf.mag || !block || !s_capture || !s_last) {
+        ESP_LOGE(TAG, "out of PSRAM — FT8 decoding disabled");
+        set_rx_state(FT8_RX_OFF, 0);
+        vTaskDelete(NULL);
+    }
+    for (;;) {
+        if (atomic_load(&s_job_pending)) {
+            // A benchmark run: the receiver waits.
+            set_rx_state(FT8_RX_BENCH, 0);
+            monitor_reset(&mon);
+            set_state(ST_RUNNING, NULL);
+            if (s_live) {
+                if (!run_live(&mon, block, s_windows_wanted, s_end_s, false))
+                    set_state(ST_ERROR, "no audio (check /audio-source)");
+            } else {
+                run_wav(&mon, block);
+            }
+            xSemaphoreTake(s_lock, portMAX_DELAY);
+            if (s_state != ST_ERROR) s_state = ST_DONE;
+            xSemaphoreGive(s_lock);
+            free(s_wav);
+            s_wav = NULL;
+            atomic_store(&s_job_pending, false);
+            continue;
+        }
+        atomic_store(&s_rx_interrupt, false);
+        if (!s_rx_on) {
+            set_rx_state(FT8_RX_OFF, 0);
+            ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+            continue;
+        }
+        if (!time_sync_ok()) {
+            set_rx_state(FT8_RX_WAIT_CLOCK, 0);
+            ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(1000));
+            continue;
+        }
+        monitor_reset(&mon);
+        if (!run_live(&mon, block, 0, 15, true)) {
+            set_rx_state(FT8_RX_NO_AUDIO, 0);
+            ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(5000));
+        }
+    }
+}
+
+bool ft8_rx_find(int64_t window_utc_s, const char *text, float *dt, float *hz, bool *loop) {
+    bool found = false;
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    for (int k = 0; k < s_rx_count && !found; k++) {
+        const rx_window_t *r = &s_mem->rx[(s_rx_head - k + RX_KEEP) % RX_KEEP];
+        if (r->w.window_utc_s != window_utc_s) continue;
+        if (loop) *loop = r->w.loop;
+        for (int i = 0; i < r->n && !found; i++) {
+            if (strcmp(r->msgs[i].text, text)) continue;
+            *dt = r->msgs[i].dt - 0.5f;
+            *hz = r->msgs[i].hz;
+            found = true;
+        }
+    }
+    xSemaphoreGive(s_lock);
+    return found;
+}
+
+int64_t ft8_rx_last_decoded_utc_s(void) {
+    int64_t t = 0;
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    for (int i = s_hist_n - 1; i >= 0 && !t; i--) if (s_mem->hist[i].decoded) t = s_mem->hist[i].utc_s;
+    xSemaphoreGive(s_lock);
+    return t;
+}
+
+static int cmp_float(const void *a, const void *b) {
+    float x = *(const float *)a, y = *(const float *)b;
+    return x < y ? -1 : x > y;
+}
+
+float ft8_rx_median_dt(int *count) {
+    float *v = heap_caps_malloc(RX_KEEP * MAX_MESSAGES * sizeof(float), MALLOC_CAP_SPIRAM);
+    int n = 0;
+    if (v) {
+        xSemaphoreTake(s_lock, portMAX_DELAY);
+        for (int k = 0; k < s_rx_count; k++) {
+            const rx_window_t *r = &s_mem->rx[(s_rx_head - k + RX_KEEP) % RX_KEEP];
+            if (r->w.loop) continue;
+            for (int i = 0; i < r->n; i++) v[n++] = r->msgs[i].dt - 0.5f;
+        }
+        xSemaphoreGive(s_lock);
+    }
+    float med = 0;
+    if (n) { qsort(v, n, sizeof(float), cmp_float); med = n % 2 ? v[n / 2] : (v[n / 2 - 1] + v[n / 2]) / 2; }
+    free(v);
+    *count = n;
+    return med;
+}
+
+float ft8_rx_mean_dt(bool *ok) {
+    ft8_rx_snap_t *s = heap_caps_malloc(sizeof(*s), MALLOC_CAP_SPIRAM);
+    if (!s) { *ok = false; return 0; }
+    ft8_rx_snapshot(s);
+    *ok = s->dt_ok;
+    float v = s->mean_dt;
+    free(s);
+    return v;
+}
+
+void ft8_rx_snapshot(ft8_rx_snap_t *out) {
+    memset(out, 0, sizeof(*out));
+    if (!s_lock || !s_mem) { out->state = FT8_RX_OFF; return; }
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    out->state = s_rx_state;
+    out->window_ms = s_rx_window_ms;
+    out->windows = s_rx_windows;
+    if (s_rx_count) {
+        const rx_window_t *r = &s_mem->rx[s_rx_head];
+        out->last_decoded = r->w.decoded;
+        out->last_candidates = r->w.candidates;
+        out->last_used = r->w.used;
+        out->last_after_s = r->w.done_at_s - 15.0f;
+        out->n_msgs = r->n < FT8_RX_SNAP_MSGS ? r->n : FT8_RX_SNAP_MSGS;
+        for (int i = 0; i < out->n_msgs; i++) strlcpy(out->msgs[i], r->msgs[i].text, sizeof(out->msgs[i]));
+        float sum = 0;
+        int n = 0;
+        for (int k = 0; k < s_rx_count && k < RX_DT_WINDOWS; k++) {
+            const rx_window_t *x = &s_mem->rx[(s_rx_head - k + RX_KEEP) % RX_KEEP];
+            if (x->w.loop) continue;  // our own TX measures our timing, not the band's
+            sum += x->w.dt_sum;
+            n += x->w.decoded;
+        }
+        out->dt_ok = n > 0;
+        out->mean_dt = n ? sum / n - 0.5f : 0;
+        out->stations = heard_count(r->w.window_utc_s);
+    }
+    out->hist_n = s_hist_n;
+    for (int i = 0; i < s_hist_n; i++) out->hist_decoded[i] = s_mem->hist[i].decoded;
+    xSemaphoreGive(s_lock);
+}
+
+// ── HTTP ───────────────────────────────────────────────────────────────────
+
+static esp_err_t send_json(httpd_req_t *req, const char *status, const char *body, size_t len) {
+    httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
+    httpd_resp_set_type(req, "application/json");
+    if (status) httpd_resp_set_status(req, status);
+    return httpd_resp_send(req, body, len);
+}
+
+static void json_text(char *out, size_t cap, const char *s) {
+    size_t o = 0;
+    for (; *s && o + 2 < cap; s++) {
+        if (*s == '"' || *s == '\\') out[o++] = '\\';
+        out[o++] = (*s >= 32 && *s < 127) ? *s : '?';
+    }
+    out[o] = '\0';
+}
+
+static size_t json_messages(char *b, size_t o, size_t cap, const bench_msg_t *msgs, int n) {
+    for (int i = 0; i < n && o < cap; i++) {
+        char text[80];
+        json_text(text, sizeof(text), msgs[i].text);
+        o += snprintf(b + o, cap - o, "%s{\"dt\":%.2f,\"hz\":%.0f,\"score\":%d,\"snr\":%d,\"text\":\"%s\"}", i ? "," : "",
+                      msgs[i].dt, msgs[i].hz, msgs[i].score, msgs[i].snr, text);
+    }
+    return o;
+}
+
+static esp_err_t bench_get(httpd_req_t *req) {
+    const size_t cap = 12 * 1024;
+    char *b = heap_caps_malloc(cap, MALLOC_CAP_SPIRAM);
+    if (!b) return httpd_resp_send_500(req);
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    size_t o = snprintf(b, cap,
+        "{\"state\":\"%s\",\"error\":\"%s\",\"source\":\"%s\",\"end_s\":%.1f,\"cands\":%d,\"iters\":%d,\"cores\":%d,\"windows_wanted\":%d,"
+        "\"clock_ok\":%s,\"internal_free_min\":%u,\"psram_used\":%u,\"stack_free_min\":%u,\"windows\":[",
+        STATE_NAMES[s_state], s_error, s_live ? "live" : "wav", s_end_s, s_cands_limit, s_ldpc_iters, s_cores, s_windows_wanted,
+        time_sync_ok() ? "true" : "false", (unsigned)s_internal_min, (unsigned)s_psram_used, s_stack_min);
+    for (int i = 0; i < s_num_windows && o < cap; i++) {
+        const bench_window_t *w = &s_mem->windows[i];
+        o += snprintf(b + o, cap - o,
+            "%s{\"utc\":%lld,\"samples\":%d,\"candidates\":%d,\"used\":%d,\"decoded\":%d,\"stft_ms\":%.1f,"
+            "\"stft_block_max_ms\":%.2f,\"find_ms\":%.1f,\"ldpc_ms\":%.1f,\"done_at_s\":%.2f,\"dropped\":%u}",
+            i ? "," : "", (long long)w->window_utc_s, w->samples, w->candidates, w->used, w->decoded, w->stft_ms,
+            w->stft_block_max_ms, w->find_ms, w->ldpc_ms, w->done_at_s, w->dropped);
+    }
+    if (o < cap) o += snprintf(b + o, cap - o, "],\"messages\":[");
+    o = json_messages(b, o, cap, s_mem->msgs, s_num_msgs);
+    if (o < cap) o += snprintf(b + o, cap - o, "]}");
+    xSemaphoreGive(s_lock);
+    esp_err_t r = o < cap ? send_json(req, NULL, b, o) : httpd_resp_send_500(req);
+    free(b);
+    return r;
+}
+
+// GET /ft8/decodes — the receiver's last windows, newest first.
+static esp_err_t rx_get(httpd_req_t *req) {
+    const size_t cap = 24 * 1024;
+    char *b = heap_caps_malloc(cap, MALLOC_CAP_SPIRAM);
+    if (!b) return httpd_resp_send_500(req);
+    ft8_rx_snap_t snap;
+    ft8_rx_snapshot(&snap);
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    size_t o = snprintf(b, cap,
+        "{\"on\":%s,\"state\":\"%s\",\"clock_ok\":%s,\"windows\":%lu,\"stations_10min\":%d,\"mean_dt\":",
+        s_rx_on ? "true" : "false", RX_STATE_NAMES[s_rx_state], time_sync_ok() ? "true" : "false",
+        (unsigned long)s_rx_windows, snap.stations);
+    o += snap.dt_ok ? snprintf(b + o, cap - o, "%.2f", snap.mean_dt) : snprintf(b + o, cap - o, "null");
+    o += snprintf(b + o, cap - o, ",\"cands\":%d,\"cores\":%d,\"recent\":[", s_cands_limit, s_cores);
+    for (int k = 0; k < s_rx_count && o < cap; k++) {
+        const rx_window_t *r = &s_mem->rx[(s_rx_head - k + RX_KEEP) % RX_KEEP];
+        const bench_window_t *w = &r->w;
+        o += snprintf(b + o, cap - o,
+            "%s{\"utc\":%lld,\"candidates\":%d,\"used\":%d,\"decoded\":%d,\"find_ms\":%.0f,\"ldpc_ms\":%.0f,"
+            "\"done_at_s\":%.2f,\"dropped\":%u,\"drift_ms\":%d,\"loop\":%s,\"messages\":[",
+            k ? "," : "", (long long)w->window_utc_s, w->candidates, w->used, w->decoded, w->find_ms, w->ldpc_ms,
+            w->done_at_s, w->dropped, w->drift_ms, w->loop ? "true" : "false");
+        o = json_messages(b, o, cap, r->msgs, r->n);
+        if (o < cap) o += snprintf(b + o, cap - o, "]}");
+    }
+    // The last FT8_RX_HIST windows' figures, oldest first, as rows:
+    // [utc, decoded, candidates, used, after_ms, dt_ms, drift_ms]
+    if (o < cap) o += snprintf(b + o, cap - o, "],\"history\":[");
+    for (int i = 0; i < s_hist_n && o < cap; i++) {
+        const typeof(s_mem->hist[0]) *h = &s_mem->hist[i];
+        o += snprintf(b + o, cap - o, "%s[%lld,%u,%u,%u,%d,%d,%d]", i ? "," : "", (long long)h->utc_s, h->decoded,
+                      h->candidates, h->used, h->after_ms, h->dt_ms, h->drift_ms);
+    }
+    if (o < cap) o += snprintf(b + o, cap - o, "]}");
+    xSemaphoreGive(s_lock);
+    esp_err_t r = o < cap ? send_json(req, NULL, b, o) : httpd_resp_send_500(req);
+    free(b);
+    return r;
+}
+
+// POST /ft8/rx — {"on":true|false}, saved.
+static esp_err_t rx_post(httpd_req_t *req) {
+    char body[64] = { 0 };
+    httpd_req_recv(req, body, req->content_len < sizeof(body) - 1 ? req->content_len : sizeof(body) - 1);
+    bool on;
+    if (strstr(body, "\"on\":true")) on = true;
+    else if (strstr(body, "\"on\":false")) on = false;
+    else return send_json(req, "400 Bad Request", "{\"error\":\"send {\\\"on\\\":true|false}\"}", 37);
+    s_rx_on = on;
+    bridge_settings_set_str(NVS_RX_ON, on ? "1" : "0");
+    atomic_store(&s_rx_interrupt, !on);
+    xTaskNotifyGive(s_task);
+    return rx_get(req);
+}
+
+// GET /ft8-bench/wav — the last complete live window, a 12 kHz mono WAV.
+static esp_err_t bench_wav(httpd_req_t *req) {
+    httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
+    if (!atomic_load(&s_last_ready)) return httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, "no live window yet");
+    uint32_t data = WINDOW_SAMPLES * 2;
+    uint8_t h[44] = { 'R', 'I', 'F', 'F' };
+    uint32_t v[] = { 36 + data, 0, 0, 16, 1 | (1 << 16), RATE_HZ, RATE_HZ * 2, 2 | (16 << 16), 0, data };
+    memcpy(h + 4, &v[0], 4);
+    memcpy(h + 8, "WAVEfmt ", 8);
+    memcpy(h + 16, &v[3], 4);
+    memcpy(h + 20, &v[4], 4);
+    memcpy(h + 24, &v[5], 4);
+    memcpy(h + 28, &v[6], 4);
+    memcpy(h + 32, &v[7], 4);
+    memcpy(h + 36, "data", 4);
+    memcpy(h + 40, &v[9], 4);
+    httpd_resp_set_type(req, "audio/wav");
+    if (httpd_resp_send_chunk(req, (const char *)h, sizeof(h)) != ESP_OK) return ESP_FAIL;
+    // A copy, so a live run can keep swapping buffers meanwhile.
+    int16_t *copy = heap_caps_malloc(data, MALLOC_CAP_SPIRAM);
+    if (!copy) return httpd_resp_send_chunk(req, NULL, 0);
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    memcpy(copy, s_last, data);
+    xSemaphoreGive(s_lock);
+    esp_err_t r = ESP_OK;
+    for (uint32_t o = 0; o < data && r == ESP_OK; o += 8192)
+        r = httpd_resp_send_chunk(req, (const char *)copy + o, data - o < 8192 ? data - o : 8192);
+    free(copy);
+    if (r == ESP_OK) r = httpd_resp_send_chunk(req, NULL, 0);
+    return r;
+}
+
+static bool query_param(httpd_req_t *req, const char *key, char *out, size_t cap) {
+    char q[96];
+    return httpd_req_get_url_query_str(req, q, sizeof(q)) == ESP_OK && httpd_query_key_value(q, key, out, cap) == ESP_OK;
+}
+
+// The samples of a 12 kHz mono 16-bit WAV in buf, or NULL.
+static const int16_t *wav_samples(const uint8_t *buf, size_t len, int *count) {
+    if (len < 12 || memcmp(buf, "RIFF", 4) || memcmp(buf + 8, "WAVE", 4)) return NULL;
+    bool fmt_ok = false;
+    for (size_t p = 12; p + 8 <= len;) {
+        uint32_t sz = buf[p + 4] | buf[p + 5] << 8 | buf[p + 6] << 16 | (uint32_t)buf[p + 7] << 24;
+        const uint8_t *d = buf + p + 8;
+        if (!memcmp(buf + p, "fmt ", 4) && sz >= 16 && p + 8 + 16 <= len) {
+            uint16_t format = d[0] | d[1] << 8, channels = d[2] | d[3] << 8, bits = d[14] | d[15] << 8;
+            uint32_t rate = d[4] | d[5] << 8 | d[6] << 16 | (uint32_t)d[7] << 24;
+            fmt_ok = format == 1 && channels == 1 && bits == 16 && rate == RATE_HZ;
+        } else if (!memcmp(buf + p, "data", 4)) {
+            if (!fmt_ok) return NULL;
+            size_t n = sz < len - p - 8 ? sz : len - p - 8;
+            *count = (int)(n / 2);
+            return (const int16_t *)d;
+        }
+        p += 8 + sz + (sz & 1);
+    }
+    return NULL;
+}
+
+static void reset_results(void) {
+    s_num_windows = 0;
+    s_num_msgs = 0;
+    s_internal_min = 0;
+    s_stack_min = 0;
+    s_error[0] = '\0';
+}
+
+// Hands the decoder a benchmark run: the receiver stops after its window.
+static void start_job(void) {
+    atomic_store(&s_stop, false);
+    atomic_store(&s_job_pending, true);
+    atomic_store(&s_rx_interrupt, true);
+    xTaskNotifyGive(s_task);
+}
+
+static esp_err_t bench_post(httpd_req_t *req) {
+    char v[16];
+    if (query_param(req, "stop", v, sizeof(v))) {
+        atomic_store(&s_stop, true);
+        return bench_get(req);
+    }
+    if (atomic_load(&s_job_pending)) return send_json(req, "409 Conflict", "{\"error\":\"a run is in progress\"}", 33);
+    // Decoder settings, for either mode: cands=1-140, iters=1-50, cores=1|2.
+    if (query_param(req, "cands", v, sizeof(v)) && atoi(v) >= 1 && atoi(v) <= MAX_CANDIDATES) s_cands_limit = atoi(v);
+    if (query_param(req, "iters", v, sizeof(v)) && atoi(v) >= 1 && atoi(v) <= 50) s_ldpc_iters = atoi(v);
+    if (query_param(req, "cores", v, sizeof(v)) && (atoi(v) == 1 || atoi(v) == 2)) s_cores = atoi(v);
+
+    if (query_param(req, "live", v, sizeof(v))) {
+        int n = atoi(v);
+        float end_s = 15;
+        char e[16];
+        if (query_param(req, "end_s", e, sizeof(e))) end_s = strtof(e, NULL);
+        if (n < 1 || n > MAX_WINDOWS || end_s < 12.5f || end_s > 15)
+            return send_json(req, "400 Bad Request", "{\"error\":\"live is 1-40, end_s 12.5-15\"}", 39);
+        xSemaphoreTake(s_lock, portMAX_DELAY);
+        reset_results();
+        s_live = true;
+        s_windows_wanted = n;
+        s_end_s = end_s;
+        s_state = ST_WAITING;
+        xSemaphoreGive(s_lock);
+    } else {
+        if (req->content_len < 44 || req->content_len > 44 + WINDOW_SAMPLES * 2 + 1024)
+            return send_json(req, "400 Bad Request", "{\"error\":\"send a 12 kHz mono 16-bit WAV, up to 15 s\"}", 52);
+        uint8_t *buf = heap_caps_malloc(req->content_len, MALLOC_CAP_SPIRAM);
+        if (!buf) return httpd_resp_send_500(req);
+        size_t got = 0;
+        while (got < req->content_len) {
+            int r = httpd_req_recv(req, (char *)buf + got, req->content_len - got);
+            if (r == HTTPD_SOCK_ERR_TIMEOUT) continue;
+            if (r <= 0) { free(buf); return ESP_FAIL; }
+            got += r;
+        }
+        int count = 0;
+        const int16_t *samples = wav_samples(buf, got, &count);
+        if (!samples || count < RATE_HZ) {
+            free(buf);
+            return send_json(req, "400 Bad Request", "{\"error\":\"send a 12 kHz mono 16-bit WAV, up to 15 s\"}", 52);
+        }
+        // Keep only the samples (aligned for int16 reads).
+        int16_t *wav = heap_caps_malloc(count * sizeof(int16_t), MALLOC_CAP_SPIRAM);
+        if (wav) memcpy(wav, samples, count * sizeof(int16_t));
+        free(buf);
+        if (!wav) return httpd_resp_send_500(req);
+        xSemaphoreTake(s_lock, portMAX_DELAY);
+        reset_results();
+        s_wav = wav;
+        s_live = false;
+        s_wav_len = count;
+        s_windows_wanted = 1;
+        s_end_s = 15;
+        s_state = ST_RUNNING;
+        xSemaphoreGive(s_lock);
+    }
+    start_job();
+    return bench_get(req);
+}
+
+void ft8_rx_start(void) {
+    s_lock = xSemaphoreCreateMutex();
+    s_mem = heap_caps_calloc(1, sizeof(*s_mem), MALLOC_CAP_SPIRAM);
+    dec_design();
+    size_t sb_bytes = LIVE_BUFFER_S * RATE_HZ * sizeof(int16_t);
+    uint8_t *store = heap_caps_malloc(sb_bytes + 1, MALLOC_CAP_SPIRAM);
+    StaticStreamBuffer_t *ctl = heap_caps_malloc(sizeof(StaticStreamBuffer_t), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    if (!s_lock || !s_mem || !store || !ctl) { ESP_LOGE(TAG, "out of memory — FT8 decoding disabled"); return; }
+    s_live_sb = xStreamBufferCreateStatic(sb_bytes, sizeof(int16_t), store, ctl);
+    char on[4];
+    if (bridge_settings_get_str(NVS_RX_ON, on, sizeof(on))) s_rx_on = on[0] == '1';
+    s_helper_done = xSemaphoreCreateBinary();
+    if (!s_helper_done || xTaskCreatePinnedToCoreWithCaps(helper_task, "ft8_help", 12 * 1024, NULL, 1, &s_helper, 0,
+                                                          MALLOC_CAP_SPIRAM) != pdPASS) {
+        ESP_LOGW(TAG, "no core 0 helper: decoding on one core");
+        s_helper = NULL;
+    }
+    // 48 KB: ft8_lib's monitor_process() keeps two nfft-sized arrays on the
+    // stack (~31 KB at 12 kHz), on top of the LDPC decoder's.
+    if (xTaskCreatePinnedToCoreWithCaps(decoder_task, "ft8_rx", 48 * 1024, NULL, TASK_PRIO, &s_task, TASK_CORE,
+                                        MALLOC_CAP_SPIRAM) != pdPASS) {
+        ESP_LOGE(TAG, "could not start the decoder task");
+        return;
+    }
+    httpd_handle_t server = ws_server_get_httpd();
+    const httpd_uri_t uris[] = {
+        { .uri = "/ft8/decodes", .method = HTTP_GET, .handler = rx_get },
+        { .uri = "/ft8/rx", .method = HTTP_POST, .handler = rx_post },
+        { .uri = "/ft8-bench", .method = HTTP_GET, .handler = bench_get },
+        { .uri = "/ft8-bench", .method = HTTP_POST, .handler = bench_post },
+        { .uri = "/ft8-bench/wav", .method = HTTP_GET, .handler = bench_wav },
+    };
+    for (size_t i = 0; i < sizeof(uris) / sizeof(uris[0]); i++)
+        if (httpd_register_uri_handler(server, &uris[i]) != ESP_OK) ESP_LOGE(TAG, "could not register %s", uris[i].uri);
+    ESP_LOGI(TAG, "FT8 receiver %s", s_rx_on ? "on" : "off");
+}

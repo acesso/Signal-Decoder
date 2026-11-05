@@ -56,6 +56,10 @@
 typedef enum { IQ_DSP_SRC_NONE = 0, IQ_DSP_SRC_TEST, IQ_DSP_SRC_WM8782, IQ_DSP_SRC_PCM1808 } iq_dsp_source_t;
 
 void iq_dsp_start(httpd_handle_t server);
+
+// False when I/Q processing was turned off (POST /iq-config {"enabled":false},
+// saved, applied at boot): none of its internal RAM is taken, nothing streams.
+bool iq_dsp_enabled(void);
 // Pushes interleaved I,Q int32 frames from `src` (non-blocking; ignored unless
 // `src` is the selected source; frames that don't fit are dropped and counted).
 void iq_dsp_feed(iq_dsp_source_t src, const int32_t *iq, size_t frames);

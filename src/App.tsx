@@ -3,6 +3,7 @@
 // every decoder), the FT transmit panel, and the memory/resource debug bar.
 import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show, type JSX, on } from 'solid-js'
 import { bridgeTxLevel } from './lib/audio/bridgeTxLevel'
+import { bridgeTxControl } from './lib/cat/bridgeTxControl'
 import RTTYDecoder from './components/RTTYDecoder'
 import RTTYTransmitPanel, { type RTTYTxStatus } from './components/RTTYTransmitPanel'
 import SSTVDecoder from './components/SSTVDecoder'
@@ -958,6 +959,11 @@ function App(): JSX.Element {
   createEffect(() => bridgeTxLevel.attach(bridgeWsUrl()))
   const dacLevelTimer = setInterval(() => { if (bridgeWsUrl()) void bridgeTxLevel.refresh() }, 15000)
   onCleanup(() => clearInterval(dacLevelTimer))
+  // Who may transmit through the bridge (bridgeTxControl.ts): followed closely,
+  // since the bridge's own page can hand it over at any time.
+  createEffect(() => bridgeTxControl.attach(bridgeWsUrl()))
+  const txControlTimer = setInterval(() => { if (bridgeWsUrl()) void bridgeTxControl.refresh() }, 5000)
+  onCleanup(() => clearInterval(txControlTimer))
   // Pointed at a different bridge: sockets still attached to the previous one
   // would keep streaming from it (or go silently dead), so drop them; the next
   // Start Decoding opens them against the new bridge.

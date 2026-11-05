@@ -33,6 +33,8 @@ int cat_bridge_write(const uint8_t *data, size_t len);
 // the S3's status display uses it for mode, PTT and the TX report.
 typedef void (*cat_bridge_frame_cb_t)(bool from_radio, const char *frame, size_t len);
 void cat_bridge_set_frame_observer(cat_bridge_frame_cb_t cb);
+// More observers (up to 2), called after that one, in the same contexts.
+bool cat_bridge_add_frame_observer(cat_bridge_frame_cb_t cb);
 
 // Re-opens UART2 at a new baud rate without restarting the reader task —
 // used if/when the app adds a runtime baud-change control message. Safe to

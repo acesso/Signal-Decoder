@@ -3,6 +3,7 @@
 #include <stdatomic.h>
 
 #include "driver/ledc.h"
+#include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "sdkconfig.h"
 #if CONFIG_BRIDGE_BOARD_S3
@@ -164,7 +165,13 @@ void led_status_start(void) {
     // Cosmetic only (visual feedback, not radio timing) — default core
     // affinity is fine, no need to reserve core 1 for this the way the CAT
     // UART reader does.
+#if CONFIG_BRIDGE_BOARD_S3
+    // Its stack in PSRAM: internal RAM is the converters' and the FT8 station's.
+    xTaskCreatePinnedToCoreWithCaps(led_task, "led_status", 3072, NULL, tskIDLE_PRIORITY + 2, NULL, tskNO_AFFINITY,
+                                    MALLOC_CAP_SPIRAM);
+#else
     xTaskCreate(led_task, "led_status", 3072, NULL, tskIDLE_PRIORITY + 2, NULL);
+#endif
     ESP_LOGI(TAG, "status LED ready (GPIO%d)", LED_STATUS_PIN);
 }
 

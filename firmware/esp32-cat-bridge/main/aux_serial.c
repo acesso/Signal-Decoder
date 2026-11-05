@@ -32,6 +32,7 @@ typedef struct {
     int tx_pin, rx_pin;
     int baud;
     bool loopback;
+    bool started;            // UART driver and reader task: on first use
     int fds[AUX_SERIAL_MAX_CLIENTS];
     _Atomic uint32_t rx_bytes, tx_bytes;
 } aux_line_t;
@@ -104,6 +105,8 @@ static void broadcast(aux_line_t *line, const uint8_t *data, size_t len) {
     }
 }
 
+static bool line_start(aux_line_t *x);
+
 static void reader_task(void *arg) {
     aux_line_t *line = arg;
     uint8_t buf[AUX_READ_CHUNK];
@@ -133,6 +136,10 @@ static esp_err_t serial_ws_handler(httpd_req_t *req) {
             ESP_LOGW(TAG, "connect without a valid ?line= (fd=%d) — closing", fd);
             return ESP_FAIL;
         }
+        xSemaphoreTake(s_mutex, portMAX_DELAY);
+        bool up = line_start(line);
+        xSemaphoreGive(s_mutex);
+        if (!up) return ESP_FAIL;
         bool added = false;
         xSemaphoreTake(s_mutex, portMAX_DELAY);
         for (int i = 0; i < AUX_SERIAL_MAX_CLIENTS && !added; i++) {
@@ -231,6 +238,10 @@ static esp_err_t config_handler(httpd_req_t *req) {
         return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "body must name a line: {\"line\":\"tuner\"|\"freq\", ...}");
     aux_line_t *line = find_line(name);
     if (!line) return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "unknown line (tuner, freq)");
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    bool up = line_start(line);
+    xSemaphoreGive(s_mutex);
+    if (!up) return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "the line's UART did not start");
 
     const char *b = json_val(body, "baud"), *lb = json_val(body, "loopback");
     if (b) {
@@ -256,13 +267,13 @@ static esp_err_t config_handler(httpd_req_t *req) {
 
 // ── Start ───────────────────────────────────────────────────────────────────
 
-void aux_serial_start(httpd_handle_t server) {
-    s_server = server;
-    s_mutex = xSemaphoreCreateMutex();
-    for (size_t l = 0; l < AUX_LINE_COUNT; l++) {
-        aux_line_t *x = &s_lines[l];
-        for (int i = 0; i < AUX_SERIAL_MAX_CLIENTS; i++) x->fds[i] = -1;
-        x->baud = load_baud(x->name);
+// A line's UART driver (2 KB of internal buffers) and reader task (a 3 KB
+// stack) start when it is first used, a client connecting or its config
+// changing: with nothing attached they would only hold internal RAM, which the
+// converters and the FT8 station need (2026-11-04).
+static bool line_start(aux_line_t *x) {
+    if (x->started) return true;
+    {
         uart_config_t cfg = {
             .baud_rate = x->baud, .data_bits = UART_DATA_8_BITS, .parity = UART_PARITY_DISABLE,
             .stop_bits = UART_STOP_BITS_1, .flow_ctrl = UART_HW_FLOWCTRL_DISABLE, .source_clk = UART_SCLK_DEFAULT,
@@ -271,14 +282,26 @@ void aux_serial_start(httpd_handle_t server) {
             uart_param_config(x->port, &cfg) != ESP_OK ||
             uart_set_pin(x->port, x->tx_pin, x->rx_pin, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE) != ESP_OK) {
             ESP_LOGE(TAG, "%s: UART%d setup failed — line disabled", x->name, (int)x->port);
-            continue;
+            return false;
         }
         gpio_pullup_en(x->rx_pin);  // an unconnected RX floats and reads noise otherwise
         char task_name[16];
         snprintf(task_name, sizeof(task_name), "aux_%s", x->name);
         xTaskCreate(reader_task, task_name, 3072, x, 5, NULL);
+        x->started = true;
         ESP_LOGI(TAG, "%s: UART%d at %d 8N1 (TX=%d RX=%d) — ws://<bridge>/serial?line=%s",
                  x->name, (int)x->port, x->baud, x->tx_pin, x->rx_pin, x->name);
+    }
+    return true;
+}
+
+void aux_serial_start(httpd_handle_t server) {
+    s_server = server;
+    s_mutex = xSemaphoreCreateMutex();
+    for (size_t l = 0; l < AUX_LINE_COUNT; l++) {
+        aux_line_t *x = &s_lines[l];
+        for (int i = 0; i < AUX_SERIAL_MAX_CLIENTS; i++) x->fds[i] = -1;
+        x->baud = load_baud(x->name);
     }
     httpd_uri_t ws = { .uri = "/serial", .method = HTTP_GET, .handler = serial_ws_handler, .is_websocket = true };
     httpd_uri_t st = { .uri = "/serial-status", .method = HTTP_GET, .handler = status_handler };

@@ -89,7 +89,16 @@ static int s_win_fill;
 
 // Collects mono 48 kHz samples into 50 ms /audio frames. Called from exactly
 // one task at a time (whichever ADC is the audio source).
+static _Atomic(audio_rx_tap_t) s_rx_tap;
+static _Atomic(audio_rx_tap_t) s_loop_tap;
+
+void audio_monitor_set_rx_tap(audio_rx_tap_t tap) { atomic_store(&s_rx_tap, tap); }
+void audio_monitor_set_loop_tap(audio_rx_tap_t tap) { atomic_store(&s_loop_tap, tap); }
+
+// The /audio stream's samples, from whichever ADC /audio-source picks.
 static void audio_out_push(const int16_t *x, int n) {
+    audio_rx_tap_t tap = atomic_load(&s_rx_tap);
+    if (tap) tap(x, n);
     for (int i = 0; i < n; i++) {
         s_win[s_win_fill++] = x[i];
         if (s_win_fill == AUDIO_WINDOW_SAMPLES) {
@@ -238,6 +247,11 @@ static void adc_task(void *arg) {
         }
         peak_raise(AUDIO_PEAK_ADC_L, pl);
         peak_raise(AUDIO_PEAK_ADC_R, pr);
+        audio_rx_tap_t loop = atomic_load(&s_loop_tap);
+        if (loop) {  // the PCM1808's right channel: the TX audio loop
+            for (int i = 0; i < frames; i++) mono[i] = s24_to_s16(buf[2 * i + 1]);
+            loop(mono, frames);
+        }
         if (atomic_load(&s_audio_src) != AUDIO_SRC_PCM1808) continue;
         int ch = atomic_load(&s_rx_right) ? 1 : 0;
         for (int i = 0; i < frames; i++) mono[i] = s24_to_s16(buf[2 * i + ch]);
@@ -364,6 +378,12 @@ static esp_err_t audio_source_get(httpd_req_t *req) {
 
 int audio_monitor_get_dac_level_db(void) { return atomic_load(&s_dac_db); }
 bool audio_monitor_get_dac_muted(void) { return atomic_load(&s_dac_muted); }
+
+void audio_monitor_set_dac_level_db(int db) {
+    db = db < -60 ? -60 : db > 0 ? 0 : db;
+    atomic_store(&s_dac_db, db);
+    bridge_settings_set_dac_level_db((int8_t)db);
+}
 
 static esp_err_t dac_level_get(httpd_req_t *req) {
     char body[64];

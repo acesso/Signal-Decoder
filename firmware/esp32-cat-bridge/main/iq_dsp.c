@@ -14,6 +14,7 @@
 #include "esp_heap_caps.h"
 #include "esp_memory_utils.h"
 #include "esp_log.h"
+#include "esp_system.h"
 #include "esp_random.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
@@ -441,6 +442,22 @@ void iq_dsp_on_client_close(int sockfd) {
     ws_fanout_remove(&s_pb_out, sockfd);
 }
 
+// The synthetic source's task starts only when that source is picked: its
+// stack is 4 KB of internal RAM the real converters do not need otherwise.
+static volatile bool s_test_task_started;
+static void test_source_needed(int src) {
+    if (src != IQ_DSP_SRC_TEST || s_test_task_started || !s_in) return;
+    s_test_task_started = true;
+    xTaskCreatePinnedToCore(test_source_task, "iq_test_src", 4096, NULL, IQ_DSP_TASK_PRIO, NULL, IQ_DSP_TASK_CORE);
+}
+
+#define NVS_ENABLED "iq_dsp_on"
+static bool s_enabled = true;
+
+static void restart_cb(void *arg) { esp_restart(); }
+
+bool iq_dsp_enabled(void) { return s_enabled; }
+
 static esp_err_t config_get(httpd_req_t *req) {
     xSemaphoreTake(s_cfg_mutex, portMAX_DELAY);
     iq_cfg_t c = s_cfg;
@@ -449,11 +466,11 @@ static esp_err_t config_get(httpd_req_t *req) {
     int n = snprintf(body, sizeof(body),
         "{\"fs\":%d,\"source\":\"%s\",\"center_hz\":%" PRId32 ",\"pb_rate\":%d,\"fft_size\":%d,\"rows_per_s\":%d,"
         "\"db_floor\":%d,\"db_span\":%d,\"iq_correction\":\"%s\",\"dc_removal\":%s,\"dsp_load_pct\":%.1f,\"input_dropped\":%" PRIu32 ",\"rows\":%" PRIu32 ","
-        "\"pb_frames\":%" PRIu32 ",\"spectrum_clients\":%d,\"passband_clients\":%d,\"client_frames_dropped\":%" PRIu32 ",\"fir_memory\":\"%s\"}",
+        "\"pb_frames\":%" PRIu32 ",\"spectrum_clients\":%d,\"passband_clients\":%d,\"client_frames_dropped\":%" PRIu32 ",\"fir_memory\":\"%s\",\"enabled\":%s}",
         fs_for(c.source), SRC_NAMES[c.source], c.center_hz, c.pb_rate, c.fft_size, c.rows_per_s,
         c.db_floor, c.db_span, CORR_NAMES[c.correction], c.dc_removal ? "true" : "false", atomic_load(&s_load_permille) / 10.0, atomic_load(&s_in_dropped), atomic_load(&s_rows),
         atomic_load(&s_pb_frames), ws_fanout_count(&s_spec_out), ws_fanout_count(&s_pb_out),
-        s_spec_out.dropped + s_pb_out.dropped, s_fir_mem);
+        s_spec_out.dropped + s_pb_out.dropped, s_fir_mem, s_enabled ? "true" : "false");
     httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
     httpd_resp_set_type(req, "application/json");
     return httpd_resp_send(req, body, n);
@@ -476,6 +493,27 @@ static esp_err_t config_post(httpd_req_t *req) {
     if (len <= 0) {
         httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
         return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "empty body");
+    }
+    const char *en = strstr(body, "\"enabled\":");
+    if (en) {
+        // On or off at the next boot (the buffers are claimed before the converters'): saved, then a restart.
+        const char *p = en + strlen("\"enabled\":");
+        while (*p == ' ') p++;
+        bool want = !strncmp(p, "true", 4);
+        bridge_settings_set_str(NVS_ENABLED, want ? "1" : "0");
+        if (want != s_enabled) {
+            static esp_timer_handle_t t;
+            const esp_timer_create_args_t a = { .callback = restart_cb, .name = "iq_restart" };
+            if (!t) esp_timer_create(&a, &t);
+            esp_timer_start_once(t, 700 * 1000);
+            ESP_LOGW(TAG, "I/Q processing %s: restarting", want ? "on" : "off");
+        }
+        httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
+        httpd_resp_set_type(req, "application/json");
+        char r[64];
+        int n = snprintf(r, sizeof(r), "{\"enabled\":%s,\"reboot_required\":%s}", want ? "true" : "false",
+                         want != s_enabled ? "true" : "false");
+        return httpd_resp_send(req, r, n);
     }
     xSemaphoreTake(s_cfg_mutex, portMAX_DELAY);
     iq_cfg_t c = s_cfg;
@@ -540,6 +578,7 @@ static esp_err_t config_post(httpd_req_t *req) {
     s_cfg = c;
     xSemaphoreGive(s_cfg_mutex);
     atomic_store(&s_cfg_source, (int)c.source);
+    test_source_needed((int)c.source);
     atomic_store(&s_cfg_changed, true);
     if (source_given) bridge_settings_set_str("iq_src", SRC_NAMES[c.source]);
     return config_get(req);
@@ -567,7 +606,20 @@ bool iq_dsp_set_source(iq_dsp_source_t src) {
     xSemaphoreGive(s_cfg_mutex);
     atomic_store(&s_cfg_source, (int)src);
     atomic_store(&s_cfg_changed, true);
+    test_source_needed((int)src);
     return bridge_settings_set_str("iq_src", SRC_NAMES[src]);
+}
+
+// The routes, registered whether the DSP runs or not: with it off (POST
+// /iq-config {"enabled":false}) /iq-config still answers, to turn it back on.
+static void register_routes(httpd_handle_t server) {
+    httpd_uri_t uris[] = {
+        { .uri = "/iq-spectrum", .method = HTTP_GET, .handler = spectrum_ws, .is_websocket = true },
+        { .uri = "/iq-passband", .method = HTTP_GET, .handler = passband_ws, .is_websocket = true },
+        { .uri = "/iq-config", .method = HTTP_GET, .handler = config_get },
+        { .uri = "/iq-config", .method = HTTP_POST, .handler = config_post },
+    };
+    for (size_t i = 0; i < sizeof(uris) / sizeof(uris[0]); i++) ESP_ERROR_CHECK(httpd_register_uri_handler(server, &uris[i]));
 }
 
 void iq_dsp_start(httpd_handle_t server) {
@@ -580,6 +632,15 @@ void iq_dsp_start(httpd_handle_t server) {
     }
     ws_fanout_init(&s_spec_out, "iq-spectrum", server);
     ws_fanout_init(&s_pb_out, "iq-passband", server);
+    char on[4];
+    if (bridge_settings_get_str(NVS_ENABLED, on, sizeof(on)) && on[0] == '0') {
+        // Off: none of the ~36 KB of internal RAM below (buffers, FIR, two task
+        // stacks) is taken; the streams stay silent, the LCD's spectrum empty.
+        s_enabled = false;
+        register_routes(server);
+        ESP_LOGW(TAG, "I/Q processing off (POST /iq-config {\"enabled\":true} turns it on, after a restart)");
+        return;
+    }
 
     // The FFT, window, mixer and FIR buffers sit in internal RAM (touched per
     // sample); the power sum, output row, passband frame and the input slack
@@ -617,15 +678,9 @@ void iq_dsp_start(httpd_handle_t server) {
     apply_config();
     atomic_store(&s_cfg_changed, false);
     xTaskCreatePinnedToCore(dsp_task, "iq_dsp", 6144, NULL, IQ_DSP_TASK_PRIO, NULL, IQ_DSP_TASK_CORE);
-    xTaskCreatePinnedToCore(test_source_task, "iq_test_src", 4096, NULL, IQ_DSP_TASK_PRIO, NULL, IQ_DSP_TASK_CORE);
+    test_source_needed(atomic_load(&s_cfg_source));  // a saved "test" source
 
-    httpd_uri_t uris[] = {
-        { .uri = "/iq-spectrum", .method = HTTP_GET, .handler = spectrum_ws, .is_websocket = true },
-        { .uri = "/iq-passband", .method = HTTP_GET, .handler = passband_ws, .is_websocket = true },
-        { .uri = "/iq-config", .method = HTTP_GET, .handler = config_get },
-        { .uri = "/iq-config", .method = HTTP_POST, .handler = config_post },
-    };
-    for (size_t i = 0; i < sizeof(uris) / sizeof(uris[0]); i++) ESP_ERROR_CHECK(httpd_register_uri_handler(server, &uris[i]));
+    register_routes(server);
     ESP_LOGI(TAG, "free internal RAM after start: %u KB", (unsigned)(heap_caps_get_free_size(caps) >> 10));
     ESP_LOGI(TAG, "ready: ws://<bridge>/iq-spectrum, /iq-passband; GET/POST /iq-config (source wm8782 by default; pcm1808, test or none)");
 }

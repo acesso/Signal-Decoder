@@ -4,10 +4,19 @@
 # component requirements before sdkconfig exists, and the board follows the
 # target one-to-one (main/Kconfig.projbuild).
 if(IDF_TARGET STREQUAL "esp32s3")
-    set(board_srcs "audio_monitor_s3.c" "iq_dsp.c" "ws_fanout.c" "lcd_pcd8544.c" "lcd_gfx.c" "status_display.c")
-    set(board_requires led_strip esp-dsp)
+    set(board_srcs "audio_monitor_s3.c" "iq_dsp.c" "ws_fanout.c" "lcd_pcd8544.c" "lcd_gfx.c" "status_display.c" "time_sync.c")
+    set(board_requires led_strip esp-dsp lwip espcoredump spi_flash)
+    # ft8_lib (lib/ft8_lib) for the FT8 receiver (ft8_rx.c).
+    set(ft8lib "${CMAKE_CURRENT_SOURCE_DIR}/../../../lib/ft8_lib")
+    set(ft8lib_srcs
+        "${ft8lib}/ft8/constants.c" "${ft8lib}/ft8/crc.c" "${ft8lib}/ft8/decode.c" "${ft8lib}/ft8/encode.c"
+        "${ft8lib}/ft8/ldpc.c" "${ft8lib}/ft8/message.c" "${ft8lib}/ft8/text.c" "${ft8lib}/common/monitor.c"
+        "${ft8lib}/fft/kiss_fft.c" "${ft8lib}/fft/kiss_fftr.c")
+    list(APPEND board_srcs "ft8_rx.c" "ft8_tx.c" "ft8_seq.c" "ft8_auto.c" "qso_log.c" "band_sched.c" "psk_report.c" "tx_control.c" "log_ring.c" ${ft8lib_srcs})
+    set(board_includes "${ft8lib}")
 else()
     set(board_srcs "audio_monitor.c")
+    set(board_includes "")
     set(board_requires esp_codec_dev)
 endif()
 
@@ -34,6 +43,7 @@ idf_component_register(
         "mem_bench.c"
         "aux_serial.c"
     INCLUDE_DIRS "."
+    PRIV_INCLUDE_DIRS ${board_includes}
     REQUIRES
         esp_wifi
         esp_netif
@@ -52,6 +62,14 @@ idf_component_register(
         esp_partition
         app_update
 )
+
+# ft8_lib: built for speed (the rest of the firmware is -Og), its allocations
+# in PSRAM (ft8_psram.h), and its own warnings left to upstream.
+if(IDF_TARGET STREQUAL "esp32s3")
+    set_source_files_properties(${ft8lib_srcs} PROPERTIES COMPILE_OPTIONS
+        "-O2;-include;${CMAKE_CURRENT_SOURCE_DIR}/ft8_psram.h;-w")
+    set_source_files_properties("ft8_rx.c" "ft8_tx.c" PROPERTIES COMPILE_OPTIONS "-O2")
+endif()
 
 # Bakes spiffs_data/ (the standalone control page's HTML/CSS/JS) into a
 # SPIFFS image fitted to the "storage" partition in partitions.csv, flashed

@@ -1,0 +1,79 @@
+// FT8 transmitter on the bridge (S3): phase 2 of doc/plans/standalone-ft8/PLAN.md,
+// one message by hand. The bridge encodes it (ft8_lib), synthesizes the GFSK
+// audio into TX slot 3 (16 kHz), keys the radio over CAT at the window
+// boundary, plays the audio from 0.5 s in, and un-keys; the receiver decodes
+// the TX loop meanwhile, so each transmission is checked by its own decode.
+//
+//   GET  /ft8/station          {"call":"..","grid":".."}
+//   POST /ft8/station          the same, saved: TX refuses without a call
+//   GET  /ft8/radio            {"vfo_hz":N,"mode":N,"usb":bool,"keyed":bool,"diag":N}
+//   POST /ft8/radio            {"band":"40m"|"15m"} (the FT8 dials), or
+//                              {"hz":21074000}, and/or {"mode":"USB"}; refused
+//                              while transmitting; confirmed by the radio's
+//                              read-back.
+//   GET  /ft8/tx               state, the job, its result (PTT confirmed, the
+//                              radio's TX audio report, the bridge's own
+//                              decode of it with DT and Hz) and the checks
+//   POST /ft8/tx               {"msg":"CQ PU7FTW HI22","hz":1500,
+//                               "parity":"next"|"even"|"odd","dry":true}
+//                              dry: the radio's diagnostic mode, no RF.
+//   POST /ft8/tx               {"stop":true}: un-key now.
+//
+// Safety (refused with the reason, before anything keys):
+//   - the station call is set and the message is from it (its sender);
+//   - NTP synced within the hour, the band's median DT within ±0.5 s (once
+//     10 messages are in: one station's bad clock does not count);
+//   - the dial on 7.074 or 21.074 MHz in USB, the audio at 200-2900 Hz;
+//   - on air (not dry): something decoded in the last 10 minutes;
+//   - nothing else transmitting (a web app slot, the radio already keyed);
+//   - on air: the newest TX audio report (TA) did not say "no audio" (a dry
+//     run that shows audio lifts this).
+// One RF transmission per minute at most, always (FT8, manual or TUNE).
+// While sending: PTT is confirmed by the radio (TX0) or the TX is dropped;
+// a timer un-keys at 13.3 s whatever happens; un-keying retries until the
+// radio confirms RX0.
+#pragma once
+
+/** The least time between two RF key-downs (ms): never two consecutive windows. */
+#define FT8_TX_MIN_GAP_MS 20000
+
+#include <stdbool.h>
+#include <stdint.h>
+
+void ft8_tx_start(void);
+
+/** Queues msg (audio at hz) for the window starting at window_ms (UTC ms; 0:
+ *  the next one far enough ahead; up to 1.5 s past: a late start). The same
+ *  checks as POST /ft8/tx. dry: diagnostic mode, no RF; manage_diag: the job
+ *  switches it on and off itself (false when the caller holds it, see
+ *  ft8_tx_set_diag). NULL when queued, or why not. */
+const char *ft8_tx_send(const char *msg, int hz, int64_t window_ms, bool dry, bool manage_diag);
+bool ft8_tx_busy(void);
+/** A refusal from ft8_tx_send() that is a passing condition (the band's DT,
+ *  nothing decoded lately, something else transmitting, too late): skip that
+ *  transmission and carry on. Anything else is a fault. */
+bool ft8_tx_refusal_passing(const char *why);
+/** UTC ms of the last RF key-down (FT8 or TUNE; not dry runs): the next one
+ *  is refused until 60 s after it (one RF transmission per minute, always). */
+int64_t ft8_tx_last_rf_ms(void);
+void ft8_tx_stop(void);
+
+/** The web app's TUNE on the bridge: CW, the tune flag (TU1), keyed for ms
+ *  (an unmodulated carrier, on air), un-keyed, TU0, back to USB; each step
+ *  confirmed by the radio. NULL, or what failed (the radio left in USB, RX). */
+const char *ft8_tx_tune(int ms);
+
+/** The TX level (the DAC level) calibration of txLevelAuto.ts: dry keyed
+ *  windows with the test tone at hz in diagnostic mode (manage_diag: switched
+ *  on and off here), the envelope 6 dB above full power for the radio's drive
+ *  and the mic under 60%, -40..-6 dB. NULL, or what failed. */
+const char *ft8_tx_calibrate(int hz, bool manage_diag, int *from_db, int *to_db);
+
+/** Diagnostic mode on/off, confirmed by the radio. */
+bool ft8_tx_set_diag(bool on);
+/** The radio keyed (TX0 seen, RX0 not since), whoever keyed it. */
+bool ft8_tx_radio_keyed(void);
+/** The radio's mode as it last said (MD digit, 2 = USB), -1 unknown. */
+int ft8_tx_radio_mode(void);
+/** The station (POST /ft8/station): call 12 bytes, grid 5. */
+void ft8_tx_station(char *call, char *grid);

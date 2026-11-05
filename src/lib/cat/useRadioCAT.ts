@@ -9,6 +9,7 @@ import { createConfirmErrorTracker } from './confirmError'
 import { parseQueryList, stateQueryCmds, supportsQuery } from './catCapabilities'
 import { TUNE_MAX_MS } from './cwTune'
 import { parseTxReport, type TxReport } from './txReport'
+import { bridgeTxControl, TX_CONTROL_BLOCKED_REASON } from './bridgeTxControl'
 
 // Web Serial API ambient types (not yet in lib.dom.d.ts for all TS versions)
 declare global {
@@ -1598,6 +1599,11 @@ export function useRadioCAT(): RadioCATControls {
   const startTune = async () => {
     const s = state();
     if (tuneActive || !s.connected || s.ptt || s.pttConfirmAlarm) return;
+    if (transportKind === 'websocket' && bridgeTxControl.blocked()) {  // the bridge would drop the TX anyway
+      log('warn', 'startTune refused — TX control is with the bridge');
+      noteConfirmFailure(TX_CONTROL_BLOCKED_REASON);
+      return;
+    }
     tuneActive = true;
     tuneRestoreMode = s.mode;
     setState(prev => ({ ...prev, tune: 'starting' }));
@@ -1647,6 +1653,11 @@ export function useRadioCAT(): RadioCATControls {
   };
 
   const keyPTT = async (tx: boolean) => {
+    if (tx && transportKind === 'websocket' && bridgeTxControl.blocked()) {  // the bridge would drop the TX anyway
+      log('warn', 'setPTT(true) refused — TX control is with the bridge');
+      noteConfirmFailure(TX_CONTROL_BLOCKED_REASON);
+      return;
+    }
     lastSet.ptt = Date.now();
     log('info', 'setPTT →', tx ? 'TX' : 'RX');
     if (transportKind !== 'websocket') {

@@ -8,6 +8,11 @@
 
 #include "esp_heap_caps.h"
 #include "esp_log.h"
+#if CONFIG_BRIDGE_BOARD_S3
+#include "esp_core_dump.h"
+#include "tx_control.h"
+#include "esp_flash.h"
+#endif
 #include "esp_system.h"
 #include "esp_ota_ops.h"
 #include "esp_partition.h"
@@ -172,13 +177,22 @@ static const char *TAG = "http_control";
 // "capabilities" / "routing" (both boards) mean: GET /capabilities describes
 // the bridge, GET/POST /routing selects and saves its stream routing (io_routing.h).
 // GET /info also reports "board" ("a1s" or "s3").
+// "time_sync" (S3) means: GET/POST /time, the NTP clock (time_sync.h).
+// "coredump" (S3) means: GET /coredump returns the last crash's core dump, POST erases it.
+// "ft8_bench" (S3) means: GET/POST /ft8-bench, the FT8 decode benchmark (ft8_rx.h).
+// "ft8_rx" (S3) means: GET /ft8/decodes and POST /ft8/rx, the FT8 receiver (ft8_rx.h).
+// "ft8_tx" (S3) means: GET/POST /ft8/tx, /ft8/station and /ft8/radio, the FT8 transmitter (ft8_tx.h).
+// "ft8_auto" (S3) means: GET/POST /ft8/auto, automatic QSOs (ft8_auto.h).
+// "tx_control" (S3) means: GET/POST /tx-control, who may transmit: the bridge or its clients (tx_control.h).
+// "psk_report" (S3) means: GET/POST /ft8/psk, PSK Reporter uploads (psk_report.h).
+// "qso_log" (S3) means: GET /ft8/log and /ft8/log.adi, the QSO log (qso_log.h).
 #if CONFIG_BRIDGE_BOARD_S3
 static const char *const BRIDGE_FEATURES[] = {
     "cat", "wifi_config", "wifi_scan", "reset", "audio", "cat_baud", "pa_watchdog", "rx_slot_select", "led_enable",
     "cpu_monitor", "wifi_tx_power_control", "cat_log", "audio_mic_sniff", "tx_buffer_playback", "tx_slot_select",
     "ota", "ota_storage", "cat_echo_text", "radio_ota", "mem_bench", "aux_serial",
     "iq_spectrum", "iq_passband", "adc_source_select", "capabilities", "routing", "dac_level", "display",
-    "display_client_views",
+    "display_client_views", "time_sync", "ft8_bench", "coredump", "ft8_rx", "ft8_tx", "ft8_auto", "qso_log", "psk_report", "tx_control",
 };
 #else
 static const char *const BRIDGE_FEATURES[] = {
@@ -258,6 +272,34 @@ static void json_escape(char *out, size_t out_sz, const char *in) {
 static void set_cors(httpd_req_t *req) {
     httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
 }
+
+#if CONFIG_BRIDGE_BOARD_S3
+// GET /coredump — the last crash's core dump (ELF) from the coredump
+// partition, 404 when there is none; decode it with
+//   esp-coredump info_corefile -t raw -c coredump.bin build-s3/esp32-cat-bridge.elf
+// POST /coredump erases it. For a bridge out of USB reach.
+static esp_err_t coredump_get(httpd_req_t *req) {
+    set_cors(req);
+    size_t addr = 0, size = 0;
+    if (esp_core_dump_image_get(&addr, &size) != ESP_OK || size == 0)
+        return httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, "no core dump");
+    httpd_resp_set_type(req, "application/octet-stream");
+    char buf[1024];
+    for (size_t o = 0; o < size; o += sizeof(buf)) {
+        size_t n = size - o < sizeof(buf) ? size - o : sizeof(buf);
+        if (esp_flash_read(NULL, buf, addr + o, n) != ESP_OK || httpd_resp_send_chunk(req, buf, n) != ESP_OK)
+            return ESP_FAIL;
+    }
+    return httpd_resp_send_chunk(req, NULL, 0);
+}
+
+static esp_err_t coredump_erase(httpd_req_t *req) {
+    set_cors(req);
+    esp_err_t e = esp_core_dump_image_erase();
+    httpd_resp_set_type(req, "application/json");
+    return httpd_resp_sendstr(req, e == ESP_OK ? "{\"erased\":true}" : "{\"erased\":false}");
+}
+#endif
 
 // GET /bench — memory/flash benchmark (experimental, exp/a1s-memory-tuning). Takes 1–2 s.
 static esp_err_t bench_handler(httpd_req_t *req) {
@@ -1519,6 +1561,13 @@ static esp_err_t tone_status_handler(httpd_req_t *req) {
 static esp_err_t tx_play_handler(httpd_req_t *req) {
     int slot;
     if (!tx_parse_slot_param(req, &slot)) return ESP_FAIL;
+#if CONFIG_BRIDGE_BOARD_S3
+    if (tx_control_owner() == TX_OWNER_BRIDGE) {  // the bridge's own FT8 plays slot 3 without this route
+        set_cors(req);
+        httpd_resp_set_status(req, "409 Conflict");
+        return httpd_resp_sendstr(req, "TX control is with the bridge (its /ft8 page)");
+    }
+#endif
 
     if (!audio_monitor_tx_buffer_ready(slot)) {
         httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "no TX buffer uploaded to this slot — call POST /tx-audio first");
@@ -2057,6 +2106,12 @@ void http_control_start(void) {
     httpd_uri_t radio_ota_st_uri = { .uri = "/radio-ota-status", .method = HTTP_GET, .handler = radio_ota_status_handler };
     httpd_uri_t options_uri      = { .uri = "/*",           .method = HTTP_OPTIONS, .handler = options_handler };
     ESP_ERROR_CHECK(httpd_register_uri_handler(server, &status_uri));
+#if CONFIG_BRIDGE_BOARD_S3
+    httpd_uri_t coredump_get_uri = { .uri = "/coredump", .method = HTTP_GET, .handler = coredump_get };
+    httpd_uri_t coredump_post_uri = { .uri = "/coredump", .method = HTTP_POST, .handler = coredump_erase };
+    ESP_ERROR_CHECK(httpd_register_uri_handler(server, &coredump_get_uri));
+    ESP_ERROR_CHECK(httpd_register_uri_handler(server, &coredump_post_uri));
+#endif
     ESP_ERROR_CHECK(httpd_register_uri_handler(server, &bench_uri));
     ESP_ERROR_CHECK(httpd_register_uri_handler(server, &info_uri));
     ESP_ERROR_CHECK(httpd_register_uri_handler(server, &wifi_scan_uri));

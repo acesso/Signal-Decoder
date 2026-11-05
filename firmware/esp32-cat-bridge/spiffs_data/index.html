@@ -9,6 +9,7 @@
 </head>
 <body>
 <h1>uSDX CAT bridge <span id="board-badge" class="board-badge" hidden></span></h1>
+<p data-feature="ft8_rx"><a href="/ft8">FT8 receiver &rarr;</a> decodes, charts and stations heard by the bridge itself</p>
 
 <div class="layout">
   <div class="col col-side">
@@ -37,6 +38,7 @@
         <dt>Radio link</dt><dd id="s-radio">&hellip;</dd>
         <dt>WebSocket clients</dt><dd id="s-clients">&hellip;</dd>
         <dt>Uptime</dt><dd id="s-uptime">&hellip;</dd>
+        <dt data-feature="time_sync">Clock (UTC)</dt><dd data-feature="time_sync"><span id="s-clock">&hellip;</span> <button id="ntp-server-btn" type="button" class="secondary">NTP server</button></dd>
         <dt>Firmware</dt><dd id="s-fw">&hellip;</dd>
       </dl>
       <button id="refresh-btn" type="button">Refresh</button>

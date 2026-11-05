@@ -174,6 +174,16 @@ bool audio_monitor_set_rx_slot(bool use_right);
 // for GET /status to report.
 bool audio_monitor_get_rx_slot_is_right(void);
 
+// S3 only: a listener for the /audio stream's samples: 48 kHz mono, from
+// the ADC /audio-source picks (the PCM1808, or the WM8782 decimated from 96
+// kHz) and the channel rx_slot picks. Called from that ADC's capture task
+// every few ms: it must be quick and must not block. NULL removes it.
+typedef void (*audio_rx_tap_t)(const int16_t *samples, int count);
+void audio_monitor_set_rx_tap(audio_rx_tap_t tap);
+// S3 only: the same for the PCM1808's right channel, the TX audio loop (the
+// radio's mic line after the isolated path), 48 kHz, from its capture task.
+void audio_monitor_set_loop_tap(audio_rx_tap_t tap);
+
 // Which physical output slot(s) TX/playback audio (mic-send AND the
 // TX-buffer-pool /tx-play mechanism — both funnel through the same
 // audio_rx_callback()/audio_monitor_report_out_samples() DAC-write path)
@@ -485,5 +495,7 @@ bool audio_monitor_set_audio_source(audio_source_t src);
 typedef enum { AUDIO_PEAK_WM_I = 0, AUDIO_PEAK_WM_Q, AUDIO_PEAK_ADC_L, AUDIO_PEAK_ADC_R, AUDIO_PEAK_DAC, AUDIO_PEAK_COUNT } audio_peak_t;
 void audio_monitor_take_peaks(float out[AUDIO_PEAK_COUNT]);
 int audio_monitor_get_dac_level_db(void);
+// S3 only: the DAC level (the TX level), -60..0 dB, saved; as POST /dac-level.
+void audio_monitor_set_dac_level_db(int db);
 bool audio_monitor_get_dac_muted(void);
 #endif

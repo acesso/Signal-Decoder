@@ -16,6 +16,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/time.h>
 #include "driver/temperature_sensor.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
@@ -29,6 +30,9 @@
 #include "bridge_settings.h"
 #include "bridge_state.h"
 #include "cat_bridge.h"
+#include "ft8_rx.h"
+#include "ft8_auto.h"
+#include "time_sync.h"
 #include "iq_dsp.h"
 #include "lcd_gfx.h"
 #include "lcd_pcd8544.h"
@@ -49,9 +53,9 @@ static const char *TAG = "display";
 
 // ── Settings (saved as one record) ─────────────────────────────────────────
 
-typedef enum { VIEW_RADIO = 0, VIEW_SPECTRUM, VIEW_LEVELS, VIEW_TX, VIEW_SYSTEM, VIEW_NETWORK, VIEW_COUNT } view_t;
-static const char *const VIEW_NAMES[VIEW_COUNT] = { "radio", "spectrum", "levels", "tx", "system", "network" };
-static const char *const VIEW_TITLES[VIEW_COUNT] = { "RADIO", "SPECTRUM", "LEVELS", "TX", "SYSTEM", "NETWORK" };
+typedef enum { VIEW_RADIO = 0, VIEW_SPECTRUM, VIEW_LEVELS, VIEW_TX, VIEW_SYSTEM, VIEW_NETWORK, VIEW_FT8, VIEW_COUNT } view_t;
+static const char *const VIEW_NAMES[VIEW_COUNT] = { "radio", "spectrum", "levels", "tx", "system", "network", "ft8" };
+static const char *const VIEW_TITLES[VIEW_COUNT] = { "RADIO", "SPECTRUM", "LEVELS", "TX", "SYSTEM", "NETWORK", "FT8 RX" };
 
 #define CFG_KEY     "display_cfg"
 #define CFG_VERSION 1
@@ -778,10 +782,11 @@ static void view_spectrum(void) {
     gfx_round_rect(gx, gy, gw, gh, 2, GFX_ON);
     if (!s_spec_fs) {
         tv_static(gx + 2, gy + 2, gw - 4, gh - 4);
-        int w = gfx_tiny_width("NO SIGNAL") + 8;
+        const char *what = iq_dsp_enabled() ? "NO SIGNAL" : "I/Q OFF";
+        int w = gfx_tiny_width(what) + 8;
         gfx_fill_round((LCD_W - w) / 2, gy + 12, w, 9, 2, GFX_OFF);
-        gfx_pill((LCD_W - w) / 2 + 1, gy + 13, "NO SIGNAL", true);
-        gfx_tiny(0, 43, "I/Q SOURCE OFF?", GFX_ON);
+        gfx_pill((LCD_W - w) / 2 + 1, gy + 13, what, true);
+        gfx_tiny(0, 43, iq_dsp_enabled() ? "I/Q SOURCE OFF?" : "SAVES RAM FOR FT8", GFX_ON);
         return;
     }
     const float span = 50;
@@ -955,6 +960,105 @@ static void view_network(void) {
     gfx_tiny(0, 42, v, GFX_ON);
 }
 
+// The bridge's own FT8 receiver (ft8_rx.h), drawn to follow its development:
+//   [RX] 11:03:27            (o)   state, local time (POST /time
+//                                  utc_offset_min), the 15 s window as a dial
+//   DEC 9   STN 23      DT+0.3     newest window, senders in 10 min, mean DT
+//   12|~~~~~~~~~~~~~~~~~~~~~~~~|   decodes per window, newest on the right
+//    0|~~~~~~~~~~~~~~~~~~~~~~~~|   (~18 minutes), scaled 0 to the peak shown
+//   T+1.0 [=======   |  ] W123     decode finished after the window's end,
+//                                  against the 1.5 s budget (the tick)
+//   CQ PY2XYZ GG66                 the newest window's messages, in turn; while
+//                                  automatic QSOs run, their status instead
+#define FT8_BUDGET_S 1.5f
+#define FT8_BAR_S    2.0f  // the timing bar's full scale
+
+// A dial filling clockwise from 12 o'clock: frac of the window gone.
+static void slot_dial(int cx, int cy, int r, float frac) {
+    for (int dy = -r; dy <= r; dy++)
+        for (int dx = -r; dx <= r; dx++) {
+            float d = sqrtf((float)(dx * dx + dy * dy));
+            if (d > r + 0.5f) continue;
+            if (d > r - 0.5f) { gfx_px(cx + dx, cy + dy, GFX_ON); continue; }
+            float a = atan2f((float)dx, (float)-dy);
+            if (a < 0) a += 2 * (float)M_PI;
+            if (a <= frac * 2 * (float)M_PI) gfx_px(cx + dx, cy + dy, GFX_ON);
+        }
+}
+
+static void view_ft8(void) {
+    static ft8_rx_snap_t f;  // ~0.5 KB: off the display task's small stack
+    ft8_rx_snapshot(&f);
+    char v[28];
+    struct timeval tv;
+    gettimeofday(&tv, NULL);
+    int64_t now_ms = (int64_t)tv.tv_sec * 1000 + tv.tv_usec / 1000;
+
+    // State, clock and the window dial
+    int x = 0;
+    switch (f.state) {
+    case FT8_RX_LISTENING: x = gfx_pill(0, 10, "RX", true); break;
+    case FT8_RX_DECODING:  x = gfx_pill(0, 10, "DEC", s_tick % 2 == 0); break;
+    case FT8_RX_WAIT_CLOCK: x = gfx_pill(0, 10, "NTP?", s_tick / 3 % 2 == 0); break;
+    case FT8_RX_NO_AUDIO:  x = gfx_pill(0, 10, "NO AUDIO", s_tick / 3 % 2 == 0); break;
+    case FT8_RX_BENCH:     x = gfx_pill(0, 10, "BENCH", true); break;
+    default:               x = gfx_pill(0, 10, "OFF", false); break;
+    }
+    time_t t = (time_t)(now_ms / 1000) + time_sync_utc_offset_min() * 60;
+    struct tm tm;
+    gmtime_r(&t, &tm);
+    snprintf(v, sizeof(v), "%02d:%02d:%02d", tm.tm_hour, tm.tm_min, tm.tm_sec);
+    gfx_tiny(x + 3, 11, v, GFX_ON);
+    bool live = f.state == FT8_RX_LISTENING || f.state == FT8_RX_DECODING;
+    slot_dial(LCD_W - 6, 13, 4, live ? (float)(now_ms % 15000) / 15000.0f : 0);
+
+    // Newest window, stations, mean DT
+    snprintf(v, sizeof(v), "DEC %d", f.last_decoded);
+    gfx_tiny(0, 19, f.windows ? v : "DEC -", GFX_ON);
+    snprintf(v, sizeof(v), "STN %d", f.stations);
+    gfx_tiny(30, 19, v, GFX_ON);
+    if (f.dt_ok) snprintf(v, sizeof(v), "DT%+.1f", (double)f.mean_dt);
+    else snprintf(v, sizeof(v), "DT -");
+    gfx_tiny(LCD_W - gfx_tiny_width(v), 19, v, GFX_ON);
+
+    // Decodes per window, with its scale on the left: the peak, and 0
+    int hi = 0;
+    for (int i = 0; i < f.hist_n; i++) if (f.hist_decoded[i] > hi) hi = f.hist_decoded[i];
+    snprintf(v, sizeof(v), "%d", hi);
+    int ax = gfx_tiny_width(v) > gfx_tiny_width("0") ? gfx_tiny_width(v) : gfx_tiny_width("0");
+    gfx_tiny(ax - gfx_tiny_width(v), 25, v, GFX_ON);
+    gfx_tiny(ax - gfx_tiny_width("0"), 31, "0", GFX_ON);
+    sparkline(ax + 1, 25, LCD_W - ax - 1, 11, f.hist_decoded, f.hist_n, 0, hi > 0 ? hi : 1);
+
+    // Decode timing against the budget
+    if (f.windows) snprintf(v, sizeof(v), "T%+.1f", (double)f.last_after_s);
+    else snprintf(v, sizeof(v), "T -");
+    gfx_tiny(0, 37, v, GFX_ON);
+    int bx = 22, bw = 40;
+    gfx_rect(bx, 37, bw, 5, GFX_ON);
+    if (f.windows) {
+        float frac = f.last_after_s / FT8_BAR_S;
+        int fill = (int)lroundf((bw - 2) * (frac < 0 ? 0 : frac > 1 ? 1 : frac));
+        if (fill) gfx_fill(bx + 1, 38, fill, 3, f.last_after_s > FT8_BUDGET_S && s_tick % 2 ? GFX_OFF : GFX_ON);
+    }
+    int tick = bx + 1 + (int)lroundf((bw - 2) * FT8_BUDGET_S / FT8_BAR_S);
+    gfx_vline(tick, 36, 42, GFX_XOR);
+    snprintf(v, sizeof(v), "W%lu", (unsigned long)f.windows);
+    gfx_tiny(LCD_W - gfx_tiny_width(v), 37, v, GFX_ON);
+
+    // Automation's status, or the newest window's messages, one at a time
+    const char *line;
+    char autoline[28];
+    if (ft8_auto_line(autoline, sizeof(autoline))) line = autoline;
+    else if (f.n_msgs) line = f.msgs[(s_tick / 8) % f.n_msgs];
+    else if (f.state == FT8_RX_WAIT_CLOCK) line = "WAITING FOR NTP";
+    else if (f.state == FT8_RX_NO_AUDIO) line = "CHECK AUDIO SOURCE";
+    else if (f.state == FT8_RX_OFF) line = "RECEIVER OFF";
+    else if (!f.windows) line = "FIRST WINDOW...";
+    else line = "NOTHING DECODED";
+    gfx_tiny(0, 43, line, GFX_ON);
+}
+
 // ── Overlays ───────────────────────────────────────────────────────────────
 
 static void overlay_last_tx(void) {
@@ -1053,7 +1157,7 @@ static uint8_t *s_shown;   // in PSRAM, LCD_FRAME_BYTES
 static int s_shown_view = -1;   // -1 while an overlay or the splash shows
 static portMUX_TYPE s_shown_lock = portMUX_INITIALIZER_UNLOCKED;
 
-static void (*const VIEWS[VIEW_COUNT])(void) = { view_radio, view_spectrum, view_levels, view_tx, view_system, view_network };
+static void (*const VIEWS[VIEW_COUNT])(void) = { view_radio, view_spectrum, view_levels, view_tx, view_system, view_network, view_ft8 };
 
 // View change: the content slides across like a phone's home screens, the
 // title bar (with the new title) stays put. Run as a quick burst of frames
