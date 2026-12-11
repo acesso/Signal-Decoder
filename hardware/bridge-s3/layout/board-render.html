@@ -81,15 +81,15 @@ td code { font-family: var(--font-mono); font-size: 12.5px; }
 
 <div class="wrap">
   <header>
-    <div class="eyebrow">uSDX CAT bridge · v2 hardware · draft 6</div>
+    <div class="eyebrow">uSDX CAT bridge · v2 hardware · draft 7, the bridge v3 rework</div>
     <h1>S3 Bridge Board</h1>
-    <p class="lede">The new floor of the bridge stack: an ESP32-S3 with a WM8782 for 96 kHz I/Q, a PCM1808 for RX audio and a PCM5102A for TX audio, all clocked from one 24.576 MHz crystal. Hover or tap a wire to see where it goes; pick a part to see only its wires.</p>
+    <p class="lede">The new floor of the bridge stack: an ESP32-S3 with a WM8782 for 96 kHz I/Q, a PCM1808 for RX audio and a PCM5102A for TX audio, all clocked from one 24.576 MHz crystal. Draft 7 is the bridge v3 rework: the I/Q goes out to the FPGA and comes back on two right-angle headers by the S3's antenna end, the clock buffer is gone, and the oscillator moves beside the TPS7A4701. Hover or tap a wire to see where it goes; pick a part to see only its wires.</p>
     <div class="specs">
       <span><b>80 × 120 mm</b> double-sided perfboard</span>
       <span><b>2.54 mm</b> grid</span>
       <span><b>AWG22</b> wiring</span>
       <span>I/Q <b>96 / 192 kHz</b> · audio <b>48 kHz</b></span>
-      <span>draft 6: <b>status LCD</b> on the edge (planned)</span>
+      <span>draft 7: <b>H_SPI + H_IQ</b> to the FPGA (planned)</span>
     </div>
   </header>
 
@@ -108,19 +108,9 @@ td code { font-family: var(--font-mono); font-size: 12.5px; }
   <div id="tip" hidden></div>
 
   <section>
-    <h2>The two adapter boards</h2>
-    <p class="note" style="margin-bottom:12px">Both are the same double-sided board: a SOT-23-6 footprint on side A and a SOT-363 footprint on side B. <b>Each side numbers the holes differently</b> (side-A hole n is side-B hole 7 − n; the square hole is A1 = B6). The LP5907 is mounted side A up and the 74LVC1G157 side B (chip) up, as in the board drawing. The face that points down is drawn as seen through the board from above, so the square hole and every other hole sit in the same place on both panels of an adapter, and in the board drawing.</p>
+    <h2>The adapter boards</h2>
+    <p class="note" style="margin-bottom:12px">The LP5907 sits on a double-sided board: a SOT-23-6 footprint on side A and a SOT-363 footprint on side B. <b>Each side numbers the holes differently</b> (side-A hole n is side-B hole 7 − n; the square hole is A1 = B6). It is mounted side A up. The face that points down is drawn as seen through the board from above, so the square hole and every other hole sit in the same place on both panels, and in the board drawing.</p>
     <div class="micros">
-      <figure>
-        <figcaption><h3>Clock buffer · side B, top</h3><span>the chip face up: a '1G14-type inverter clone (marked C14)</span></figcaption>
-        <div class="art" id="m-buf-b"></div>
-        <ul><li>Pads: 1 NC, 2 A (input), 3 GND, 4 Y (inverted out), 5 NC, 6 VCC</li><li><b>On the perfboard:</b> pads 5–6 bridged (3.3 V), a 104 from pad 6 to pad 3 on the bottom, pads 1–2 bridged: the 24.576 MHz oscillator (3.3 V) feeds pad 2 and, through pad 1, the WM8782 CLK (J6 open). Y drives the two 47 Ω branches</li><li>Verify first: pad 2 low → Y high, pad 2 high → Y low, chip cold</li></ul>
-      </figure>
-      <figure>
-        <figcaption><h3>Clock buffer · side A, bottom</h3><span>faces the perfboard; seen through from above, holes where they are in the top view</span></figcaption>
-        <div class="art" id="m-buf-a"></div>
-        <ul><li>Bare: the old 157 bridges and C3 are removed</li><li>All bridges and the 104 are made on the perfboard instead</li></ul>
-      </figure>
       <figure>
         <figcaption><h3>LP5907 · side A, top</h3><span>the chip, both caps and the EN wire</span></figcaption>
         <div class="art" id="m-lp-a"></div>
@@ -153,22 +143,28 @@ td code { font-family: var(--font-mono); font-size: 12.5px; }
           <tr><th colspan="4">Modules</th></tr>
           <tr><td>ESP32-S3-N16R8 dev board (XH-S3E module)</td><td>1</td><td>The bridge: Wi-Fi, CAT, PA watchdog, I/Q processing, audio I2S</td><td>5 V over its USB-C from the main board's LM7805. GND by the black wire along the edge row to the TPS7A4701's GND. Pins: see each part below</td></tr>
           <tr><td>2.4 GHz antenna on the S3's IPEX socket</td><td>1</td><td>Wi-Fi under the stack (the module's PCB antenna is not used)</td><td>—</td></tr>
-          <tr><td>WM8782 module</td><td>1</td><td>I/Q ADC, I2S master at 48, 96 or 192 kHz (DIP lever 3: −, +, 0; the bridge measures it)</td><td>Quiet 5 V from the TPS7A4701 through a 2-pin JST plug on <code>J5</code>. <code>B LR D</code> → GPIO4 5 6. <code>CLK</code> from the oscillator, <code>J6</code> open. DIP <code>+ 0 + 0</code> at 96 kHz, <code>J1</code> = 24, <code>J2</code> open. I/Q in on <code>J4</code> (Rin, G, Lin)</td></tr>
+          <tr><td>WM8782 module</td><td>1</td><td>I/Q ADC, I2S master at 48, 96 or 192 kHz (DIP lever 3: −, +, 0; the bridge measures it)</td><td>Quiet 5 V from the TPS7A4701 through a 2-pin JST plug on <code>J5</code>. <code>B LR D</code> → H_IQ 7 6 5, out to the FPGA, which sends the I/Q back to GPIO4 5 6. <code>CLK</code> from the oscillator, <code>J6</code> open. DIP <code>+ 0 + 0</code> at 96 kHz, <code>J1</code> = 24, <code>J2</code> open. I/Q in on <code>J4</code> (Rin, G, Lin)</td></tr>
           <tr><td>PCM1808 module</td><td>1</td><td>Radio audio ADC, 48 kHz slave: LIN = RX audio, RIN = audio loop</td><td>5 V lane (AMS1117) and 3.3 V from the LP5907. BCK 16, LRC 18, OUT → 17, SCK from the 47 Ω branch B. Bridge <code>PMT–MD1–MD0–GND</code></td></tr>
           <tr><td>PCM5102A module</td><td>1</td><td>TX audio DAC, out through its own 3.5 mm jack</td><td>5 V by a wire on the top face. DIN 15, BCK 16 and LCK 18 (shared with the PCM1808), XSMT (mute) from GPIO8 over the top face. On the module: <code>SCK</code> bridged to ground; <code>H1L H2L H4L</code> = L, <code>H3L</code> open</td></tr>
           <tr><td>TPS7A4701 module</td><td>1</td><td>Low-noise 5.0 V for the WM8782 (pads 3.2 + .4), upside down with a heatsink</td><td>7.5 V from the JST XH into <code>EN</code>, bridged to <code>Vin</code>. GND to the S3's ground and to the ground hole beside the WM8782's lead</td></tr>
-          <tr><td>24.576 MHz oscillator (<code>GP08-5</code>, half-size DIP-8 can)</td><td>1</td><td>Master clock for the WM8782, the S3's GPIO7 and the PCM1808's SCK</td><td>3.3 V from the LP5907 (pin 8), GND (pin 4), OUT (pin 5) by a short red wire to the clock junction; 104 across pins 8–4</td></tr>
-          <tr><td>Retired clock buffer adapter (SOT-363, pins cut)</td><td>1</td><td>Its holes are the clock junction: the oscillator's OUT and both 47 Ω branches meet there</td><td>—</td></tr>
+          <tr><td>24.576 MHz oscillator (<code>GP08-5</code>, half-size DIP-8 can)</td><td>1</td><td>Master clock for the WM8782, the S3's GPIO7 and the PCM1808's SCK</td><td>Beside the TPS7A4701, turned 180°: pin 1 toward the PCM1808, VCC (pin 8) by the LP5907's OUT and wired to it. GND (pin 4) to the TPS7A4701's GND. OUT (pin 5) on a short bar, the clock junction: from there a wire to the WM8782 <code>CLK</code> and 47 Ω to GPIO7, both on the top face over the audio wires. 104 across pins 8–4</td></tr>
           <tr><td>LP5907MFX-3.3 on a SOT-23-5 adapter</td><td>1</td><td>Clean 3.3 V for the PCM1808 and the oscillator</td><td>5 V by a red wire from the PCM1808's +5V bar into <code>EN</code> (tied to <code>IN</code> on the adapter). OUT beside the PCM1808's 3.3V</td></tr>
           <tr><td>AMS1117-5.0 on a SOT-223 adapter</td><td>1</td><td>The board's 5 V lane from the 7.5 V; about 200 mA spare</td><td>Pins IN, OUT, GND in one column. 7.5 V by a red diagonal wire into IN. OUT by a solder bridge one hole right, then a red wire straight up to the PCM1808's +5V</td></tr>
           <tr><th colspan="4">Passives</th></tr>
-          <tr><td>47 Ω 1/4 W metal film</td><td>2</td><td>Clock branches: A → S3 GPIO7, B → PCM1808 SCK</td><td>Top face, from the clock junction</td></tr>
+          <tr><td>47 Ω 1/4 W metal film</td><td>2</td><td>Clock branches: A → S3 GPIO7, B → PCM1808 SCK</td><td>Top face. A from the junction by the oscillator; B from the WM8782 end of the clock wire, back over the audio wires to a hole beside SCK</td></tr>
           <tr><td>1 kΩ 1/4 W</td><td>1</td><td>CAT RX pull-up, so the radio's replies rise fast enough through the level shifter</td><td>Across data header pins 2 (RX) and 3 (3.3 V), bottom face</td></tr>
           <tr><td>10 µF 50 V electrolytic</td><td>2</td><td>AMS1117 input and output (Cin, Cout)</td><td>7.5 V and 5 V lanes to GND</td></tr>
           <tr><td>10 µF 0805 MLCC (harvested)</td><td>3</td><td>LP5907 IN and OUT, AMS1117 OUT (its stability needs low ESR)</td><td>On the adapters</td></tr>
-          <tr><td>100 nF (104) ceramic</td><td>1</td><td>Oscillator supply decoupling</td><td>Bottom face, pins 8–4</td></tr>
-          <tr><th colspan="4">Draft 6: status display (planned, not built)</th></tr>
-          <tr><td>Nokia 5110/3310 LCD module (PCD8544, 84 × 48, red board)</td><td>1</td><td>Live status on the bridge: frequency, levels, spectrum, system, Last TX, alerts (<code>doc/plans/s3-status-lcd/PLAN.md</code>)</td><td>Pins soldered onto 8 top-edge pads at 90° to the board, facing out, hanging up; pin 8 (LED) at the antenna end. Links to J3: LED 43 (direct, under 20 mA), CLK 44, DIN 1, D/C 2, RST 42, SCE 41. GND by a wire along the edge row to J3's GND at the USB end; VCC by a top-face wire to a hole past J3, then under the S3 to its second 3V3. Hot glue or a bracket for strength</td></tr>
+          <tr><td>100 nF (104) ceramic</td><td>1</td><td>Oscillator supply decoupling</td><td>Bottom face, across the can from pin 8 to pin 4</td></tr>
+          <tr><th colspan="4">Draft 7: the links to the FPGA (bridge v3, planned, not built)</th></tr>
+          <tr><td>Right-angle (90°) male header 1×5, <b>H_SPI</b></td><td>1</td><td>The SPI link to the Dock's PMOD1</td><td>On the edge by the S3's antenna end, pins pointing out of the board: 1 GND, 2 MISO (R1 → GPIO40), 3 MOSI (R5 → GPIO39), 4 SCLK (GPIO38), 5 CS (GPIO3, under the S3 to its other header)</td></tr>
+          <tr><td>Right-angle (90°) male header 1×7, <b>H_IQ</b></td><td>1</td><td>The I/Q out to the Dock's PMOD0 and back</td><td>In line after H_SPI: 1 FROM DATA (R4 → GPIO6), 2 FROM LRCK (R3 → GPIO5), 3 FROM BCLK (R2 → GPIO4), 4 GND, 5 TO DATA (WM8782 <code>D</code>), 6 TO LRCK (<code>LR</code>), 7 TO BCLK (<code>B</code>). No wire crosses another</td></tr>
+          <tr><td>330 Ω 1/4 W metal film (orange · orange · black · black · brown)</td><td>5</td><td>R1 MISO, R5 MOSI, R2–R4 the I/Q back into the S3: the S3 has no hot-socket protection</td><td>Top face, lying flat from the second hole beside each header pin, under the S3's antenna end</td></tr>
+          <tr><td>Ground bus</td><td>1</td><td>The two header grounds</td><td>A wire on the top face along the headers, soldered at H_SPI 1 and H_IQ 4, the only two grounds; H_SPI 1 runs on, on the bottom face, to the S3's J3 GND at the antenna end</td></tr>
+          <tr><td>Dupont wires, female to male</td><td>12</td><td>H_SPI to PMOD1, H_IQ to PMOD0</td><td>Pin by pin in <code>hardware/bridge-v3/wiring.md</code></td></tr>
+          <tr><td>Later</td><td>—</td><td>Quad SPI, if the link ever needs it</td><td>The LCD drops to 4 pins (SCE to GND, RST from 10 kΩ and 100 nF), which frees GPIO 41 and 42; needs a layout rework (<code>hardware/bridge-v3/wiring.md</code>, section 4a)</td></tr>
+          <tr><th colspan="4">Status display (planned, not built)</th></tr>
+          <tr><td>Nokia 5110/3310 LCD module (PCD8544, 84 × 48, red board)</td><td>1</td><td>Live status on the bridge: frequency, levels, spectrum, system, Last TX, alerts (<code>doc/plans/s3-status-lcd/PLAN.md</code>). Stays next to the Dock's TFT: it still works with the FPGA down</td><td>Pins soldered onto 8 top-edge pads at 90° to the board, facing out, hanging up; pin 8 (LED) at the antenna end. Links to J3: LED 43 (direct, under 20 mA), CLK 44, DIN 1, D/C 2, RST 42, SCE 41. GND by a wire along the edge row to J3's GND at the USB end. VCC by a top-face wire past J3's antenna end and down beside R1–R5, then on the bottom face to the S3's second 3V3. Hot glue or a bracket for strength</td></tr>
           <tr><th colspan="4">Connectors and wiring</th></tr>
           <tr><td>2-pin JST XH, white (housing over 3 × 3 holes)</td><td>1</td><td>7.5 V and GND (the ground star)</td><td>From the main board's 7805 input, after its 100 µH choke and 330 µF</td></tr>
           <tr><td>1×6 pin header</td><td>1</td><td>Data cable to the main board's level shifter, in its LV order so the cable runs straight</td><td>Pin 1 by S3 pin 9: CAT TX 9, CAT RX 10, 3.3 V (red top-face wire to the S3's 3V3), GND (black, to the WM8782 ground hole), PA emergency 11, PA sense 14</td></tr>
@@ -183,34 +179,35 @@ td code { font-family: var(--font-mono); font-size: 12.5px; }
     </div>
   </section>
   <p class="note"><b>Bottom face checked against the build photo (2026-10-26):</b> the board is 30 × 42 holes; the I/Q, audio, analog-input, ground and 5 V wires sit where they were soldered, in their real colours (hover for the colour). The PCM5102A's 5 V and its mute (XSMT) wire run on the top face; the mute path is drawn approximately and the 5 V one not at all. Not yet checked against the build: the AMS1117 and LP5907 pin positions, the clock area and the rest of the top face. Drawn from the third placement mock-up. Module outlines and pin positions are approximate; the authoritative pin map is <code>firmware/esp32-cat-bridge/main/bridge_config.h</code> and the build notes are in <code>hardware/bridge-s3/wiring.md</code>. Where a wire changes face it goes through a free hole, drawn as a ring on both views.</p>
+  <p class="note"><b>Draft 7 (planned, not built): the bridge v3 rework</b> from <code>hardware/bridge-v3/wiring.md</code>. Removed: the v2 wires from the WM8782 to GPIO 4, 5, 6 and the retired clock buffer adapter. The status LCD stays; its VCC wire takes a new path, on the top face past the new wires. Added: H_SPI and H_IQ as right-angle headers along the edge by the S3's antenna end, R1–R5 lying flat beside them, a ground bus on the top face. The oscillator moves beside the TPS7A4701, turned 180°, with its VCC by the LP5907's OUT; its clock crosses the audio wires on the top face. The new wires cross nothing on either face. The link runs dual SPI; quad SPI later takes GPIO 41 and 42 from the LCD and a layout rework.</p>
 </div>
 
 <script>
 (() => {
   const W = 80, H = 116, BX0 = 2.54;   // the board starts one row in (the real perfboard is 30 x 42 holes)
-  const PAD = { l: 8, r: 9, t: 4, b: 4 };
+  const PAD = { l: 28, r: 28, t: 4, b: 4 };
   const NET = {
-    iq:   { c: '#5aa9ff', name: 'I/Q I2S', sub: 'WM8782 B, LR, D to GPIO4, 5, 6' },
-    clk:  { c: '#ff8a3d', name: '24.576 MHz clock', sub: 'CLK into the buffer, then 47 Ω to GPIO7 and to PCM1808 SCK' },
+    iq:   { c: '#5aa9ff', name: 'I/Q I2S', sub: 'WM8782 B, LR, D out on H_IQ to the FPGA; back from the FPGA on H_IQ, through 330 Ω, to GPIO4, 5, 6. Each wire takes the colour of the Dupont wire on its pin (white drawn gray)' },
+    lcd:  { c: '#7ad3ff', name: 'Status LCD', sub: 'Edge pads to the S3\'s J3: SPI, reset, backlight; VCC from 3V3' },
+    spi:  { c: '#ff6fd8', name: 'SPI link', sub: 'H_SPI to GPIO40 (MISO, 330 Ω), 39 (MOSI, 330 Ω), 38 (SCLK) and 3 (CS), in the Dupont colours: orange, green, yellow, blue' },
+    clk:  { c: '#ff8a3d', name: '24.576 MHz clock', sub: 'Oscillator OUT to the WM8782 CLK, and through 47 Ω to GPIO7 and to PCM1808 SCK' },
     aud:  { c: '#c98cff', name: 'Audio I2S', sub: 'GPIO15–18 to the PCM1808 and PCM5102A, mute on GPIO8' },
     sig:  { c: '#7fe0a0', name: 'Analog in', sub: 'I/Q jack to the WM8782, RX jack to the PCM1808' },
     data: { c: '#2ee6c4', name: 'Data cable', sub: 'CAT and PA lines, header to the S3, one to one' },
-    lcd:  { c: '#7ad3ff', name: 'Status LCD (draft 6, planned)', sub: 'Edge pads to the S3\'s J3: SPI, reset, backlight; VCC from 3V3' },
     v75:  { c: '#ff4d4d', name: '7.5 V', sub: 'JST XH in, to the TPS7A4701 and the AMS1117' },
     v5:   { c: '#ffb000', name: '5 V lane', sub: 'From the AMS1117 to the PCM1808, PCM5102A and LP5907 (the S3 takes 5 V over USB from the main board)' },
     v5q:  { c: '#ff7eb6', name: 'Quiet 5 V', sub: 'TPS7A4701 output to the WM8782 only' },
-    v33:  { c: '#d9ef4a', name: '3.3 V', sub: 'LP5907 to the PCM1808 and the buffer' },
+    v33:  { c: '#d9ef4a', name: '3.3 V', sub: 'LP5907 to the PCM1808 and the oscillator' },
     gnd:  { c: '#0b0f0c', name: 'Ground', sub: 'Every return ends at the JST XH ground pin (the star)', dash: true },
     jmp:  { c: '#c9d1d8', name: 'Solder jumper', sub: 'A bridge between neighbouring pins or pads, no wire', jmp: true },
   };
-  const PARTS = ['ESP32-S3', 'WM8782', 'PCM1808', 'PCM5102A', 'TPS7A4701', '74LVC1G157', 'LP5907', 'Oscillator', 'AMS1117', 'Data header', 'Power header', 'Jacks', 'Status LCD'];
+  const PARTS = ['ESP32-S3', 'WM8782', 'PCM1808', 'PCM5102A', 'TPS7A4701', 'LP5907', 'Oscillator', 'AMS1117', 'H_IQ', 'H_SPI', 'Data header', 'Power header', 'Jacks', 'Status LCD'];
 
   // ── Geometry (top-side coordinates, mm) ──
   // The hole grid, measured on the user's board photo: holes at X(i), Y(j).
   // Pins sit on holes; long wires run between hole rows (half steps) where they pass other pins.
-  // The S3 and TPS7A4701 sit one column right of draft 5 (the S3's USB end over the right edge). The WM8782 is two columns left of draft 5,
-  // so the I/Q wires jog three columns on the way up. The buffer is two rows lower, its I1 beside the WM8782's CLK; the LP5907 sits
-  // beside the PCM1808's 3.3V pin, straddling the 5 V and ground lanes.
+  // The S3 and TPS7A4701 sit one column right of draft 5 (the S3's USB end over the right edge). The LP5907 sits beside the
+  // PCM1808's 3.3V pin, straddling the 5 V and ground lanes; the oscillator sits between it and the TPS7A4701.
   const GX0 = 2.0, GY0 = 0.86, P = 2.54;
   const X = i => +(GX0 + P * i).toFixed(2), Y = j => +(GY0 + P * j).toFixed(2);
   const SX = k => X(9 + k);                 // S3 header pin k (0 = 3V3 at the antenna end)
@@ -218,13 +215,29 @@ td code { font-family: var(--font-mono); font-size: 12.5px; }
   const S3_TOP = ['GND','TX','RX','1','2','42','41','40','39','38','37','36','35','0','45','48','47','21','20','19','GND','GND'];
   const g = n => SX(S3_BOTTOM.indexOf(n));
   const S3Y = Y(14), S3TY = Y(4);
-  // Draft 6: Nokia 5110 status LCD, pins soldered onto the top-edge pads, 90° to the board, facing out,
-  // hanging up. That puts pin 8 (LED) at the antenna end: pins 8-3 beside J3's 43, 44, 1, 2, 42, 41,
-  // then GND and VCC beside 40 and 39 (unused), each by its own wire.
+  // Draft 7 (bridge v3): two right-angle headers in one line on column 1, at the edge by the S3's antenna end, pins pointing
+  // out of the board. H_SPI on rows 3-7, H_IQ on rows 8-14. The pin orders are chosen so that no bottom-face wire crosses another.
+  // Two grounds: H_SPI 1 (the only pin whose wire reaches the S3's GND without crossing) and H_IQ 4, between the I2S directions.
+  const RA_COL = 1;
+  // Nokia 5110 status LCD, pins soldered onto the top-edge pads, 90° to the board, facing out, hanging up. That puts
+  // pin 8 (LED) at the antenna end: pins 8-3 beside J3's 43, 44, 1, 2, 42, 41, then GND and VCC beside 40 and 39.
+  // Draft 7: VCC runs on the top face to column 8 and down past R1-R5, then drops to the bottom below the new lanes.
   const LCD_PINS = ['LED','CLK','DIN','D/C','RST','SCE','GND','VCC'];
   const LCD_GPIO = ['43','44','1','2','42','41'];
+  const LCD_COL = ['gray','yellow','green','blue','orange','violet'];   // LED, CLK, DIN, D/C, RST, SCE
   const LCD_X = k => X(10 + k), EDGE_PAD_Y = 2.1;
-  const LCD_VIA = [X(8), Y(2)];
+  const LCD_VIA = [X(8), Y(12)];
+  const RA_HEADERS = [
+    { id: 'H_SPI', j0: 3, pins: ['GND', 'MISO', 'MOSI', 'SCLK', 'CS'],
+      dock: ['PMOD1 GND', 'PMOD1 J16', 'PMOD1 R11', 'PMOD1 P11', 'PMOD1 M15'],
+      dupont: ['black', 'orange', 'green', 'yellow', 'blue'] },
+    { id: 'H_IQ', j0: 8, pins: ['FROM DATA', 'FROM LRCK', 'FROM BCLK', 'GND', 'TO DATA', 'TO LRCK', 'TO BCLK'],
+      dock: ['PMOD0 T6', 'PMOD0 T8', 'PMOD0 R8', 'PMOD0 GND', 'PMOD0 P6', 'PMOD0 P8', 'PMOD0 T7'],
+      dupont: ['violet', 'white', 'orange', 'black', 'blue', 'green', 'yellow'] },
+  ];
+  // the Dupont wire on each pin and the Dock pin it plugs into (hardware/bridge-v3/wiring.md)
+  const DUPONT = { black: '#101410', orange: '#ff7f50', green: '#1fb57f', yellow: '#f5d214', blue: '#3f6dff', violet: '#9b5de5', white: '#f4f4f4' };
+  const raY = (id, pin) => Y(RA_HEADERS.find(h => h.id === id).j0 + pin - 1);
 
   const modules = [
     { id: 'ESP32-S3', x: 17.34, y: 8.9, w: 67.2, h: 29, fill: '#141414', stroke: '#3a3a3a', label: 'ESP32-S3-N16R8', lx: 52, ly: 21.6 },
@@ -240,15 +253,16 @@ td code { font-family: var(--font-mono); font-size: 12.5px; }
   ];
   // On short pin headers like a DIP-6 (rows 7.62 mm apart), side A (the SOT-23-6 face) up, soldered into the board and trimmed.
   const adapters = [
-    { x: 33.53, y: 59.34, w: 10.6, h: 10.0, label: '74LVC1G157' },
     { x: 55.12, y: 73.18, w: 10.6, h: 10.3, label: 'LP5907' },
     { x: 72.6, y: 100.9, w: 7.3, h: 11.2, label: 'AMS1117' },
   ];
   // Radial electrolytics standing on the board (top view): + and − hole, label
-  // 24.576 MHz oscillator, half-size DIP-8 metal can (pins 1 NC, 4 GND, 5 OUT, 8 VCC; pin 1 = sharp corner), run at 3.3 V
-  const oscs = [ { x: 19.53, y: 46.33, w: 13.2, h: 13.2, label: '24.576 MHz' } ];
-  // Through-hole 104 soldered across the buffer's pin stubs on the bottom face (pad 6 VCC to pad 3 GND)
-  const capsBottom = [ { a: [X(11), Y(19)], b: [X(8), Y(22)], label: '104' } ];
+  // 24.576 MHz oscillator, half-size DIP-8 metal can (pins 1 NC, 4 GND, 5 OUT, 8 VCC; pin 1 = sharp corner), run at 3.3 V.
+  // Draft 7: beside the TPS7A4701, turned 180° (pin 1 at the far corner), VCC by the LP5907's OUT.
+  const OSC = { out: [X(21), Y(23)], gnd: [X(24), Y(23)], vcc: [X(21), Y(26)], nc: [X(24), Y(26)] };
+  const oscs = [ { x: +(X(22.5) - 6.6).toFixed(2), y: +(Y(24.5) - 6.6).toFixed(2), w: 13.2, h: 13.2, label: '24.576 MHz', rot180: true } ];
+  // Through-hole 104 on the bottom face, across the can from pin 8 (VCC) to pin 4 (GND)
+  const capsBottom = [ { a: OSC.vcc, b: OSC.gnd, label: '104' } ];
   const caps = [
     { p: [X(29), Y(36)], m: [X(30), Y(36)], label: 'Cin' },
     { p: [X(29), Y(38)], m: [X(30), Y(38)], label: 'Cout' },
@@ -270,12 +284,9 @@ td code { font-family: var(--font-mono); font-size: 12.5px; }
     ...row(['BCK','OUT','LRC','SCK','GND','3.3V'], 16, Y(29), 'below'),
     ...row(['PMT','MD1','MD0','GND','3.3V','+5V'], 16, Y(39), 'above'),
     ...col(['LIN','GND','RIN'], X(13), 33, 'right'),
+    // oscillator pins, seen from above (turned 180°: pin 1, the sharp corner, at the far corner)
+    ...[['5 OUT', OSC.out, 'left'], ['4 GND', OSC.gnd, 'right'], ['8 VCC', OSC.vcc, 'left'], ['1 NC', OSC.nc, 'right']].map(([n, [x, y], side]) => ({ n, x, y, side, small: true, adapter: true })),
     // adapter pins, labelled with the side-A hole numbers (side A faces up)
-    // Retired clock buffer (a '1G14-type clone): its adapter pins are cut, so these holes are now just junctions
-    ...col(['1 NC','2 A in','3 GND'], X(13), 24, 'left', { small: true, adapter: true }),
-    ...col(['6 VCC','5 NC','4 Y'], X(16), 24, 'right', { small: true, adapter: true }),
-    // oscillator pins, seen from above (pin 1, the sharp corner, top-left)
-    ...[['1 NC', X(8), Y(19), 'left'], ['8 VCC', X(11), Y(19), 'right'], ['4 GND', X(8), Y(22), 'left'], ['5 OUT', X(11), Y(22), 'right']].map(([n, x, y, side]) => ({ n, x, y, side, small: true, adapter: true })),
     // LP5907 turned 90° clockwise: OUT, spare, NC on top; IN, GND, EN below
     ...row(['6 OUT','5 GND*','4 NC'], 22, Y(29), 'above', { small: true, adapter: true }),
     ...row(['1 IN','2 GND','3 EN'], 22, Y(32), 'below', { small: true, adapter: true }),
@@ -286,7 +297,7 @@ td code { font-family: var(--font-mono); font-size: 12.5px; }
   // Handy named points
   const half = j => +(Y(j) + P / 2).toFixed(2);   // between row j and j+1
   const halfX = i => +(X(i) + P / 2).toFixed(2);
-  const V2 = [X(15), Y(15)], V3 = [X(20), Y(28)];
+  const SCK_VIA = [X(20), Y(28)], CLK_W = [X(16), Y(22)];
 
   // ── Wires: n = net, f = face (b bottom / t top / m on a module), p = points, a → b = ends, c = parts ──
   const w = (n, f, p, a, b, c, extra) => ({ n, f, p, a, b, c, ...extra });
@@ -294,20 +305,44 @@ td code { font-family: var(--font-mono); font-size: 12.5px; }
   const WC = { blue: '#3f6dff', violet: '#9b5de5', green: '#1fb57f', red: '#f0435f', black: '#101410', yellow: '#f5d214', orange: '#ff7f50', gray: '#a0a6ad' };
   const as = col => ({ col });
   const wires = [
-    // I/Q I2S: three straight, parallel wires (as built)
-    w('iq','b',[[X(9),Y(26)],[X(9),Y(25)],[X(12),Y(15)],[X(12),S3Y]],'WM8782 B','S3 GPIO4 (I/Q bit clock)',['WM8782','ESP32-S3'],as('blue')),
-    w('iq','b',[[X(10),Y(26)],[X(10),Y(25)],[X(13),Y(15)],[X(13),S3Y]],'WM8782 LR','S3 GPIO5 (I/Q word clock)',['WM8782','ESP32-S3'],as('violet')),
-    w('iq','b',[[X(11),Y(26)],[X(11),Y(25)],[X(14),Y(15)],[X(14),S3Y]],'WM8782 D','S3 GPIO6 (I/Q data)',['WM8782','ESP32-S3'],as('green')),
-    // clock
-    w('clk','b',[[X(12),Y(26)],[X(16),Y(26)]],'WM8782 CLK (J6 open: the module takes our clock here)','pad 4 (Y) hole, by the old wire bridge (drawn straight)',['WM8782','Oscillator']),
-    w('clk','b',[[X(11),Y(22)],[X(16),Y(26)]],'oscillator pin 5 OUT (short red wire)','pad 4 (Y) hole, where both 47 Ω branches start',['Oscillator','ESP32-S3','PCM1808'],as('red')),
-    w('v33','t',[[X(16),Y(24)],[X(11),Y(19)]],'pad 6 hole (3.3 V from the LP5907)','oscillator pin 8 VCC, a red diagonal wire',['LP5907','Oscillator']),
-    w('gnd','b',[[X(8),Y(22)],[X(2),Y(28)]],'oscillator pin 4 GND (black wire)','the solder bar on the PCM5102A GND pin',['Oscillator','PCM5102A']),
+    // Draft 7: the SPI link, H_SPI pin -> (330 Ω on the top face) -> S3. Lanes under the S3, nested, so nothing crosses.
+    w('gnd','b',[[X(1),raY('H_SPI',1)],[X(8),Y(3)],[SX(0),S3TY]],'H_SPI pin 1, GND (the ground bus joins here)','S3 J3 GND (antenna end), along the free row by the edge',['H_SPI','ESP32-S3']),
+    w('spi','b',[[X(1),raY('H_SPI',2)],[X(3),Y(4)]],'H_SPI pin 2, MISO','R1, first lead',['H_SPI'],as('orange')),
+    w('spi','t',[[X(3),Y(4)],[X(7),Y(4)]],'R1 330 Ω (MISO)','lying flat on the top face',['H_SPI','ESP32-S3'],{ r: [X(5),Y(4)], rAcross: true, rIn: 'R1', col: 'orange' }),
+    w('spi','b',[[X(7),Y(4)],[X(8),Y(5)],[X(16),Y(5)],[SX(S3_TOP.indexOf('40')), S3TY]],'R1, second lead','S3 GPIO40 (MISO in)',['H_SPI','ESP32-S3'],as('orange')),
+    w('spi','b',[[X(1),raY('H_SPI',3)],[X(3),Y(5)]],'H_SPI pin 3, MOSI','R5, first lead',['H_SPI'],as('green')),
+    w('spi','t',[[X(3),Y(5)],[X(7),Y(5)]],'R5 330 Ω (MOSI)','lying flat on the top face',['H_SPI','ESP32-S3'],{ r: [X(5),Y(5)], rAcross: true, rIn: 'R5', col: 'green' }),
+    w('spi','b',[[X(7),Y(5)],[X(8),Y(6)],[SX(S3_TOP.indexOf('39')),Y(6)],[SX(S3_TOP.indexOf('39')),S3TY]],'R5, second lead','S3 GPIO39 (MOSI out)',['H_SPI','ESP32-S3'],as('green')),
+    w('spi','b',[[X(1),raY('H_SPI',4)],[X(7),Y(6)],[X(8),Y(7)],[SX(S3_TOP.indexOf('38')),Y(7)],[SX(S3_TOP.indexOf('38')),S3TY]],'H_SPI pin 4, SCLK','S3 GPIO38 (SCLK out)',['H_SPI','ESP32-S3'],as('yellow')),
+    w('spi','b',[[X(1),raY('H_SPI',5)],[X(7),Y(7)],[X(8),Y(8)],[g('3'),Y(8)],[g('3'),S3Y]],'H_SPI pin 5, CS','S3 GPIO3 (CS out), under the S3 to its other header',['H_SPI','ESP32-S3'],as('blue')),
+    // the header grounds: a bus on the top face beside the headers
+    w('gnd','t',[[X(2),Y(3)],[X(2),Y(11)]],'ground bus (top face), from H_SPI pin 1','H_IQ pin 4',['H_SPI','H_IQ'],{ vias: [[X(2),Y(3)],[X(2),Y(11)]] }),
+    w('jmp','b',[[X(1),raY('H_IQ',4)],[X(2),Y(11)]],'H_IQ pin 4, GND','the ground bus hole beside it',['H_IQ']),
+    // the I/Q back from the FPGA: H_IQ pin -> 330 Ω -> S3 GPIO4-6, under the S3
+    ...[[1, 'R4', '6', 'FROM DATA', 'I/Q data in', 'violet'], [2, 'R3', '5', 'FROM LRCK', 'I/Q word clock in', 'gray'], [3, 'R2', '4', 'FROM BCLK', 'I/Q bit clock in', 'orange']].flatMap(([pin, ref, gp, sig, job, col]) => {
+      const j = 7 + pin;   // pin row; its lane under the S3 is one row further, like the SPI lanes
+      return [
+        w('iq','b',[[X(1),raY('H_IQ',pin)],[X(3),Y(j)]],`H_IQ pin ${pin}, ${sig}`,`${ref}, first lead`,['H_IQ'],as(col)),
+        w('iq','t',[[X(3),Y(j)],[X(7),Y(j)]],`${ref} 330 Ω (${sig})`,'lying flat on the top face',['H_IQ','ESP32-S3'],{ r: [X(5),Y(j)], rAcross: true, rIn: ref, col }),
+        w('iq','b',[[X(7),Y(j)],[X(8),Y(j + 1)],[g(gp),Y(j + 1)],[g(gp),S3Y]],`${ref}, second lead`,`S3 GPIO${gp} (${job})`,['H_IQ','ESP32-S3'],as(col)),
+      ];
+    }),
+    // the I/Q out to the FPGA: WM8782 B, LR, D -> H_IQ 7, 6, 5 (the v2 wires to GPIO4-6 are cut)
+    w('iq','b',[[X(1),raY('H_IQ',5)],[X(7),Y(12)],[X(11),Y(25)],[X(11),Y(26)]],'H_IQ pin 5, TO DATA','WM8782 D',['H_IQ','WM8782'],as('blue')),
+    w('iq','b',[[X(1),raY('H_IQ',6)],[X(6),Y(13)],[X(10),Y(25)],[X(10),Y(26)]],'H_IQ pin 6, TO LRCK','WM8782 LR',['H_IQ','WM8782'],as('green')),
+    w('iq','b',[[X(1),raY('H_IQ',7)],[X(5),Y(14)],[X(9),Y(25)],[X(9),Y(26)]],'H_IQ pin 7, TO BCLK','WM8782 B',['H_IQ','WM8782'],as('yellow')),
+    // clock: OUT -> a short bar (the junction) -> top face over the audio wires
+    w('jmp','b',[OSC.out,[X(21),Y(20)]],'oscillator pin 5 OUT','a short bar over the next three holes: the clock junction',['Oscillator']),
+    w('clk','t',[[X(21),Y(20)],[X(16),Y(20)]],'clock junction','47 Ω, branch A, over the audio wires',['Oscillator','ESP32-S3'],{ r: [X(18.5),Y(20)], rAcross: true, rIn: '47' }),
+    w('clk','b',[[X(16),Y(20)],[X(16),Y(16)],[g('7'),Y(15)],[g('7'),S3Y]],'branch A (47 Ω)','S3 GPIO7 (master clock in)',['Oscillator','ESP32-S3']),
+    w('clk','t',[[X(21),Y(21)],CLK_W],'clock junction','hole past the audio wires (top face, no resistor)',['Oscillator','WM8782','PCM1808'],{ vias: [[X(21),Y(21)],CLK_W] }),
+    w('clk','b',[CLK_W,[X(13),Y(25)],[X(12),Y(26)]],'clock wire','WM8782 CLK (J6 open: the module takes our clock here)',['Oscillator','WM8782']),
+    w('jmp','b',[CLK_W,[X(16),Y(23)]],'clock wire hole','the hole beside it, for branch B',['Oscillator','PCM1808']),
+    w('clk','t',[[X(16),Y(23)],[X(18),Y(27)],SCK_VIA],'beside the clock wire hole','47 Ω, branch B, back over the audio wires to a hole by SCK',['Oscillator','PCM1808'],{ r: [X(16.6),Y(24.2)], via: SCK_VIA }),
+    w('clk','b',[SCK_VIA,[X(19),Y(29)]],'branch B (hole)','PCM1808 SCK',['Oscillator','PCM1808']),
+    w('v33','b',[OSC.vcc,[X(22),Y(29)]],'oscillator pin 8 VCC','LP5907 OUT (side-A hole 6)',['Oscillator','LP5907']),
+    w('gnd','b',[OSC.gnd,[X(27),Y(20)]],'oscillator pin 4 GND (black wire)','TPS7A4701 GND (Vo side)',['Oscillator','TPS7A4701']),
     w('jmp','b',[[X(2),Y(28)],[X(2),Y(30)]],'solder bar','PCM5102A GND, and the black ground wire beside it',['PCM5102A']),
-    w('clk','t',[[X(16),Y(26)],[X(15),Y(26)],V2],'buffer Y (pad 4)','hole to S3 GPIO7 (branch A), under the adapter and up',['74LVC1G157','ESP32-S3'],{ r: [X(15),58.4], via: V2 }),
-    w('clk','b',[V2,[V2[0],S3Y]],'branch A (hole)','S3 GPIO7 (master clock in)',['74LVC1G157','ESP32-S3']),
-    w('clk','t',[[X(16),Y(26)],[V3[0],Y(26)],V3],'buffer Y (pad 4)','hole by PCM1808 SCK (branch B)',['74LVC1G157','PCM1808'],{ r: [V3[0],69.5], via: V3 }),
-    w('clk','b',[V3,[X(19),Y(29)]],'branch B (hole)','PCM1808 SCK',['74LVC1G157','PCM1808']),
     // audio I2S (GPIO15 DAC data, 16 BCK, 17 ADC data, 18 LRC), as built: the PCM5102A wires run straight down to the PCM1808's pins
     w('aud','b',[[g('15'),S3Y],[X(17),Y(15)],[X(17),Y(27)],[X(4),Y(27)],[X(4),Y(29)]],'S3 GPIO15','PCM5102A DIN',['ESP32-S3','PCM5102A'],as('green')),
     w('aud','b',[[g('16'),S3Y],[X(18),Y(16)],[X(18),Y(27)],[X(17),Y(28)],[X(16),Y(29)]],'S3 GPIO16 (bit clock)','PCM1808 BCK',['ESP32-S3','PCM1808'],as('blue')),
@@ -326,15 +361,15 @@ td code { font-family: var(--font-mono); font-size: 12.5px; }
     w('sig','b',[[X(4),Y(42)],[X(12),Y(42)],[X(14),Y(40)],[X(14),Y(33)],[X(13),Y(33)]],'RX jack, tip (RX audio)','PCM1808 LIN',['Jacks','PCM1808'],as('yellow')),
     w('gnd','b',[[X(1),Y(42)],[halfX(1),Y(41)],[halfX(11),Y(41)],[halfX(13),Y(39)],[halfX(13),Y(34)],[X(13),Y(34)]],'RX jack, sleeve (black wire)','PCM1808 input ground',['Jacks','PCM1808']),
     w('sig','b',[[X(2),Y(40)],[X(11),Y(40)],[X(13),Y(38)],[X(13),Y(35)]],'RX jack, ring (audio loop)','PCM1808 RIN',['Jacks','PCM1808'],as('orange')),
-    // status LCD (draft 6, planned): edge pad -> straight link on the bottom face to its J3 pin
+    // status LCD: edge pad -> straight link on the bottom face to its J3 pin
     ...LCD_GPIO.map((gp, k) => w('lcd', 'b', [[LCD_X(k), EDGE_PAD_Y], [LCD_X(k), S3TY]],
-      `LCD pin ${8 - k} ${LCD_PINS[k]} (edge pad)`, `S3 J3 ${S3_TOP[k + 1]} (GPIO${gp})`, ['Status LCD','ESP32-S3'])),
+      `LCD pin ${8 - k} ${LCD_PINS[k]} (edge pad)`, `S3 J3 ${S3_TOP[k + 1]} (GPIO${gp})`, ['Status LCD','ESP32-S3'], as(LCD_COL[k]))),
     w('gnd','b',[[LCD_X(6), EDGE_PAD_Y], [LCD_X(6), Y(3)], [SX(20), Y(3)], [SX(20), S3TY]],
       'LCD pin 2 GND (edge pad)', 'S3 J3 GND (USB end), along the free row by the edge', ['Status LCD','ESP32-S3']),
-    w('lcd','t',[[LCD_X(7), EDGE_PAD_Y], [LCD_X(7), Y(2)], LCD_VIA],
-      'LCD pin 1 VCC (edge pad)', 'hole past J3\'s antenna end, on the top face (above the GND wire and the links)', ['Status LCD','ESP32-S3'], { via: LCD_VIA }),
-    w('lcd','b',[LCD_VIA, [X(8), half(14)], [SX(1), half(14)], [SX(1), S3Y]],
-      'LCD VCC (from the hole past J3)', 'S3 3V3 (J1, second pin), under the S3', ['Status LCD','ESP32-S3']),
+    w('lcd','t',[[LCD_X(7), EDGE_PAD_Y], [LCD_X(7), Y(2)], [X(8), Y(2)], LCD_VIA],
+      'LCD pin 1 VCC (edge pad)', 'top face past J3\'s antenna end, then down beside R1-R5 to a hole below the new lanes', ['Status LCD','ESP32-S3'], { via: LCD_VIA, col: 'red' }),
+    w('lcd','b',[LCD_VIA, [SX(1), S3Y]],
+      'LCD VCC (from the hole)', 'S3 3V3 (J1, second pin)', ['Status LCD','ESP32-S3'], as('red')),
     // data header, in the level shifter's LV order (LV1 LV2 LV GND LV3 LV4), so the cable runs straight; pin 1 (LV1) by S3 pin 9
     w('data','b',[[X(23),Y(17)],[g('9'),S3Y]],'data header pin 1, LV1 (CAT TX), orange','S3 GPIO9 (CAT TX)',['Data header','ESP32-S3'],as('orange')),
     w('data','b',[[X(24),Y(17)],[g('10'),S3Y]],'data header pin 2, LV2 (CAT RX), yellow','S3 GPIO10 (CAT RX)',['Data header','ESP32-S3'],as('yellow')),
@@ -359,11 +394,9 @@ td code { font-family: var(--font-mono); font-size: 12.5px; }
     // 3.3 V and the adapters' ground
     w('gnd','b',[[X(23),Y(32)],[X(24),Y(31)]],'LP5907 GND (side-A hole 2)','the black ground wire beside it (not checked against the build)',['PCM1808','LP5907']),
     w('v33','b',[[X(22),Y(29)],[X(21),Y(29)]],'LP5907 OUT (side-A hole 6)','PCM1808 3.3V, the neighbouring pin',['LP5907','PCM1808']),
-    w('v33','t',[[X(22),Y(29)],[X(16),Y(25)]],'LP5907 OUT (side-A hole 6)','pad 5 hole, bridged to pad 6 on the bottom (a red diagonal wire)',['LP5907','74LVC1G157']),
     // solder jumpers
     w('jmp','b',[[X(16),Y(39)],[X(19),Y(39)]],'PCM1808 PMT, MD1, MD0','PCM1808 GND (one bridge across the four pins)',['PCM1808']),
     w('jmp','b',[[X(28),Y(30)],[X(29),Y(30)]],'TPS7A4701 EN','TPS7A4701 Vin',['TPS7A4701']),
-    w('jmp','b',[[X(16),Y(24)],[X(16),Y(25)]],'buffer pad 6 (VCC)','pad 5 (the 3.3 V wire): bridged on the perfboard',['74LVC1G157']),
         w('jmp','m',[[15.94,76.06],[17.94,76.06]],'PCM5102A SCK','module ground pad (the bridge next to SCK)',['PCM5102A']),
     w('jmp','m',[[18.14,Y(30)],[18.14,Y(33)]],'PCM5102A H1L, H2L, H4L','L side (FLT, DEMP, FMT low; H3L stays open)',['PCM5102A']),
   ];
@@ -434,11 +467,11 @@ td code { font-family: var(--font-mono); font-size: 12.5px; }
       label('AMS1117', 76.2, 113.8, { size: 1.4, fill: '#f5d76e' });
       for (const o of oscs) {
         rectM(o, { rx: 1.2, fill: '#b9bcc0', stroke: '#6f7377', 'stroke-width': 0.35 });
-        el('path', { d: `M ${MX(o.x)} ${o.y + 1.6} L ${MX(o.x + 1.6)} ${o.y}`, stroke: '#5a5e62', 'stroke-width': 0.3 }, svg);
+        const cx0 = o.rot180 ? o.x + o.w : o.x, cy0 = o.rot180 ? o.y + o.h : o.y, d = o.rot180 ? -1.6 : 1.6;   // pin 1's sharp corner
+        el('path', { d: `M ${MX(cx0)} ${cy0 + d} L ${MX(cx0 + d)} ${cy0}`, stroke: '#5a5e62', 'stroke-width': 0.3 }, svg);
         label(o.label, o.x + o.w / 2 + 1.3, o.y + o.h / 2, { size: 1.5, fill: '#2b2e31' });
         label('3.3 V, from the LP5907', o.x + o.w / 2 - 1.4, o.y + o.h / 2, { size: 1.0, fill: '#3a3e42', weight: 400 });
       }
-      label('old buffer: pins cut', 38.83, 70.76, { size: 1.3, fill: '#f5d76e' });
       label('LP5907', 66.9, 78.32, { size: 1.4, fill: '#f5d76e' });
       if (false) label('', 38.8, 54.6, { size: 1.3, fill: '#f5d76e', weight: 400 });
       // PCM parts
@@ -463,7 +496,7 @@ td code { font-family: var(--font-mono); font-size: 12.5px; }
       for (const j of jacks) label(j.label, j.x + j.w / 2, j.y + j.h / 2, { size: 1.7, fill: '#bfe3cb', weight: 400 });
     }
 
-    // draft 6: the status LCD, seen edge-on beyond the top edge, and its 8 edge pads
+    // the status LCD, seen edge-on beyond the top edge, and its 8 edge pads
     {
       const cx = (LCD_X(0) + LCD_X(7)) / 2;
       rectM({ x: cx - 22.5, y: -3.4, w: 45, h: 2.2 }, { rx: 0.4, fill: mirror ? 'none' : '#b3261e', stroke: '#7ad3ff', 'stroke-width': 0.3, 'stroke-dasharray': mirror ? '1 0.8' : 'none' });
@@ -472,6 +505,31 @@ td code { font-family: var(--font-mono); font-size: 12.5px; }
         el('rect', { x: MX(LCD_X(k)) - 0.85, y: EDGE_PAD_Y - 1.5, width: 1.7, height: 3, rx: 0.3, fill: '#e6c46a', stroke: '#7ad3ff', 'stroke-width': 0.3 }, svg);
         label(n, LCD_X(k), EDGE_PAD_Y + 2.6, { size: 0.9, fill: '#d8f3ff' });
       });
+    }
+
+    // draft 7: the right-angle headers, pins pointing out past the board edge
+    for (const h of RA_HEADERS) {
+      const y0 = Y(h.j0) - 1.27, y1 = Y(h.j0 + h.pins.length - 1) + 1.27, bx0 = X(RA_COL) - 3.9, bx1 = X(RA_COL) - 1.4, tip = bx0 - 6;
+      const top = !mirror;
+      // a dark plate under the pin names, so they read on any page colour
+      rectM({ x: tip - 8.6, y: y0 + 0.15, w: 8.2, h: y1 - y0 - 0.3 }, { rx: 0.5, fill: '#16211a', stroke: '#2c3a31', 'stroke-width': 0.2 });
+      rectM({ x: tip - 17.4, y: y0 + 0.15, w: 8.6, h: y1 - y0 - 0.3 }, { rx: 0.5, fill: '#10202b', stroke: '#2c3a31', 'stroke-width': 0.2 });
+      rectM({ x: tip - 20.4, y: y0 + 0.15, w: 2.8, h: y1 - y0 - 0.3 }, { rx: 0.5, fill: '#f5d76e' });
+      h.pins.forEach((n, k) => {
+        const y = Y(h.j0 + k);
+        el('line', { x1: MX(X(RA_COL)), y1: y, x2: MX(tip), y2: y, stroke: top ? '#e6c46a' : '#c9cdd1', 'stroke-width': 0.64, 'stroke-dasharray': top ? 'none' : '1 0.6', opacity: top ? 1 : 0.7 }, svg);
+        el('rect', { x: MX(X(RA_COL)) - 0.9, y: y - 0.9, width: 1.8, height: 1.8, fill: '#d9b85e', stroke: '#8c6f2a', 'stroke-width': 0.2 }, svg);
+        const t = label(`${k + 1} ${n}`, tip - 0.8, y, { size: 1.15, fill: '#fff6d8', anchor: mirror ? 'start' : 'end' });
+        t.classList.add('vt');
+        // the Dock end: the Dupont colour, then the Dock pin by its silkscreen name
+        el('circle', { cx: MX(tip - 16.4), cy: y, r: 0.55, fill: DUPONT[h.dupont[k]], stroke: '#8a949c', 'stroke-width': 0.15 }, svg);
+        const d = label(h.dock[k], tip - 9.3, y, { size: 1.05, fill: '#cfe9ff', anchor: mirror ? 'start' : 'end' });
+        d.classList.add('vt');
+      });
+      rectM({ x: bx0, y: y0 + 0.15, w: bx1 - bx0, h: y1 - y0 - 0.3 }, top
+        ? { rx: 0.4, fill: '#111', stroke: '#3a3a3a', 'stroke-width': 0.3 }
+        : { rx: 0.4, fill: 'none', stroke: '#e8e8e8', 'stroke-width': 0.3, 'stroke-dasharray': '1 0.8', opacity: 0.7 });
+      label(h.id, tip - 19.0, (y0 + y1) / 2, { size: 1.5, fill: '#16211a' });
     }
 
     // header pins and labels
@@ -510,7 +568,7 @@ td code { font-family: var(--font-mono); font-size: 12.5px; }
 
     // wires on this face (top view also shows the bridges made on the modules themselves)
     const faces = mirror ? ['b'] : ['t', 'm'];
-    const order = ['gnd', 'v5', 'v75', 'v5q', 'v33', 'data', 'lcd', 'sig', 'aud', 'iq', 'clk', 'jmp'];
+    const order = ['gnd', 'v5', 'v75', 'v5q', 'v33', 'data', 'lcd', 'spi', 'sig', 'aud', 'iq', 'clk', 'jmp'];
     const layer = el('g', {}, svg);
     for (const key of order) for (const wr of wires.filter(x => x.n === key && faces.includes(x.f))) {
       const net = NET[wr.n];
@@ -534,13 +592,15 @@ td code { font-family: var(--font-mono); font-size: 12.5px; }
       if (wr.r) {
         const rw = wr.rAcross ? 4 : 1.8, rh = wr.rAcross ? 1.8 : 4;   // rAcross: the body lies along the rows
         el('rect', { x: MX(wr.r[0]) - rw / 2, y: wr.r[1] - rh / 2, width: rw, height: rh, rx: 0.5, fill: '#d6c3a0', stroke: '#5b4a2c', 'stroke-width': 0.2 }, gw);
-        const t = el('text', { x: MX(wr.r[0]) + (mirror ? -1.6 : 1.6), y: wr.r[1], fill: '#ffd3ad', 'font-size': 1.3, 'font-family': 'IBM Plex Mono, monospace', 'font-weight': 600, 'text-anchor': mirror ? 'end' : 'start', 'dominant-baseline': 'middle', 'pointer-events': 'none' }, gw);
-        t.textContent = wr.rLabel || '47Ω';
+        const t = wr.rIn
+          ? el('text', { x: MX(wr.r[0]), y: wr.r[1], fill: '#2b2014', 'font-size': 1.15, 'font-family': 'IBM Plex Mono, monospace', 'font-weight': 600, 'text-anchor': 'middle', 'dominant-baseline': 'middle', 'pointer-events': 'none' }, gw)
+          : el('text', { x: MX(wr.r[0]) + (mirror ? -1.6 : 1.6), y: wr.r[1], fill: '#ffd3ad', 'font-size': 1.3, 'font-family': 'IBM Plex Mono, monospace', 'font-weight': 600, 'text-anchor': mirror ? 'end' : 'start', 'dominant-baseline': 'middle', 'pointer-events': 'none' }, gw);
+        t.textContent = wr.rIn || wr.rLabel || '47Ω';
       }
     }
     // holes where a wire changes face: drawn on both views
-    for (const wr of wires.filter(x => x.via)) {
-      el('circle', { cx: MX(wr.via[0]), cy: wr.via[1], r: 1.05, fill: 'none', stroke: '#ffffff', 'stroke-width': 0.35, 'pointer-events': 'none' }, svg);
+    for (const wr of wires) for (const v of wr.vias || (wr.via ? [wr.via] : [])) {
+      el('circle', { cx: MX(v[0]), cy: v[1], r: 1.05, fill: 'none', stroke: '#ffffff', 'stroke-width': 0.35, 'pointer-events': 'none' }, svg);
     }
     if (mirror) {
       el('circle', { cx: MX(X(30)), cy: Y(32), r: 1.7, fill: 'none', stroke: '#ffffff', 'stroke-width': 0.35 }, svg);
@@ -551,7 +611,8 @@ td code { font-family: var(--font-mono); font-size: 12.5px; }
     for (const n of [...svg.childNodes]) if (n.tagName !== 'defs') g.appendChild(n);
     svg.appendChild(g);
     svg.setAttribute('viewBox', `${-PAD.t} ${-PAD.r} ${H + PAD.t + PAD.b} ${W + PAD.l + PAD.r}`);
-    for (const t of g.querySelectorAll('text')) t.setAttribute('transform', `rotate(90 ${t.getAttribute('x')} ${t.getAttribute('y')})`);
+    // texts marked 'vt' stay turned with the board: they read along the header pins
+    for (const t of g.querySelectorAll('text')) t.setAttribute('transform', t.classList.contains('vt') ? '' : `rotate(90 ${t.getAttribute('x')} ${t.getAttribute('y')})`);
     target.appendChild(svg);
     views.push(svg);
   }
@@ -612,12 +673,6 @@ td code { font-family: var(--font-mono); font-size: 12.5px; }
   const sideAThru = f => [['L',0,6],['L',1,5],['L',2,4],['R',0,1],['R',1,2],['R',2,3]].map(([c, r, n]) => ({ c, r, n, f: f[n], sq: n === 1, warn: f.warn === n }));
   const sideBThru = f => [['L',0,3],['L',1,2],['L',2,1],['R',0,4],['R',1,5],['R',2,6]].map(([c, r, n]) => ({ c, r, n, f: f[n], sq: n === 6, warn: f.warn === n }));
   const sideB = f => [['L',0,1],['L',1,2],['L',2,3],['R',0,6],['R',1,5],['R',2,4]].map(([c, r, n]) => ({ c, r, n, f: f[n], sq: n === 6, warn: f.warn === n }));
-  micro(document.getElementById('m-buf-a'), { aria: 'clock buffer adapter, side A', fp: 'sot23', headers: true,
-    holes: sideAThru({ 6: 'NC', 5: 'A in', 4: 'GND', 1: 'VCC', 2: 'NC', 3: 'Y', warn: 3 }),
-    draw: [note('bare: no bridges, no C3', 5.7, 12.3)] });
-  micro(document.getElementById('m-buf-b'), { aria: 'clock buffer adapter, side B', fp: 'sot363',
-    holes: sideB({ 1: 'NC (junction)', 2: 'A ← osc (via 1)', 3: 'GND', 6: 'VCC 3.3 V', 5: 'NC → 6', 4: 'Y → out', warn: 4 }),
-    draw: [chip(1.25, 2.0, [['L',0],['L',1],['L',2],['R',0],['R',1],['R',2]]), dot(-0.35, -0.7), note('pad 1', 3.4, 1.4, '#e8f2ea')] });
   micro(document.getElementById('m-lp-a'), { aria: 'LP5907 adapter, side A', fp: 'sot23',
     holes: sideA({ 4: 'NC', 5: 'spare = GND', 6: 'OUT 3.3 V', 3: 'EN', 2: 'GND', 1: 'IN 5 V' }),
     draw: [chip(1.6, 2.9, [['L',0],['L',2],['R',0],['R',1],['R',2]]), dot(0.45, 1.05), cap(1.9, 5.55, 1.9, 8.09, 'C2 10 µF', 1.9, 10.3), cap(9.52, 5.55, 9.52, 8.09, 'C1 10 µF', 9.52, 10.3), redwire('M 9.9 8.5 C 11.9 8.6, 11.9 2.6, 9.9 2.7')] });

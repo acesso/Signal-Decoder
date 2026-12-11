@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bridge v3 signal chain</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: engineer's service manual, plain and exact.
+   IDEA: a metro map: each signal path is a line, each processing step a stop.
+   PICTURE: one wide map of the bridge, devices as zones, lines crossing them.
+   COLOUR and TYPE: white, metro line colours (blue RX, green FT8, amber display, red TX), Figtree.
+   LAYOUT: map first, then each line's stops in order, who does what. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1116);--ink:light-dark(#101418,#e8ebef);--mute:light-dark(#5a636e,#9aa4af);
+--zone:light-dark(#f3f5f7,#161b22);--zone2:light-dark(#e9edf1,#1b222b);--rule:light-dark(#d5dbe1,#2a323c);
+--blue:#0a5cff;--green:#00a05a;--amber:#ffb400;--red:#e6261f;--grey:light-dark(#7b8590,#8b95a0)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px);max-width:1320px;margin:0 auto}
+h1{font-weight:800;font-size:clamp(30px,4.4vw,48px);line-height:1.05;margin:0 0 10px;text-wrap:balance}
+h2{font-weight:800;font-size:24px;line-height:1.15;margin:0 0 6px;display:flex;align-items:center;gap:12px}
+h2 i{display:inline-block;width:34px;height:10px;border-radius:5px}
+.lede{max-width:68ch;color:var(--mute);margin:0}
+figure{margin:24px 0 0}
+.map{width:100%;height:auto;display:block;overflow:visible}
+.mapwrap{overflow-x:auto;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);padding:8px 0}
+.mapwrap svg{min-width:900px}
+figcaption{color:var(--mute);font-size:14px;margin-top:10px;max-width:80ch}
+.lines{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr));gap:36px 48px}
+ol{margin:12px 0 0;padding:0;list-style:none;counter-reset:s}
+ol li{counter-increment:s;position:relative;padding:0 0 14px 44px}
+ol li::before{content:counter(s);position:absolute;left:0;top:0;width:28px;height:28px;border-radius:50%;
+ border:4px solid var(--c);background:var(--bg);font-weight:800;font-size:13px;display:grid;place-items:center;line-height:1}
+ol li::after{content:"";position:absolute;left:12px;top:28px;bottom:0;width:4px;background:var(--c)}
+ol li:last-child::after{display:none}
+.who{font-weight:600}
+.who span{color:var(--mute);font-weight:400}
+.note{color:var(--mute);font-size:14px}
+.k{white-space:nowrap}
+</style>
+</head>
+<body>
+<header class="band">
+<h1>How a signal moves through the bridge</h1>
+<p class="lede">The radio's I/Q goes into the FPGA, which does every per-sample job: the waterfall and the FT8 channel. The S3 decodes, decides and talks to the world. Transmit goes from the S3 straight to the radio and never passes through the FPGA.</p>
+</header>
+
+<section class="band" style="padding-top:0">
+<figure>
+<div class="mapwrap">
+<svg class="map" viewBox="0 0 1200 630" role="img" aria-label="Metro map of the bridge: blue receive line from the radio through the WM8782 and FPGA to the S3 and web app; green FT8 line from the FPGA's FT8 channel over SPI to the S3's decoders, the automation and PSK Reporter; amber display line from the FPGA's waterfall to the ST7789 with text from the S3; red transmit line from the S3's automation through the PCM5102A to the radio's mic input.">
+<defs>
+<marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="currentColor"/></marker>
+</defs>
+<g font-family="Figtree,system-ui,sans-serif" fill="currentColor">
+<!-- zones -->
+<g style="color:var(--ink)">
+<rect x="10" y="50" width="140" height="575" rx="10" fill="var(--zone)"/>
+<rect x="158" y="50" width="134" height="575" rx="10" fill="var(--zone2)"/>
+<rect x="300" y="50" width="335" height="575" rx="10" fill="var(--zone)"/>
+<rect x="655" y="50" width="380" height="575" rx="10" fill="var(--zone2)"/>
+<rect x="1043" y="50" width="147" height="575" rx="10" fill="var(--zone)"/>
+<g font-weight="800" font-size="15" text-anchor="middle">
+<text x="80" y="36">Radio</text><text x="225" y="36">Converters</text>
+<text x="467" y="36">FPGA · Tang Primer 20K</text><text x="845" y="36">ESP32-S3</text><text x="1116" y="36">Out</text>
+</g>
+<!-- link between FPGA and S3 -->
+<line x1="645" y1="58" x2="645" y2="615" stroke="var(--grey)" stroke-width="2" stroke-dasharray="3 5"/>
+<text x="645" y="618" font-size="11" text-anchor="middle" fill="var(--mute)">I2S + SPI 4 MHz</text>
+</g>
+
+<!-- lines -->
+<g fill="none" stroke-width="9" stroke-linecap="round" stroke-linejoin="round">
+<path d="M80,130H1116" stroke="var(--blue)"/>
+<path d="M340,130L430,220H1116" stroke="var(--green)"/>
+<path d="M340,130V300L380,340H800" stroke="var(--amber)"/>
+<path d="M560,340L600,380V425" stroke="var(--amber)"/>
+<path d="M1000,220V480L960,520H80" stroke="var(--red)"/>
+</g>
+<g fill="none" stroke-width="4" stroke-linecap="round">
+<path d="M470,455H760L800,415V352" stroke="var(--amber)" stroke-dasharray="2 9"/>
+<path d="M800,268V328" stroke="var(--grey)" stroke-dasharray="2 7"/>
+<path d="M760,585H80" stroke="var(--grey)" stroke-dasharray="10 7"/>
+<path d="M1116,585H900" stroke="var(--grey)" stroke-dasharray="10 7"/>
+</g>
+
+<!-- stations -->
+<g stroke="var(--ink)" stroke-width="4" fill="var(--bg)">
+<circle cx="80" cy="130" r="9"/><circle cx="225" cy="130" r="9"/><circle cx="480" cy="130" r="9"/><circle cx="720" cy="130" r="9"/><circle cx="1116" cy="130" r="9"/>
+<circle cx="480" cy="220" r="9"/><circle cx="580" cy="220" r="9"/><circle cx="700" cy="220" r="9"/><circle cx="800" cy="220" r="9"/><circle cx="900" cy="220" r="9"/><circle cx="1116" cy="220" r="9"/>
+<circle cx="450" cy="340" r="9"/><circle cx="800" cy="340" r="9"/><circle cx="600" cy="425" r="9"/><circle cx="470" cy="455" r="9"/>
+<circle cx="860" cy="520" r="9"/><circle cx="225" cy="520" r="9"/><circle cx="80" cy="520" r="9"/>
+<circle cx="80" cy="585" r="8"/><circle cx="760" cy="585" r="8"/><circle cx="900" cy="585" r="8"/><circle cx="1116" cy="585" r="8"/>
+</g>
+<!-- interchanges -->
+<g stroke="var(--ink)" stroke-width="5" fill="var(--bg)">
+<rect x="326" y="116" width="28" height="28" rx="14"/>
+<rect x="546" y="326" width="28" height="28" rx="14"/>
+<rect x="986" y="206" width="28" height="28" rx="14"/>
+</g>
+
+<!-- labels -->
+<g font-size="13" text-anchor="middle">
+<text x="80" y="104" font-weight="600">QSD mixer</text><text x="80" y="158" font-size="11" fill="var(--mute)">I/Q around the VFO</text>
+<text x="225" y="104" font-weight="600">WM8782</text><text x="225" y="158" font-size="11" fill="var(--mute)">24 bit, 96 kHz</text>
+<text x="330" y="184" font-weight="600" text-anchor="end">I2S receiver</text>
+<text x="490" y="158" font-weight="600" text-anchor="start" dx="0">pass-through</text>
+<text x="720" y="104" font-weight="600">I/Q DSP</text><text x="720" y="158" font-size="11" fill="var(--mute)">spectrum, I/Q stream</text>
+<text x="1116" y="104" font-weight="600">Web app</text><text x="1116" y="158" font-size="11" fill="var(--mute)">over Wi-Fi</text>
+
+<text x="480" y="248" font-weight="600">FT8 channel</text><text x="480" y="263" font-size="11" fill="var(--mute)">mix, CIC, FIR</text>
+<text x="580" y="200" font-weight="600">rows + samples</text><text x="580" y="248" font-size="11" fill="var(--mute)">every 80 ms</text>
+<text x="700" y="200" font-weight="600">reader</text><text x="700" y="248" font-size="11" fill="var(--mute)">PSRAM, per window</text>
+<text x="800" y="200" font-weight="600">quick decode</text><text x="800" y="248" font-size="11" fill="var(--mute)">ft8_lib, ~14 s</text>
+<text x="900" y="200" font-weight="600">deep decode</text><text x="900" y="248" font-size="11" fill="var(--mute)">~25 s</text>
+<text x="1000" y="190" font-weight="600">automation</text>
+<text x="1116" y="200" font-weight="600">PSK Reporter</text><text x="1116" y="248" font-size="11" fill="var(--mute)">spots</text>
+
+<text x="450" y="320" font-weight="600">waterfall FFT</text><text x="450" y="368" font-size="11" fill="var(--mute)">zoom, 256 bins</text>
+<text x="575" y="314" font-weight="600" text-anchor="start" dx="-12">panel driver</text>
+<text x="800" y="370" font-weight="600" text-anchor="start" dx="14">fpga_view</text><text x="814" y="385" font-size="11" fill="var(--mute)" text-anchor="start">text, glyphs, keys</text>
+<text x="814" y="296" font-size="11" fill="var(--mute)" text-anchor="start">decodes</text>
+<text x="614" y="430" font-weight="600" text-anchor="start">ST7789 LCD</text>
+<text x="470" y="483" font-weight="600">Dock keys</text>
+<text x="680" y="472" font-size="11" fill="var(--mute)">presses, read 10×/s</text>
+
+<text x="860" y="548" font-weight="600">FT8 encoder</text><text x="860" y="563" font-size="11" fill="var(--mute)">GFSK, 16 kHz</text>
+<text x="225" y="548" font-weight="600">PCM5102A</text>
+<text x="80" y="548" font-weight="600">mic in, SSB TX</text>
+<text x="470" y="508" font-size="11" fill="var(--mute)">TX does not touch the FPGA</text>
+
+<text x="80" y="611" font-size="12" font-weight="600">CAT port</text>
+<text x="760" y="611" font-size="12" font-weight="600">CAT bridge</text>
+<text x="420" y="578" font-size="11" fill="var(--mute)">TX; RX; FA (VFO), UART</text>
+<text x="900" y="611" font-size="12" font-weight="600">UTC clock</text>
+<text x="1116" y="611" font-size="12" font-weight="600">NTP</text>
+</g>
+</g>
+</svg>
+</div>
+<figcaption>Solid lines carry the signal, dashed lines carry control. Big rings are interchanges where one result feeds several lines. Scroll sideways on a narrow screen.</figcaption>
+</figure>
+</section>
+
+<section class="band lines">
+<div style="--c:var(--blue)">
+<h2><i style="background:var(--blue)"></i>Receive: I/Q</h2>
+<ol>
+<li><div class="who">Radio <span>· uSDX</span></div>The QSD mixer turns the band around the VFO into baseband I and Q (VFO 7069 kHz for the FT8 dial 7074).</li>
+<li><div class="who">WM8782 <span>· ADC</span></div>Digitizes I and Q at <span class="k">24 bit, 96 kHz</span>: ±48 kHz around the VFO. Sends I2S to the FPGA only.</li>
+<li><div class="who">FPGA <span>· i2s_rx</span></div>Samples the I2S lines with its 108 MHz clock. Each frame goes to three places: pass-through, waterfall, FT8 channel.</li>
+<li><div class="who">FPGA <span>· pass-through</span></div>Re-sends the I/Q as I2S to the S3, 330 Ω in series. It is the S3's only I/Q source.</li>
+<li><div class="who">S3 <span>· iq_dsp</span></div>Spectrum for the Nokia LCD and the web app; streams I/Q to the web app over WebSocket.</li>
+</ol>
+</div>
+
+<div style="--c:var(--green)">
+<h2><i style="background:var(--green)"></i>FT8 decode</h2>
+<ol>
+<li><div class="who">FPGA <span>· ft8_chan</span></div>Mixes the FT8 dial + 1600 Hz to zero, then CIC and FIR down to a <span class="k">3.2 kHz</span> complex channel.</li>
+<li><div class="who">FPGA <span>· spectrogram</span></div>ft8_lib's spectrogram row every <span class="k">80 ms</span> (900 bins of 3.125 Hz), plus the channel's samples in a queue.</li>
+<li><div class="who">S3 <span>· fpga_ft8</span></div>Polls the SPI link. At each 15 s UTC boundary (+7.5 ms of filter delay) it sends an align pulse. It stores the rows and samples per window in PSRAM.</li>
+<li><div class="who">S3 <span>· ft8_rx, quick</span></div>At about 14 s: ft8_lib's candidate search, LDPC and unpacking on the FPGA's rows. Messages go out at once, so the automation can answer in the next slot.</li>
+<li><div class="who">S3 <span>· ft8_deep</span></div>At about 25 s, on the channel samples: WSJT-X-style demodulation, OSD, a-priori messages, subtraction. Its extra messages go out as late messages.</li>
+<li><div class="who">S3 <span>· consumers</span></div>The automation (ft8_auto), PSK Reporter, the Tang LCD (fpga_view), the Nokia LCD's FT8 view and the web app.</li>
+</ol>
+</div>
+
+<div style="--c:var(--amber)">
+<h2><i style="background:var(--amber)"></i>Station display and keys</h2>
+<ol>
+<li><div class="who">FPGA <span>· wf_core</span></div>Its own mixer, CIC zoom (2<sup>z</sup>), Hann window and 256-point FFT, the log level and a 256-step colour map: one row of 256 bins.</li>
+<li><div class="who">FPGA <span>· tft_view</span></div>Upright: each row (bins 8–247) is one panel line, moved down by the panel's hardware scroll. Landscape: the 256 bins sweep down x 64–319, a white line under the newest. Between rows it redraws the text rows, with the S3's 128 glyphs.</li>
+<li><div class="who">ST7789 <span>· PMOD3</span></div>320 × 240 panel with its own frame memory. SPI at <span class="k">13.5 MHz</span>, CS raised after every byte.</li>
+<li><div class="who">S3 <span>· fpga_view</span></div>Writes the text plane (40 × 40, landscape 53 × 30) and the glyphs each frame: boxes, the frequency ruler with its ticks and markers, the VFO, decodes newest first. Picks the layout and the waterfall's zoom, range and place; in the band view, past ±40 kHz it moves the radio's VFO over CAT.</li>
+<li><div class="who">Dock keys <span>· T10, T3, T2, D7</span></div>The FPGA debounces them and counts the presses. The S3 reads them 10 times a second: S1 view (held: dB range), S2/S3 move (held: zoom), S0 the S3 LCD's view.</li>
+</ol>
+</div>
+
+<div style="--c:var(--red)">
+<h2><i style="background:var(--red)"></i>Transmit</h2>
+<ol>
+<li><div class="who">S3 <span>· ft8_auto</span></div>The sequencer takes the window's decodes and picks the next message: a CQ, or the next step of a QSO.</li>
+<li><div class="who">S3 <span>· ft8_tx</span></div>ft8_lib encodes it. The S3 synthesizes GFSK audio at <span class="k">16 kHz</span> into TX slot 3.</li>
+<li><div class="who">S3 <span>· CAT</span></div>Keys the radio with <code>TX;</code> at the window boundary (confirmed by <code>TX0</code>). Audio starts 0.5 s in. <code>RX;</code> by 13.3 s at the latest.</li>
+<li><div class="who">PCM5102A <span>· DAC</span></div>Plays the audio into the radio's mic input, and the radio transmits SSB. The FPGA is not in this path.</li>
+<li><div class="who">Checks</div>A dry run keeps the radio in diagnostic mode (no RF). In loop mode the S3 decodes its own transmission.</li>
+</ol>
+</div>
+</section>
+
+<section class="band" style="padding-top:0">
+<h2>Clock and control</h2>
+<p class="note" style="max-width:80ch;font-size:16px;color:var(--ink)">NTP sets the S3's UTC clock at start-up and every 15 minutes, with corrections slewed in. That clock times the windows, the FPGA's align pulses and TX keying. The CAT bridge carries the web app's commands to the radio and reads the VFO from its <code>FA</code> replies; the dial on both LCDs comes from there. The PCM1808 brings the radio's speaker audio to the S3, for the web app's <code>/audio</code> and as the fallback FT8 source.</p>
+</section>
+</body>
+</html>

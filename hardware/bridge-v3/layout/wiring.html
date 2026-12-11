@@ -1,0 +1,428 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bridge v3 Wiring</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;600&family=Saira+Condensed:wght@600;700&display=swap">
+<style>
+/* A bench sheet in the style of bridge-s3/layout/board-render.html: the
+   connection drawing (every wire, pin to pin), the pin-level details, the
+   wire list, the parts, the checks. Wire colours are the suggested Dupont
+   colours; the page around them follows the light/dark theme. */
+:root {
+  --bg: #eef1ec; --panel: #ffffff; --fg: #18211b; --muted: #59665d; --line: #cfd8d1;
+  --accent: #1b7a43; --chip: #e3ebe5; --tip-bg: #18211b; --tip-fg: #f1f6f2;
+  --board: #f4f6f2; --board-edge: #b9c5bc; --part: #ffffff; --part-edge: #4b5a50;
+  --pin: #c9a227; --pin-edge: #6b5510; --warn: #b3261e; --case: #00000066;
+  --font-display: "Saira Condensed", "Arial Narrow", sans-serif;
+  --font-body: "IBM Plex Sans", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #101512; --panel: #18201b; --fg: #e3ebe5; --muted: #95a59a; --line: #2c3a31; --accent: #4cc27f;
+    --chip: #222d26; --tip-bg: #e3ebe5; --tip-fg: #101512;
+    --board: #1d2620; --board-edge: #3a4a3f; --part: #243028; --part-edge: #8fa294; --warn: #ff8a80; --case: #ffffff70;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #101512; --panel: #18201b; --fg: #e3ebe5; --muted: #95a59a; --line: #2c3a31; --accent: #4cc27f;
+  --chip: #222d26; --tip-bg: #e3ebe5; --tip-fg: #101512;
+  --board: #1d2620; --board-edge: #3a4a3f; --part: #243028; --part-edge: #8fa294; --warn: #ff8a80; --case: #ffffff70;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 15px; line-height: 1.5; }
+.wrap { max-width: 1240px; margin: 0 auto; padding: 28px 16px 48px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
+.wrap > * { min-width: 0; }
+header { display: grid; gap: 6px; }
+.eyebrow { font-family: var(--font-mono); font-size: 13.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+h1 { font-family: var(--font-display); font-weight: 700; font-size: clamp(34px, 6vw, 56px); line-height: 1; margin: 0; letter-spacing: .01em; }
+.lede { margin: 0; color: var(--muted); max-width: 78ch; }
+.specs { display: flex; flex-wrap: wrap; gap: 8px 20px; font-family: var(--font-mono); font-size: 14px; color: var(--muted); }
+.specs b { color: var(--fg); font-weight: 600; }
+.filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.filters span.lbl { font-family: var(--font-mono); font-size: 13.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-right: 4px; }
+.chipbtn { font: 600 13px var(--font-body); border: 1px solid var(--line); background: var(--chip); color: var(--fg); border-radius: 999px; padding: 5px 12px; cursor: pointer; }
+.chipbtn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.chipbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+figure { margin: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; display: grid; gap: 10px; min-width: 0; }
+figcaption { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+figcaption h2, figcaption h3 { font-family: var(--font-display); font-weight: 600; margin: 0; letter-spacing: .02em; }
+figcaption h2 { font-size: 24px; } figcaption h3 { font-size: 19px; }
+figcaption span { font-size: 14.5px; color: var(--muted); }
+.art { overflow-x: auto; }
+.art svg { display: block; width: 100%; min-width: 640px; height: auto; }
+.micros .art svg { min-width: 480px; max-width: 640px; margin-inline: auto; }
+.micros { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr)); gap: 16px; }
+.micros ul { margin: 0; padding-left: 18px; font-size: 14.5px; display: grid; gap: 3px; }
+svg text { font-family: var(--font-mono); fill: var(--fg); }
+svg .t-muted { fill: var(--muted); }
+svg .t-warn { fill: var(--warn); }
+svg .t-title { font-family: var(--font-display); font-weight: 600; letter-spacing: .03em; }
+svg .board { fill: var(--board); stroke: var(--board-edge); stroke-width: 1.5; }
+svg .part { fill: var(--part); stroke: var(--part-edge); stroke-width: 1.3; }
+svg .pin { fill: var(--pin); stroke: var(--pin-edge); stroke-width: 1; }
+svg .pin.off { fill: var(--board); stroke: var(--muted); stroke-dasharray: 2 2; }
+svg .res { fill: var(--part); stroke: var(--part-edge); stroke-width: 1.2; }
+.wire { transition: opacity .12s ease; }
+.wire .case { fill: none; stroke: var(--case); stroke-width: 4.5; stroke-linecap: round; stroke-linejoin: round; }
+.wire .stroke { fill: none; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.wire .hit { fill: none; stroke: transparent; stroke-width: 12; }
+svg.focused .wire:not(.on) { opacity: .12; }
+@media (prefers-reduced-motion: reduce) { .wire { transition: none; } }
+svg .junc { fill: var(--fg); }
+#tip { position: fixed; z-index: 10; pointer-events: none; background: var(--tip-bg); color: var(--tip-fg); border-radius: 8px; padding: 8px 10px; font-size: 14px; line-height: 1.35; max-width: 300px; display: none; }
+#tip b { display: block; font-size: 14.5px; }
+#tip .route { font-family: var(--font-mono); font-size: 13.5px; }
+section h2 { font-family: var(--font-display); font-weight: 600; font-size: 26px; margin: 0 0 10px; letter-spacing: .02em; }
+.tablewrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 15px; }
+th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-family: var(--font-mono); font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+td code { font-family: var(--font-mono); font-size: 14px; }
+.bands { display: inline-flex; gap: 0; padding: 0 5px; height: 12px; background: #9cc3e6; border: 1px solid #3c5a78; border-radius: 5px; vertical-align: middle; margin: 3px 6px 3px 0; }
+.bands i { display: inline-block; width: 4px; height: 100%; margin-right: 3px; }
+.bands i:nth-child(4) { margin-right: 7px; }
+.bands i:last-child { margin-right: 0; }
+.sw { display: inline-block; width: 26px; height: 8px; border-radius: 4px; outline: 1px solid #00000055; vertical-align: middle; margin-right: 6px; }
+ol.checks { margin: 0; padding-left: 22px; display: grid; gap: 6px; max-width: 90ch; }
+.note { font-size: 14.5px; color: var(--muted); max-width: 90ch; margin: 0; }
+.warn { color: var(--warn); font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div class="eyebrow">Signal-Decoder · bridge v3 · wiring draft 7</div>
+  <h1>Bridge v3 wiring</h1>
+  <p class="lede">How the Tang Primer 20K Dock joins the station. The WM8782 feeds the FPGA only; the FPGA passes the I/Q on to the S3 through 330 Ω, the S3's only I/Q source (no selector, no fallback). An SPI link from the S3; power from the LM2596. All parts are through-hole. The source of truth is <code>hardware/bridge-v3/wiring.md</code>; this sheet draws it.</p>
+  <div class="specs"><span><b>Cables</b> A: I/Q to the FPGA · B: I/Q from the FPGA · C: SPI · D: power</span><span><b>Floor −1</b> H_SPI 1 × 5 + H_IQ 1 × 7, right-angle, one line at the edge; five 330 Ω</span><span><b>Dock pins</b> by the bottom silkscreen: PMOD0 P9, PMOD1 J16…; seen from the top</span></div>
+</header>
+
+<div class="filters" role="group" aria-label="Show one cable">
+  <span class="lbl">Show</span>
+  <button class="chipbtn" type="button" data-show="all" aria-pressed="true">All</button>
+  <button class="chipbtn" type="button" data-show="A" aria-pressed="false">Cable A</button>
+  <button class="chipbtn" type="button" data-show="B" aria-pressed="false">Cable B</button>
+  <button class="chipbtn" type="button" data-show="C" aria-pressed="false">Cable C</button>
+  <button class="chipbtn" type="button" data-show="D" aria-pressed="false">Power</button>
+  <button class="chipbtn" type="button" data-show="−1" aria-pressed="false">Floor −1</button>
+</div>
+
+<figure>
+  <figcaption><h2>Connections</h2><span>Hover a wire for its two ends. Not to scale; placement on the perfboard is still open.</span></figcaption>
+  <div class="art">
+  <svg id="main" viewBox="0 0 1000 600" role="img" aria-label="Wiring between floor −1, the Dock and the main board">
+    <rect class="board" x="10" y="20" width="580" height="560" rx="8"/>
+    <text class="t-title" x="24" y="44" font-size="17">FLOOR −1 · S3 BOARD (existing)</text>
+    <rect class="part" x="30" y="60" width="110" height="140" rx="4"/>
+    <text x="42" y="82" font-size="14.5" font-weight="600">WM8782</text>
+    <text class="t-muted" x="42" y="114" font-size="12.5">I2S master</text>
+    <text x="128" y="94" font-size="13" text-anchor="end">D</text>
+    <text x="128" y="129" font-size="13" text-anchor="end">LR</text>
+    <text x="128" y="164" font-size="13" text-anchor="end">B</text>
+    <circle class="pin" cx="140" cy="90" r="4"/><circle class="pin" cx="140" cy="125" r="4"/><circle class="pin" cx="140" cy="160" r="4"/>
+    <rect class="part" x="380" y="50" width="110" height="250" rx="5"/>
+    <text x="392" y="72" font-size="14" font-weight="600">ESP32-S3</text>
+    <text class="t-muted" x="392" y="87" font-size="12">DevKitC-1</text>
+    <text x="390" y="99" font-size="11">4 BCLK</text>
+    <text x="390" y="179" font-size="11">5 LRCK</text>
+    <text x="390" y="259" font-size="11">6 DATA</text>
+    <circle class="pin" cx="380" cy="95" r="4"/><circle class="pin" cx="380" cy="175" r="4"/><circle class="pin" cx="380" cy="255" r="4"/>
+    <text x="482" y="124" font-size="11.5" text-anchor="end">40 MISO</text>
+    <text x="482" y="144" font-size="11.5" text-anchor="end">39 MOSI</text>
+    <text x="482" y="164" font-size="11.5" text-anchor="end">38 SCLK</text>
+    <text x="482" y="184" font-size="11.5" text-anchor="end">3 CS</text>
+    <circle class="pin" cx="490" cy="120" r="4"/><circle class="pin" cx="490" cy="140" r="4"/><circle class="pin" cx="490" cy="160" r="4"/><circle class="pin" cx="490" cy="180" r="4"/>
+    <rect class="part" x="535" y="95" width="30" height="110" rx="3"/>
+    <text x="550" y="88" font-size="13" text-anchor="middle" font-weight="600">H_SPI</text>
+    <g id="hspiPins"></g>
+    <rect class="part" x="535" y="330" width="30" height="150" rx="3"/>
+    <text x="550" y="323" font-size="13" text-anchor="middle" font-weight="600">H_IQ</text>
+    <g id="hiqPins"></g>
+    <rect class="board" x="620" y="20" width="370" height="400" rx="8"/>
+    <text class="t-title" x="634" y="44" font-size="17">NEW FLOOR · TANG PRIMER 20K DOCK</text>
+    <text class="t-muted" x="634" y="61" font-size="13">seen from the top · silkscreen pin names</text>
+    <g id="j14"></g>
+    <g id="j12"></g>
+    <rect class="part" x="870" y="340" width="90" height="56" rx="4"/>
+    <text x="915" y="360" font-size="13" text-anchor="middle" font-weight="600">DC jack</text>
+    <text class="t-muted" x="915" y="375" font-size="11" text-anchor="middle">5.5×2.5 mm</text>
+    <text class="t-muted" x="915" y="389" font-size="11" text-anchor="middle">6–12 V</text>
+    <rect class="board" x="620" y="460" width="370" height="120" rx="8"/>
+    <text class="t-title" x="634" y="484" font-size="17">MAIN BOARD · POWER ZONE</text>
+    <rect class="part" x="650" y="500" width="120" height="56" rx="4"/>
+    <text x="710" y="524" font-size="14" text-anchor="middle" font-weight="600">LM2596</text>
+    <text class="t-muted" x="710" y="540" font-size="12.5" text-anchor="middle">7.5 V out</text>
+    <circle class="pin" cx="770" cy="515" r="4"/><circle class="pin" cx="770" cy="540" r="4"/>
+    <g id="wires"></g>
+    <g id="dots"></g>
+    <g id="pulldown"></g>
+  </svg>
+  </div>
+</figure>
+
+<div class="micros">
+  <figure>
+    <figcaption><h3>Dock headers, top view</h3><span>by the bottom silkscreen labels · PMOD1 second from the right, PMOD0 rightmost (by the audio jack)</span></figcaption>
+    <div class="art">
+    <svg id="docks" viewBox="0 0 460 300" role="img" aria-label="Dock PMOD0 and PMOD1 pin assignment">
+      <rect class="board" x="5" y="5" width="450" height="290" rx="6"/>
+      <g id="dk"></g>
+    </svg>
+    </div>
+    <ul>
+      <li>Pins 1–2 are the Dock's 3.3 V: <span class="warn">leave them unconnected</span>.</li>
+      <li>PMOD0 T9 drives the Dock's RGB LED: leave it free.</li>
+      <li>Confirmed on the board (Dock 3714) with the pin finder, 2026-11-29.</li>
+    </ul>
+  </figure>
+  <figure>
+    <figcaption><h3>S3 pins used</h3><span>DevKitC-1, USB at the bottom</span></figcaption>
+    <div class="art">
+    <svg id="s3h" viewBox="0 0 460 330" role="img" aria-label="S3 header pins used by v3">
+      <rect class="board" x="5" y="5" width="450" height="320" rx="6"/>
+      <g id="s3g"></g>
+    </svg>
+    </div>
+    <ul>
+      <li>GPIO 4, 5, 6 now come from the FPGA, through R2–R4 (330 Ω) at H_IQ. The v2 wires from the WM8782 are cut.</li>
+      <li>GPIO 3 is on the left header, 38/39/40 on the right: CS crosses under the S3.</li>
+      <li>The Nokia LCD stays (GPIO 43, 44, 1, 2, 42, 41); its GND and VCC pads sit beside J3's 40 and 39: take those wires from the pins' own joints and check for bridges.</li>
+    </ul>
+  </figure>
+  <figure>
+    <figcaption><h3>Power lead</h3><span>its own wire, not via floor −1</span></figcaption>
+    <div class="art">
+    <svg viewBox="0 0 460 170" role="img" aria-label="Power lead to the Dock's DC jack">
+      <rect class="board" x="5" y="5" width="450" height="160" rx="6"/>
+      <rect class="part" x="25" y="45" width="110" height="70" rx="4"/>
+      <text x="80" y="76" font-size="14" text-anchor="middle" font-weight="600">LM2596</text>
+      <text class="t-muted" x="80" y="94" font-size="12.5" text-anchor="middle">7.5 V out</text>
+      <path d="M135 65 C 220 65, 250 70, 330 70" fill="none" stroke="#d32f2f" stroke-width="3"/>
+      <path d="M135 95 C 220 95, 250 92, 330 92" fill="none" stroke="#212121" stroke-width="3"/>
+      <rect class="part" x="330" y="55" width="54" height="50" rx="6"/>
+      <circle cx="357" cy="80" r="13" fill="none" stroke="var(--part-edge)" stroke-width="2"/>
+      <circle cx="357" cy="80" r="4" fill="#d32f2f"/>
+      <text x="444" y="128" font-size="13" text-anchor="end">plug 5.5 × 2.5 mm</text>
+      <text x="444" y="145" font-size="13" text-anchor="end">centre +7.5 V, sleeve GND</text>
+      <text class="t-muted" x="200" y="56" font-size="12.5">red 7.5 V</text>
+      <text class="t-muted" x="200" y="114" font-size="12.5">black GND</text>
+    </svg>
+    </div>
+    <ul>
+      <li>The Dock's jack is 5.5 × 2.5 mm, centre positive (schematic J13).</li>
+      <li>A 5.5 × 2.1 plug fits loosely: use 2.5.</li>
+      <li>Draw: estimated 0.4–0.7 A at 7.5 V <b>[check]</b>.</li>
+    </ul>
+  </figure>
+</div>
+
+<section>
+  <h2>Wire list</h2>
+  <div class="tablewrap"><table id="wlist">
+    <thead><tr><th>#</th><th>Cable</th><th>Signal</th><th>From</th><th>Through</th><th>To</th><th>Colour</th></tr></thead>
+    <tbody></tbody>
+  </table></div>
+</section>
+
+<section>
+  <h2>Parts</h2>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Part</th><th>Qty</th><th>Where</th><th>Status</th></tr></thead>
+    <tbody>
+      <tr><td>Resistor 330 Ω, 1/4 W metal film, 1 %<br><span data-bands="330 Ω"></span></td><td>5</td><td>R1, MISO to GPIO40 · R2–R4, H_IQ 3/2/1 to GPIO 4/5/6 · R5, GPIO39 to MOSI (for a two-way link later)</td><td>on hand</td></tr>
+      <tr><td>Right-angle (90°) male header 1 × 5 and 1 × 7</td><td>1 + 1</td><td>H_SPI then H_IQ, one line along floor −1's edge by the S3's antenna end (board drawing: <code>hardware/bridge-s3/layout/board-render.html</code>)</td><td>[check]</td></tr>
+      <tr><td>Dupont wire, female–male, 15–20 cm</td><td>12</td><td>cables A (4, with the one I/Q ground), B (3), C (5)</td><td>on hand</td></tr>
+      <tr><td>DC plug 5.5 × 2.5 mm + 2-wire lead</td><td>1</td><td>cable D</td><td>[check]</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">The Dock's PMOD headers are female sockets, so the Dupont wires are male at the Dock end and female on H_IQ / H_SPI. (Confirmed on the board.)</p>
+</section>
+
+<section>
+  <h2>Before the first connection</h2>
+  <ol class="checks">
+    <li><b>Done:</b> Dock alone on its USB-JTAG port, no cables: the FPGA answers on JTAG.</li>
+    <li><b>Done:</b> pin finder: every PMOD0 and PMOD1 signal pin blinked its own count.</li>
+    <li>Power lead alone: Dock on the 7.5 V lane, measure the current and the LM2596's temperature after an hour.</li>
+    <li>A v2 baseline before the rework: the web app's noise floor, spurs and an evening of decodes, saved. There is no direct path afterwards.</li>
+    <li>Floor −1 rework, Dock cables off: the v2 wires cut, H_IQ, H_SPI and R1–R5 fitted. Meter: WM8782 B/LR/D to H_IQ 7/6/5 (0 Ω), H_IQ 3/2/1 to GPIO 4/5/6 (330 Ω), H_SPI 2/3 to GPIO 40/39 (330 Ω), H_SPI 4/5 to GPIO 38/3 (0 Ω), no shorts between neighbours.</li>
+    <li>Cables fitted, <code>bridge</code> in the FPGA's flash: the S3's I/Q appears within about a second of power-up and matches the baseline.</li>
+  </ol>
+</section>
+</div>
+<div id="tip" role="tooltip"></div>
+
+<script>
+const C = { yellow: "#f2c200", green: "#2e9b3f", blue: "#1e6fd9", orange: "#ef7d00", white: "#f4f4f4", violet: "#8e44ad", black: "#212121", red: "#d32f2f", gray: "#8a8f8c", brown: "#7b4b2a", pink: "#e75480" };
+const J = { J12: { x0: 668, dx: 34, yEven: 110, yOdd: 140 }, J14: { x0: 668, dx: 34, yEven: 290, yOdd: 320 } };
+const jp = (h, n) => ({ x: J[h].x0 + Math.floor((n - 1) / 2) * J[h].dx, y: n % 2 ? J[h].yOdd : J[h].yEven });
+const hiqY = n => 340 + (n - 1) * 21, hspiY = n => 110 + (n - 1) * 22;
+const cable = (x, y, t) => `M${x} ${y} C ${x + 70} ${y}, ${t.x - 30} ${t.y + (t.y > 300 ? 45 : 75)}, ${t.x} ${t.y}`;
+const WIRES = [
+  // floor −1: WM8782 straight to H_IQ (cable A starts there); its v2 wires to the S3 are cut
+  { id: 1, cable: "−1", sig: "TO DATA", from: "WM8782 D", via: "", to: "H_IQ 5", col: "blue", d: `M140 90 H170 V${hiqY(5)} H535` },
+  { id: 2, cable: "−1", sig: "TO LRCK", from: "WM8782 LR", via: "", to: "H_IQ 6", col: "green", d: `M140 125 H160 V${hiqY(6)} H535` },
+  { id: 3, cable: "−1", sig: "TO BCLK", from: "WM8782 B", via: "", to: "H_IQ 7", col: "yellow", d: `M140 160 H150 V${hiqY(7)} H535` },
+  // floor −1: H_IQ (cable B ends there) through 330 Ω to the S3
+  { id: 4, cable: "−1", sig: "FROM BCLK", from: "H_IQ 3", via: "R2 330 Ω", to: "S3 GPIO4", col: "orange", d: `M535 ${hiqY(3)} H330 V95 H380` },
+  { id: 5, cable: "−1", sig: "FROM LRCK", from: "H_IQ 2", via: "R3 330 Ω", to: "S3 GPIO5", col: "gray", d: `M535 ${hiqY(2)} H345 V175 H380` },
+  { id: 6, cable: "−1", sig: "FROM DATA", from: "H_IQ 1", via: "R4 330 Ω", to: "S3 GPIO6", col: "violet", d: `M535 ${hiqY(1)} H360 V255 H380` },
+  // cable A: to the FPGA (outer row of PMOD0)
+  { id: 7, cable: "A", sig: "WM_BCLK", from: "H_IQ 7", via: "", to: "PMOD0 T7 (global clock in)", col: "yellow", d: cable(565, hiqY(7), jp("J14", 10)) },
+  { id: 8, cable: "A", sig: "WM_LRCK", from: "H_IQ 6", via: "", to: "PMOD0 P8", col: "green", d: cable(565, hiqY(6), jp("J14", 8)) },
+  { id: 9, cable: "A", sig: "WM_DATA", from: "H_IQ 5", via: "", to: "PMOD0 P6", col: "blue", d: cable(565, hiqY(5), jp("J14", 12)) },
+  { id: 10, cable: "A", sig: "GND", from: "H_IQ 4 (both I/Q cables)", via: "", to: "PMOD0 GND (outer row)", col: "black", d: cable(565, hiqY(4), jp("J14", 4)) },
+  // cable B: from the FPGA (inner row of PMOD0)
+  { id: 11, cable: "B", sig: "S3_BCLK", from: "PMOD0 R8", via: "", to: "H_IQ 3 → R2 → GPIO4", col: "orange", d: cable(565, hiqY(3), jp("J14", 9)) },
+  { id: 12, cable: "B", sig: "S3_LRCK", from: "PMOD0 T8", via: "", to: "H_IQ 2 → R3 → GPIO5", col: "white", d: cable(565, hiqY(2), jp("J14", 7)) },
+  { id: 13, cable: "B", sig: "S3_DATA", from: "PMOD0 T6", via: "", to: "H_IQ 1 → R4 → GPIO6", col: "violet", d: cable(565, hiqY(1), jp("J14", 11)) },
+  // cable C: SPI
+  { id: 15, cable: "C", sig: "SCLK", from: "S3 GPIO38", via: "H_SPI 4", to: "PMOD1 P11", col: "yellow", d: `M490 160 H498 V${hspiY(4)} H535 M565 ${hspiY(4)} C 625 ${hspiY(4)}, ${jp("J12", 12).x - 60} ${jp("J12", 12).y + 45}, ${jp("J12", 12).x} ${jp("J12", 12).y}` },
+  { id: 16, cable: "C", sig: "MOSI", from: "S3 GPIO39", via: "R5 330 Ω → H_SPI 3", to: "PMOD1 R11", col: "green", d: `M490 140 H498 V${hspiY(3)} H535 M565 ${hspiY(3)} C 625 ${hspiY(3)}, ${jp("J12", 10).x - 60} ${jp("J12", 10).y + 45}, ${jp("J12", 10).x} ${jp("J12", 10).y}` },
+  { id: 17, cable: "C", sig: "CS", from: "S3 GPIO3 (left header)", via: "H_SPI 5", to: "PMOD1 M15", col: "blue", d: `M490 180 H498 V${hspiY(5)} H535 M565 ${hspiY(5)} C 625 ${hspiY(5)}, ${jp("J12", 8).x - 60} ${jp("J12", 8).y + 45}, ${jp("J12", 8).x} ${jp("J12", 8).y}` },
+  { id: 18, cable: "C", sig: "MISO", from: "PMOD1 J16", via: "H_SPI 2 → R1 330 Ω", to: "S3 GPIO40", col: "orange", d: `M490 120 H498 V${hspiY(2)} H535 M565 ${hspiY(2)} C 625 ${hspiY(2)}, ${jp("J12", 6).x - 60} ${jp("J12", 6).y + 45}, ${jp("J12", 6).x} ${jp("J12", 6).y}` },
+  { id: 19, cable: "C", sig: "GND", from: "H_SPI 1", via: "", to: "PMOD1 GND", col: "black", d: `M565 ${hspiY(1)} C 625 ${hspiY(1)}, ${jp("J12", 3).x - 60} ${jp("J12", 3).y + (jp("J12", 1).y === 0 ? 0 : 0) + 45}, ${jp("J12", 3).x} ${jp("J12", 3).y}` },
+  // power
+  { id: 20, cable: "D", sig: "+7.5 V", from: "LM2596 out +", via: "own wire", to: "Dock DC jack, centre", col: "red", d: "M770 515 C 840 515, 870 430, 900 396" },
+  { id: 21, cable: "D", sig: "GND", from: "LM2596 out −", via: "own wire", to: "Dock DC jack, sleeve", col: "black", d: "M770 540 C 860 540, 905 460, 930 396" },
+];
+// 1 % metal-film resistors, five colour bands: digit, digit, digit, multiplier, tolerance (brown = 1 %)
+const BAND = { black: "#111111", brown: "#7b4b2a", red: "#d32f2f", orange: "#ef7d00", yellow: "#f2c200", green: "#2e9b3f", blue: "#1e6fd9", violet: "#8e44ad", gray: "#8a8f8c", white: "#f4f4f4", gold: "#c9a227" };
+const BANDS = {
+  "330 Ω": ["orange", "orange", "black", "black", "brown"],
+  "1 kΩ":  ["brown", "black", "black", "brown", "brown"],
+};
+const NS = "http://www.w3.org/2000/svg";
+const el = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+const txt = (s, attrs, parent) => { const t = el("text", attrs, parent); t.textContent = s; return t; };
+// a resistor body with its five bands; horizontal unless vertical is set
+function resGlyph(parent, x, y, value, vertical) {
+  const L = 30, W = 11, g = el("g", { class: "resg" }, parent);
+  const bx = vertical ? x - W / 2 : x, by = vertical ? y : y - W / 2;
+  el("rect", { x: bx, y: by, width: vertical ? W : L, height: vertical ? L : W, rx: 4, fill: "#9cc3e6", stroke: "#3c5a78", "stroke-width": 1 }, g);
+  // bands: three digits close together, the multiplier, a gap, the tolerance
+  [5, 9, 13, 17, 24].forEach((o, i) => {
+    const c = BAND[BANDS[value][i]];
+    el("rect", vertical ? { x: bx, y: by + o, width: W, height: 2.6, fill: c } : { x: bx + o, y: by, width: 2.6, height: W, fill: c }, g);
+  });
+  const t = el("title", {}, g); t.textContent = `${value}: ${BANDS[value].join(", ")}`;
+  return g;
+}
+// colour-band swatch for the parts table
+const bandSwatch = v => `<span class="bands">${BANDS[v].map(c => `<i style="background:${BAND[c]}" title="${c}"></i>`).join("")}</span> ${BANDS[v].join(" · ")}`;
+
+const pd = document.getElementById("pulldown");
+// R2–R4 at H_IQ, on the lines to the S3
+[1, 2, 3].forEach(n => resGlyph(pd, 495, hiqY(n), "330 Ω"));
+[[1, "R4"], [2, "R3"], [3, "R2"]].forEach(([n, r]) => txt(r, { x: 490, y: hiqY(n) - 4, "font-size": 11, "text-anchor": "end", class: "t-muted" }, pd));
+// R1 on MISO, R5 on MOSI
+resGlyph(pd, 503, hspiY(2), "330 Ω");
+txt("R1", { x: 518, y: hspiY(2) - 9, "font-size": 11, "text-anchor": "middle", class: "t-muted" }, pd);
+resGlyph(pd, 503, hspiY(3), "330 Ω");
+txt("R5", { x: 518, y: hspiY(3) + 17, "font-size": 11, "text-anchor": "middle", class: "t-muted" }, pd);
+// header pins
+const HIQ = ["FROM DATA", "FROM LRCK", "FROM BCLK", "GND", "TO DATA", "TO LRCK", "TO BCLK"];
+const hp = document.getElementById("hiqPins");
+HIQ.forEach((n, i) => { el("circle", { class: "pin", cx: 565, cy: hiqY(i + 1), r: 3.5 }, hp); el("circle", { class: "pin", cx: 535, cy: hiqY(i + 1), r: 2.5 }, hp); txt(`${i + 1}`, { x: 550, y: hiqY(i + 1) + 3.5, "font-size": 11.5, "text-anchor": "middle" }, hp); });
+const sp = document.getElementById("hspiPins");
+["GND", "MISO", "MOSI", "SCLK", "CS"].forEach((n, i) => { el("circle", { class: "pin", cx: 565, cy: hspiY(i + 1), r: 3.5 }, sp); el("circle", { class: "pin", cx: 535, cy: hspiY(i + 1), r: 2.5 }, sp); txt(`${i + 1}`, { x: 550, y: hspiY(i + 1) + 3.5, "font-size": 11.5, "text-anchor": "middle" }, sp); });
+
+// Dock headers
+const HDR = {
+  J14: { title: "PMOD0", pins: { 1: ["3V3", "off"], 2: ["3V3", "off"], 3: ["GND"], 4: ["GND"], 5: ["P9", "spare"], 6: ["T9", "LED"], 7: ["T8", "S3_LRCK"], 8: ["P8", "WM_LRCK"], 9: ["R8", "S3_BCLK"], 10: ["T7", "WM_BCLK"], 11: ["T6", "S3_DATA"], 12: ["P6", "WM_DATA"] } },
+  J12: { title: "PMOD1", pins: { 1: ["3V3", "off"], 2: ["3V3", "off"], 3: ["GND"], 4: ["GND"], 5: ["J14", "spare"], 6: ["J16", "MISO"], 7: ["M14", "spare"], 8: ["M15", "CS"], 9: ["T12", "spare"], 10: ["R11", "MOSI"], 11: ["T11", "spare"], 12: ["P11", "SCLK"] } },
+};
+for (const h of ["J14", "J12"]) {
+  const g = document.getElementById(h.toLowerCase()), first = jp(h, 1), last = jp(h, 12);
+  el("rect", { class: "part", x: first.x - 16, y: J[h].yEven - 16, width: last.x - first.x + 32, height: J[h].yOdd - J[h].yEven + 32, rx: 3 }, g);
+  txt(HDR[h].title, { x: first.x - 16, y: J[h].yEven - 22, "font-size": 13, "font-weight": 600 }, g);
+  for (let n = 1; n <= 12; n++) {
+    const p = jp(h, n), [, use] = HDR[h].pins[n];
+    el("circle", { class: "pin" + (use === "off" || use === "LED" ? " off" : ""), cx: p.x, cy: p.y, r: 4 }, g);
+    txt(HDR[h].pins[n][0], { x: p.x + 6, y: p.y + (n % 2 ? 13 : -7), "font-size": 10.5, class: "t-muted" }, g);
+  }
+}
+
+// wires and junction dots
+const wg = document.getElementById("wires"), tip = document.getElementById("tip"), main = document.getElementById("main");
+WIRES.forEach(w => {
+  const g = el("g", { class: "wire", "data-cable": w.cable, "data-id": w.id }, wg);
+  el("path", { class: "case", d: w.d }, g);
+  el("path", { class: "stroke", d: w.d, stroke: C[w.col] }, g);
+  el("path", { class: "hit", d: w.d }, g);
+  g.addEventListener("mouseenter", () => focus(w.id, true));
+  g.addEventListener("mouseleave", () => focus(w.id, false));
+  g.addEventListener("mousemove", e => {
+    tip.innerHTML = `<b>${w.sig}${w.cable === "−1" ? " · floor −1" : " · cable " + w.cable}</b><span class="route">${w.from} → ${w.via ? w.via + " → " : ""}${w.to}</span>`;
+    tip.style.display = "block";
+    tip.style.left = Math.min(e.clientX + 14, innerWidth - 310) + "px";
+    tip.style.top = (e.clientY + 14) + "px";
+  });
+});
+function focus(id, on) {
+  main.classList.toggle("focused", on);
+  main.querySelectorAll(".wire").forEach(x => x.classList.toggle("on", on && x.dataset.id == id));
+  if (!on) { tip.style.display = "none"; applyShow(); }
+}
+let show = "all";
+function applyShow() {
+  main.classList.toggle("focused", show !== "all");
+  main.querySelectorAll(".wire").forEach(x => x.classList.toggle("on", show !== "all" && x.dataset.cable === show));
+}
+document.querySelectorAll("[data-show]").forEach(b => b.addEventListener("click", () => {
+  show = b.dataset.show;
+  document.querySelectorAll("[data-show]").forEach(x => x.setAttribute("aria-pressed", x === b));
+  applyShow();
+}));
+
+document.querySelectorAll("[data-bands]").forEach(e => { e.innerHTML = bandSwatch(e.dataset.bands); });
+// wire list
+const tb = document.querySelector("#wlist tbody");
+WIRES.forEach(w => {
+  const tr = document.createElement("tr");
+  tr.innerHTML = `<td>${w.id}</td><td>${w.cable === "−1" ? "floor −1" : w.cable}</td><td><code>${w.sig}</code></td><td>${w.from}</td><td>${w.via}</td><td>${w.to}</td><td><span class="sw" style="background:${C[w.col]}"></span>${w.col}${w.cable === "−1" ? " perfboard wire" : ""}</td>`;
+  tb.appendChild(tr);
+});
+
+// Dock header detail
+(function () {
+  const g = document.getElementById("dk");
+  [["J12", "PMOD1 · second from the right · banks 0/1/2, 3.3 V", 18], ["J14", "PMOD0 · rightmost, by the audio jack · bank 3, 3.3 V", 148]].forEach(([h, title, top]) => {
+    txt(title, { x: 20, y: top + 12, "font-size": 13.5, "font-weight": 600 }, g);
+    for (let n = 1; n <= 12; n++) {
+      const x = 40 + Math.floor((n - 1) / 2) * 72, y = n % 2 ? top + 88 : top + 56;
+      const [fpga, use] = HDR[h].pins[n];
+      el("circle", { class: "pin" + (use === "off" || use === "LED" ? " off" : ""), cx: x, cy: y, r: 6 }, g);
+      txt(fpga, { x, y: n % 2 ? y + 20 : y - 11, "font-size": 12.5, "font-weight": 600, "text-anchor": "middle", class: use === "off" || use === "LED" ? "t-warn" : "" }, g);
+      if (use) txt(use === "off" ? "leave free" : use === "LED" ? "RGB LED" : use, { x, y: n % 2 ? y + 31 : y - 22, "font-size": 11, "text-anchor": "middle", class: use === "off" || use === "LED" ? "t-warn" : "t-muted" }, g);
+    }
+  });
+  txt("upper row: outer, at the board edge · lower row: inner", { x: 20, y: 288, "font-size": 11.5, class: "t-muted" }, g);
+})();
+// S3 header detail
+(function () {
+  const g = document.getElementById("s3g");
+  const L = ["3V3", "3V3", "RST", "4", "5", "6", "7", "15", "16", "17", "18", "8", "3", "46", "9", "10", "11", "12", "13", "14", "5Vin", "GND"];
+  const R = ["GND", "43", "44", "1", "2", "42", "41", "40", "39", "38", "37", "36", "35", "0", "45", "48", "47", "21", "20", "19", "GND", "GND"];
+  const use = { "4": "BCLK ← R2", "5": "LRCK ← R3", "6": "DATA ← R4", "3": "CS → H_SPI 5", "40": "MISO ← R1", "39": "MOSI → R5", "38": "SCLK → H_SPI 4", "41": "LCD SCE (quad D2 later)", "42": "LCD RST (quad D3 later)", "2": "LCD D/C", "1": "LCD DIN" };
+  el("rect", { class: "part", x: 150, y: 20, width: 160, height: 295, rx: 4 }, g);
+  txt("ESP32-S3", { x: 230, y: 160, "font-size": 14, "text-anchor": "middle", "font-weight": 600 }, g);
+  txt("USB end", { x: 230, y: 305, "font-size": 12, "text-anchor": "middle", class: "t-muted" }, g);
+  const pin = (x, y, n, side, u) => {
+    el("circle", { class: "pin" + (u ? "" : " off"), cx: x, cy: y, r: 3.6 }, g);
+    txt(n, { x: side === "start" ? x + 8 : x - 8, y: y + 3.5, "font-size": 11, "text-anchor": side, class: u ? "" : "t-muted" }, g);
+    if (u) txt(u, { x: side === "start" ? x - 10 : x + 10, y: y + 3.5, "font-size": 11.5, "text-anchor": side === "start" ? "end" : "start", style: "fill:var(--accent)" }, g);
+  };
+  L.forEach((n, i) => pin(165, 30 + i * 12.8, n, "start", use[n]));
+  R.forEach((n, i) => pin(295, 30 + i * 12.8, n, "end", use[n]));
+})();
+</script>
+</body>
+</html>
