@@ -13,7 +13,7 @@
 //
 // An edge in 4 clocks, out in 1: about 2,800 clocks an iteration, 0.65 ms for 25 at 108 MHz. The
 // bits' memories in LUT RAM, the edge table in a block RAM (ldpc_edges.hex), phi in logic
-// (ldpc_tabs.v: ldpc_phi, ldpc_inv; tools/gen_ldpc_rom.py makes both).
+// (ldpc_tabs.v: ldpc_phi, ldpc_inv; tools/gen_ldpc_rom.ts makes both).
 `timescale 1ns/1ps
 `default_nettype none
 module ldpc_bp (

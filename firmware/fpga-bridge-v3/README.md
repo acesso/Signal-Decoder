@@ -36,6 +36,14 @@ make ota-bandlcd SLOT=2   # into the flash's slot 2 (1 MB each, 1-7), kept to sw
   `~/gowin-edu` (override with `GOWIN=...`). The Makefile runs `gw_sh` with a
   clean environment, `QT_QPA_PLATFORM=offscreen` and the system FreeType
   preloaded, which this Fedora system needs.
+- **Table generators and helpers** are TypeScript, run with the
+  repository's `tsx` (`npm install` at the top, node from `.nvmrc`):
+  `npx tsx tools/gen_wf_rom.ts`, `gen_ft8_fir.ts` (with `remez.ts`, the
+  same Parks-McClellan design as scipy's), `gen_ldpc_rom.ts`,
+  `gen_osd_rom.ts`, `gen_trk_rom.ts > rtl/trk_sin_rom.v`, from this
+  directory; `tools/fs2bin.ts` (the `.bin` for `make ota-*`),
+  `tools/ft8q_wav.ts` (`GET /fpga-iq` to a WAV for jt9) and
+  `sim/tb_trk_check.ts` (`make sim`) run the same way.
 - **Outputs** go to `out/` (ignored): `out/<design>/impl/pnr/<design>.fs`
   (and `.bin`), the reports, `out/*.log` from the simulations.
 - **Loading** needs the board on its **USB-JTAG** port (not USB-OTG). The

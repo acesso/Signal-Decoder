@@ -1,5 +1,5 @@
 // trk_chan: a complex tone at +1500 Hz (96 kHz frames) through three slots; their samples to
-// out/tb_trk.txt (slot, I, Q) for sim/tb_trk_check.py
+// out/tb_trk.txt (slot, I, Q) for sim/tb_trk_check.ts
 `timescale 1ns/1ps
 `default_nettype none
 module tb_trk;
@@ -34,7 +34,7 @@ module tb_trk;
         end
         $display("heads %0d %0d %0d %0d, %0d beats", head[31:0], head[63:32], head[95:64], head[127:96], beats);
         $fclose(f);
-        $display("PASS tb_trk (samples written; check with sim/tb_trk_check.py)");
+        $display("PASS tb_trk (samples written; check with sim/tb_trk_check.ts)");
         $finish;
     end
     // the DDR3's side: each beat taken, its slot from its address, acknowledged 40 clocks later (the

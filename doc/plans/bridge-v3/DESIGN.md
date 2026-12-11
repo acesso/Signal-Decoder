@@ -186,7 +186,7 @@ so the S3 only searches and decodes:
 - **Mix and decimate:** the I/Q times `e^(-j phase)` (`FT8_NCO`: audio
   1600 Hz of the FT8 dial to 0 Hz), CIC3 ÷5 to 19.2 kHz, a 288-tap FIR ÷6
   to 3.2 kHz complex (passband ±1450 Hz, 80 dB down from 1750 Hz;
-  `tools/gen_ft8_fir.py`).
+  `tools/gen_ft8_fir.ts`).
 - **Spectrogram:** every 256 samples (80 ms), a 1024-point Hann FFT of the
   last 1024 (one radix-2 engine, one multiplier), `10 log10 |X|²` in 0.5 dB
   steps less `FT8_OFS`. A row is 902 bytes: the epoch, the hop (rows since
@@ -204,7 +204,7 @@ so the S3 only searches and decodes:
 On the S3 (`fpga_ft8.c`): a reader on core 0 polls every 20 ms, drains the
 rows into per-window buffers and the samples into their ring. `GET
 /fpga-ft8/wf` and `GET /fpga-iq` serve a window of each, for decoding on the
-PC (`model/ft8_wfdec.c`; `tools/ft8q_wav.py` makes 12 kHz audio for WSJT-X's
+PC (`model/ft8_wfdec.c`; `tools/ft8q_wav.ts` makes 12 kHz audio for WSJT-X's
 `jt9`).
 
 The receiver (`ft8_rx.c`, source `fpga`) decodes each window twice:
@@ -263,7 +263,7 @@ recording) before the hardware ran.
 From design 0.9 the FPGA writes its own configuration flash (`rtl/flash_spi.v`,
 the XT25B32 on the MSPI pins M9, L10, R10, P10, regular IO after configuration:
 `use_mspi_as_gpio`). The S3 takes a new image over Wi-Fi (`POST /fpga-ota`;
-`make ota-bridge` converts the `.fs` with `tools/fs2bin.py` and sends it),
+`make ota-bridge` converts the `.fs` with `tools/fs2bin.ts` and sends it),
 erases the 64 KB blocks it needs, programs it page by page as it arrives
 through FL_DATA, reads all of it back and compares the CRC. The running design
 is untouched; the new one starts at the next reconfiguration: the Dock's

@@ -12,7 +12,7 @@
 //
 // The 91 x 174 matrix in block RAM as half rows of 87 bits (osd_eng's mm: three blocks), a half row
 // read a clock (back two clocks on), the generator's parity bits in a fourth (osd_gen.hex,
-// tools/gen_osd_rom.py). The distances from tables (osd_tab, 11 block RAMs): each group of 8 bits of
+// tools/gen_osd_rom.ts). The distances from tables (osd_tab, 11 block RAMs): each group of 8 bits of
 // a half row has the sum of its reliabilities for each of its 256 masks, filled at the start of each
 // call; a candidate's half row is 11 lookups and a sum, its two halves added (a 174-input adder tree
 // did not fit beside the rest).

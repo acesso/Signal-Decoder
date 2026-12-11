@@ -668,7 +668,7 @@ static esp_err_t ota_post(httpd_req_t *req) {
     }
     if (slot < 0 || slot >= NSLOTS) return ota_fail(req, "400 Bad Request", "slot 0-7");
     const uint32_t base = (uint32_t)slot * SLOT_BYTES;
-    if (len < FL_BLOCK || len > SLOT_BYTES) return ota_fail(req, "400 Bad Request", "the image is 64 KB to 1 MB (tools/fs2bin.py: out/bridge.bin)");
+    if (len < FL_BLOCK || len > SLOT_BYTES) return ota_fail(req, "400 Bad Request", "the image is 64 KB to 1 MB (tools/fs2bin.ts: out/bridge.bin)");
     if (!flash_writer_present()) return ota_fail(req, "409 Conflict", "the running FPGA design has no flash writer (0.9 and later)");
     bool idle = false;
     if (!atomic_compare_exchange_strong(&s_flash_busy, &idle, true)) return ota_fail(req, "409 Conflict", "the flash is busy (a switch)");

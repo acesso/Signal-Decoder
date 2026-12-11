@@ -5,7 +5,7 @@
 //   mix     I/Q times e^(-j phase), phase += nco_inc per sample: the
 //           frequency nco_inc * fs / 2^32 (audio 1600 Hz of the dial) to 0
 //   CIC     3 stages, / 5: 19.2 kHz (aliases into the channel >60 dB down)
-//   FIR     288 taps (tools/gen_ft8_fir.py), / 6: 3.2 kHz complex, passband
+//   FIR     288 taps (tools/gen_ft8_fir.ts), / 6: 3.2 kHz complex, passband
 //           +-1450 Hz, stopband 80 dB from 1750 Hz
 //   ring    the last 1024 channel samples, 18 bits (the FIR output / 8)
 //   FFT     every 256 samples (80 ms): 1024 points, Hann, 3.125 Hz bins -

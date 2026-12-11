@@ -12,6 +12,8 @@ GOWIN    ?= $(HOME)/gowin-edu
 SLOT     ?= 0
 VERSION  := $(shell sed -n "s/.*VER_MAJ = 8'd\([0-9]*\), VER_MIN = 8'd\([0-9]*\);.*/\1.\2/p" rtl/spi_regs.v)
 BRIDGE   ?= usdx-bridge-s3.local
+# the TypeScript tools (tools/, sim/*.ts): the repository's tsx (npm install at the top first)
+TSX      ?= $(abspath ../../node_modules/.bin/tsx)
 GW_SH    := env -i HOME=$(HOME) PATH=/usr/bin:/bin LANG=C.UTF-8 QT_QPA_PLATFORM=offscreen \
             LD_PRELOAD=/lib64/libfreetype.so.6 $(GOWIN)/IDE/bin/gw_sh
 # The system zlib goes first: the bundled libz is older than the system's libpng needs.
@@ -60,10 +62,10 @@ out/tb_osd.ok: sim/tb_osd.v sim/osd_vec.txt rtl/osd_eng.v rtl/osd_tab.v rtl/osd_
 	cd out && vvp -n tb_osd.vvp | tee tb_osd.log
 	grep -q '^PASS tb_osd' out/tb_osd.log && touch $@
 
-out/tb_trk.ok: sim/tb_trk.v sim/tb_trk_check.py rtl/trk_chan.v rtl/trk_sin_rom.v
+out/tb_trk.ok: sim/tb_trk.v sim/tb_trk_check.ts rtl/trk_chan.v rtl/trk_sin_rom.v
 	@mkdir -p out
 	iverilog -g2012 -DSIM -Wall -o out/tb_trk.vvp sim/tb_trk.v rtl/trk_chan.v rtl/trk_sin_rom.v
-	cd out && vvp -n tb_trk.vvp > /dev/null && python3 ../sim/tb_trk_check.py tb_trk.txt | tee tb_trk.log
+	cd out && vvp -n tb_trk.vvp > /dev/null && $(TSX) ../sim/tb_trk_check.ts tb_trk.txt | tee tb_trk.log
 	grep -q '^PASS' out/tb_trk.log && touch $@
 
 out/tb_cmc.ok: sim/tb_cmc.v rtl/mon_cmc.v
@@ -118,8 +120,8 @@ load-$(1): out/$(1)/impl/pnr/$(1).fs
 flash-$(1): out/$(1)/impl/pnr/$(1).fs
 	$$(PROG) --device GW2A-18C --operation_index 37 --fsFile $$(abspath $$<)
 
-out/$(1).bin: out/$(1)/impl/pnr/$(1).fs tools/fs2bin.py
-	python3 tools/fs2bin.py $$< $$@
+out/$(1).bin: out/$(1)/impl/pnr/$(1).fs tools/fs2bin.ts
+	$$(TSX) tools/fs2bin.ts $$< $$@
 
 # SLOT=n (0-7): the flash's 1 MB slot (0, the default, is the design the FPGA boots); the S3 notes
 # the design's name (bridge's is "band") and version (rtl/spi_regs.v) in its catalog (MODE-DESIGNS.md)
