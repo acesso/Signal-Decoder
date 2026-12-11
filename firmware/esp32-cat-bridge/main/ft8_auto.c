@@ -94,8 +94,25 @@ static void stop(const char *why) {
     ESP_LOGW(TAG, "stopped: %s", why);
 }
 
+// The deep decoder's late messages of a window, for the next window's decision (it comes 15 or 30 s later).
+static struct { int64_t utc_s; int n; seq_msg_t m[FT8_RX_CB_MSGS]; } *s_late;
+
 static void on_window(const ft8_rx_window_t *w) {
     for (int i = 0; i < w->n; i++) psk_report_offer(w->msgs[i].text, w->msgs[i].hz, w->msgs[i].snr, w->utc_s, w->loop);
+    if (w->late) {
+        if (w->loop || !s_late) return;
+        xSemaphoreTake(s_lock, portMAX_DELAY);
+        s_late->utc_s = w->utc_s;
+        s_late->n = w->n < FT8_RX_CB_MSGS ? w->n : FT8_RX_CB_MSGS;
+        for (int i = 0; i < s_late->n; i++) {
+            strlcpy(s_late->m[i].text, w->msgs[i].text, sizeof(s_late->m[i].text));
+            s_late->m[i].dt = w->msgs[i].dt;
+            s_late->m[i].hz = w->msgs[i].hz;
+            s_late->m[i].snr = w->msgs[i].snr;
+        }
+        xSemaphoreGive(s_lock);
+        return;
+    }
     if (!s_on || w->loop) return;  // a loop window is our own transmission
     if (s_switching || s_tune_pending || now_s() < s_hold_until_s) return;  // a band change, or just after
     if (dial() != s_dial_hz) { stop("the dial changed at the radio"); return; }
@@ -122,11 +139,21 @@ static void on_window(const ft8_rx_window_t *w) {
         s_msgs[i].hz = w->msgs[i].hz;
         s_msgs[i].snr = w->msgs[i].snr;
     }
+    int n = w->n;
     char tx[36];
     seq_qso_t q;
     bool logged;
     xSemaphoreTake(s_lock, portMAX_DELAY);
-    bool send = seq_on_window(s_seq, w->utc_s, s_msgs, w->n, tx, &q, &logged);
+    // what the deep decoder found late in the last window or the one before (a weak reply), after this window's own
+    if (s_late && s_late->n && w->utc_s - s_late->utc_s > 0 && w->utc_s - s_late->utc_s <= 30) {
+        for (int i = 0; i < s_late->n && n < FT8_RX_CB_MSGS; i++) {
+            bool in = false;
+            for (int k = 0; k < n && !in; k++) in = !strcmp(s_msgs[k].text, s_late->m[i].text);
+            if (!in) s_msgs[n++] = s_late->m[i];
+        }
+        s_late->n = 0;
+    }
+    bool send = seq_on_window(s_seq, w->utc_s, s_msgs, n, tx, &q, &logged);
     xSemaphoreGive(s_lock);
     if (logged && !s_dry) {
         qso_record_t r = { 0 };
@@ -447,13 +474,14 @@ void ft8_auto_start(void) {
     s_lock = xSemaphoreCreateMutex();
     s_seq = heap_caps_calloc(1, sizeof(*s_seq), MALLOC_CAP_SPIRAM);
     s_msgs = heap_caps_calloc(FT8_RX_CB_MSGS, sizeof(*s_msgs), MALLOC_CAP_SPIRAM);
-    if (!s_lock || !s_seq || !s_msgs) { ESP_LOGE(TAG, "out of memory: automatic QSOs disabled"); return; }
+    s_late = heap_caps_calloc(1, sizeof(*s_late), MALLOC_CAP_SPIRAM);
+    if (!s_lock || !s_seq || !s_msgs || !s_late) { ESP_LOGE(TAG, "out of memory: automatic QSOs disabled"); return; }
     char sv[8];
     if (bridge_settings_get_str(NVS_SCHED, sv, sizeof(sv))) s_sched = sv[0] == '1';
     if (bridge_settings_get_str(NVS_CQ_EVERY, sv, sizeof(sv)) && atoi(sv) >= 0 && atoi(sv) <= 60) s_cq_every_min = atoi(sv);
     if (bridge_settings_get_str(NVS_AFTER, sv, sizeof(sv))) s_after_min = atoi(sv);
     if (bridge_settings_get_str(NVS_BEFORE, sv, sizeof(sv))) s_before_min = atoi(sv);
-    ft8_rx_set_window_cb(on_window);
+    ft8_rx_add_window_cb(on_window);
     if (xTaskCreatePinnedToCoreWithCaps(sched_task, "ft8_sched", 6144, NULL, 3, &s_sched_task, 0, MALLOC_CAP_SPIRAM) != pdPASS)
         ESP_LOGE(TAG, "no band schedule task");
     httpd_handle_t server = ws_server_get_httpd();
@@ -462,3 +490,5 @@ void ft8_auto_start(void) {
     if (httpd_register_uri_handler(server, &get) != ESP_OK || httpd_register_uri_handler(server, &post) != ESP_OK)
         ESP_LOGE(TAG, "could not register /ft8/auto");
 }
+
+int ft8_auto_tx_hz(void) { return s_tx_hz; }

@@ -1,4 +1,7 @@
+#include "esp_attr.h"
 #include "psk_report.h"
+#include "fpga_ft8.h"
+#include "ft8_rx.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -116,9 +119,12 @@ void psk_report_offer(const char *text, float audio_hz, int snr, int64_t window_
     if (!parse(text, call, grid)) return;
     ft8_tx_station(me, my_grid);
     if (!strcmp(call, me)) return;  // hearing my own signal is not propagation data
+    // audio 0 Hz in RF: the FPGA channel's FT8 dial (VFO + its offset, or the locked dial), or the VFO
     bridge_state_t bs;
     bridge_state_get(&bs);
-    if (bs.last_vfo_hz < 1000000) return;  // no real RF frequency: no spot
+    // a spot needs the radio's own VFO (CAT): never the manual one or a lock alone
+    uint32_t dial_hz = !bs.last_vfo_hz ? 0 : ft8_rx_source_fpga() ? fpga_ft8_dial_rf_hz() : bs.last_vfo_hz;
+    if (dial_hz < 1000000 || fpga_ft8_lock_out()) return;  // no real RF frequency: no spot
     int64_t now = now_s();
     xSemaphoreTake(s_lock, portMAX_DELAY);
     bool dup = false;
@@ -130,7 +136,7 @@ void psk_report_offer(const char *text, float audio_hz, int snr, int64_t window_
         spot_t *s = &s_m->q[s_queued++];
         strlcpy(s->call, call, sizeof(s->call));
         strlcpy(s->grid, grid, sizeof(s->grid));
-        s->freq = bs.last_vfo_hz + (uint32_t)(audio_hz + 0.5f);
+        s->freq = dial_hz + (uint32_t)(audio_hz + 0.5f);
         s->snr = (int8_t)(snr < -128 ? -128 : snr > 127 ? 127 : snr);
         s->flow_start = (uint32_t)window_s;
     }
@@ -280,7 +286,7 @@ static esp_err_t psk_post(httpd_req_t *req) {
         xSemaphoreTake(s_lock, portMAX_DELAY);
         int taken = 0;
         size_t len = s_queued ? build(true, &taken) : 0;
-        static uint8_t copy[MAX_PACKET];  // sent outside the lock
+        EXT_RAM_BSS_ATTR static uint8_t copy[MAX_PACKET];  // sent outside the lock
         if (len) memcpy(copy, s_m->pkt, len);
         s_seq--;  // build() counted it: test packets do not use up the sequence
         xSemaphoreGive(s_lock);

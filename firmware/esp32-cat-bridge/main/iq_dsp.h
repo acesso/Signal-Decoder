@@ -26,9 +26,31 @@
 //       int32    center_hz    the input frequency now at 0 Hz
 //     then int16 I, Q interleaved (full scale = 32767).
 //
+//   ws://<bridge>/iq-raw[?bits=24][&iq=i]   the input itself, for recordings (one client,
+//     a PC on a good Wi-Fi link, not the web app). One message per 4800 frames
+//     (50 ms at 96 kHz):
+//     header (32 bytes, little-endian)
+//       char[4]  "IQR1"
+//       uint32   seq          message counter (gaps = messages the client missed)
+//       uint32   fs           sample rate (Hz)
+//       uint32   in_dropped   frames lost before the DSP since boot (input overruns)
+//       int64    utc_us       UTC of the first frame, µs since 1970 (to ~10 ms)
+//       uint16   frames       frames in this message
+//       uint8    bytes        bytes per sample: 2 (default) or 3 (?bits=24)
+//       uint8    flags        bit 0: the clock was NTP-synced; bit 1: I only (iq=i)
+//       uint8    shift_i, shift_q   with 2 bytes: the 24-bit value is sample << shift
+//       uint16   reserved
+//     then I, Q interleaved, signed little-endian, as the converter gave them
+//     (no DC removal, no iq_correction). 2 bytes: 384 KB/s at 96 kHz, a shift
+//     per channel and message from its peak (block floating point); 3 bytes:
+//     the 24-bit samples, 576 KB/s. iq=i sends I alone (half of either rate),
+//     for a link that cannot carry both, on a front end whose Q adds nothing.
+//
 //   GET  /iq-config   current settings + load figures
 //   POST /iq-config   any subset of:
 //     {"source":"wm8782"|"pcm1808"|"test"|"none", "center_hz":N, "pb_rate":6000|12000|24000,
+//      "pb_gain_db":0..48 (the passband's output gain, default 0: full scale = 32767 / gain;
+//      a quiet band reads a few LSB at 0, so a listener asks for more and puts it back),
 //      "fft_size":1024|2048|4096, "rows_per_s":1..30, "db_floor":-160..0, "db_span":20..160,
 //      "iq_correction":"none"|"swap"|"negateI"|"negateQ", "dc_removal":true|false}
 //     The corrections act on the wideband I/Q before both streams, with the

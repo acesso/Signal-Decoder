@@ -409,7 +409,7 @@ void ws_server_start(void) {
     // rather than inching it up by exactly 4 — cheap insurance (this only
     // costs a bit of static handler-table memory, not a scarce resource
     // worth rationing tightly).
-    config.max_uri_handlers = 128;  // ~100 registered on the S3 with the FT8 station (its tx, station, radio, auto, log, psk, tx-control routes on top of the I/Q, LCD and control ones): past 96 the last ones were refused (seen 2026-11-04). Cheap: a pointer per slot.
+    config.max_uri_handlers = 192;  // 144 filled up 2026-12-06 (the tracking slots), 128 on 2026-12-05 (the station display, the link test); ~100 registered on the S3 with the FT8 station (its tx, station, radio, auto, log, psk, tx-control routes on top of the I/Q, LCD and control ones): past 96 the last ones were refused (seen 2026-11-04). Cheap: a pointer per slot.
     // Wildcard matching so http_control.c can register a single "/*" OPTIONS
     // handler for CORS preflight instead of one per concrete route — exact
     // routes (/cat, /status, /reset) still match themselves first under this

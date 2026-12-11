@@ -11,8 +11,8 @@ if(IDF_TARGET STREQUAL "esp32s3")
     set(ft8lib_srcs
         "${ft8lib}/ft8/constants.c" "${ft8lib}/ft8/crc.c" "${ft8lib}/ft8/decode.c" "${ft8lib}/ft8/encode.c"
         "${ft8lib}/ft8/ldpc.c" "${ft8lib}/ft8/message.c" "${ft8lib}/ft8/text.c" "${ft8lib}/common/monitor.c"
-        "${ft8lib}/fft/kiss_fft.c" "${ft8lib}/fft/kiss_fftr.c")
-    list(APPEND board_srcs "ft8_rx.c" "ft8_tx.c" "ft8_seq.c" "ft8_auto.c" "qso_log.c" "band_sched.c" "psk_report.c" "tx_control.c" "log_ring.c" ${ft8lib_srcs})
+        "${ft8lib}/fft/kiss_fft.c" "${ft8lib}/fft/kiss_fftr.c" "ft8_deep.c")
+    list(APPEND board_srcs "ft8_rx.c" "ft8_tx.c" "ft8_seq.c" "ft8_auto.c" "qso_log.c" "band_sched.c" "psk_report.c" "tx_control.c" "log_ring.c" "fpga_link.c" "fpga_ft8.c" "fpga_view.c" "fpga_monitor.c" "fpga_track.c" "track_dec.c" "sdec.c" "fpga_ldpc.c" "band_plan.c" ${ft8lib_srcs})
     set(board_includes "${ft8lib}")
 else()
     set(board_srcs "audio_monitor.c")
@@ -42,6 +42,7 @@ idf_component_register(
         "radio_ota.c"
         "mem_bench.c"
         "aux_serial.c"
+        "tracks.c"
     INCLUDE_DIRS "."
     PRIV_INCLUDE_DIRS ${board_includes}
     REQUIRES
@@ -58,6 +59,7 @@ idf_component_register(
         spiffs
         ${board_requires}
         esp_pm
+        json
         heap
         esp_partition
         app_update
@@ -68,7 +70,7 @@ idf_component_register(
 if(IDF_TARGET STREQUAL "esp32s3")
     set_source_files_properties(${ft8lib_srcs} PROPERTIES COMPILE_OPTIONS
         "-O2;-include;${CMAKE_CURRENT_SOURCE_DIR}/ft8_psram.h;-w")
-    set_source_files_properties("ft8_rx.c" "ft8_tx.c" PROPERTIES COMPILE_OPTIONS "-O2")
+    set_source_files_properties("ft8_rx.c" "ft8_tx.c" "sdec.c" PROPERTIES COMPILE_OPTIONS "-O2")
 endif()
 
 # Bakes spiffs_data/ (the standalone control page's HTML/CSS/JS) into a

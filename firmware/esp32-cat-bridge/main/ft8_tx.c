@@ -227,16 +227,8 @@ bool ft8_tx_refusal_passing(const char *why) {
 }
 
 static esp_timer_handle_t s_hard_stop;
-static esp_timer_handle_t s_ask;
-
-// After a boot nobody asks the radio its dial, mode or diagnostic mode until
-// something sends a command: ask, every 15 s while any of them is unknown.
-static void ask_radio(void *arg) {
-    bridge_state_t bs;
-    bridge_state_get(&bs);
-    if (atomic_load(&s_radio_tx)) return;
-    if (!bs.last_vfo_hz || atomic_load(&s_radio_mode) < 0 || atomic_load(&s_radio_diag) < 0) cat("FA;MD;DG;");
-}
+// No timer asks the radio anything: it reports its dial by itself, and the
+// mode and diagnostic mode are asked when a transmission or QSO starts.
 
 // Un-keys regardless of the task: the 13.3 s backstop.
 static void hard_stop(void *arg) {
@@ -682,13 +674,26 @@ static esp_err_t radio_get(httpd_req_t *req) {
 
 // POST /ft8/radio — {"hz":21074000} and/or {"mode":"USB"}; also
 // {"band":"40m"|"15m"} for the FT8 dial frequencies. Read back from the radio.
-static esp_err_t radio_post(httpd_req_t *req) {
-    char body[128] = { 0 };
-    httpd_req_recv(req, body, req->content_len < sizeof(body) - 1 ? req->content_len : sizeof(body) - 1);
+static bool tx_now(void) {
     xSemaphoreTake(s_lock, portMAX_DELAY);
     bool busy = s_state == TX_SCHEDULED || s_state == TX_KEYING || s_state == TX_SENDING || s_state == TX_FINISHING;
     xSemaphoreGive(s_lock);
-    if (busy || atomic_load(&s_radio_tx)) return send_error(req, "409 Conflict", "not while transmitting");
+    return busy || atomic_load(&s_radio_tx);
+}
+
+const char *ft8_tx_set_dial(long hz) {
+    if (hz < 1000000 || hz > 30000000) return "hz is 1-30 MHz";
+    if (tx_now()) return "not while transmitting";
+    char cmd[24];
+    snprintf(cmd, sizeof(cmd), "FA%011ld;FA;", hz);
+    cat(cmd);
+    return NULL;
+}
+
+static esp_err_t radio_post(httpd_req_t *req) {
+    char body[128] = { 0 };
+    httpd_req_recv(req, body, req->content_len < sizeof(body) - 1 ? req->content_len : sizeof(body) - 1);
+    if (tx_now()) return send_error(req, "409 Conflict", "not while transmitting");
     char band[8] = "", mode[8] = "";
     long hz = 0;
     if (json_str(body, "band", band, sizeof(band))) {
@@ -751,8 +756,6 @@ void ft8_tx_start(void) {
     atomic_store(&s_radio_drive, -1);
     bridge_settings_get_str(NVS_CALL, s_call, sizeof(s_call));
     bridge_settings_get_str(NVS_GRID, s_grid, sizeof(s_grid));
-    const esp_timer_create_args_t qa = { .callback = ask_radio, .name = "ft8_ask" };
-    if (esp_timer_create(&qa, &s_ask) == ESP_OK) esp_timer_start_periodic(s_ask, 15 * 1000000LL);
     const esp_timer_create_args_t ta = { .callback = hard_stop, .name = "ft8_tx_stop" };
     if (!s_lock || esp_timer_create(&ta, &s_hard_stop) != ESP_OK ||
         xTaskCreatePinnedToCoreWithCaps(tx_task, "ft8_tx", 8192, NULL, 5, &s_task, 1, MALLOC_CAP_SPIRAM) != pdPASS) {

@@ -494,6 +494,11 @@ bool audio_monitor_set_audio_source(audio_source_t src);
 // output after its level.
 typedef enum { AUDIO_PEAK_WM_I = 0, AUDIO_PEAK_WM_Q, AUDIO_PEAK_ADC_L, AUDIO_PEAK_ADC_R, AUDIO_PEAK_DAC, AUDIO_PEAK_COUNT } audio_peak_t;
 void audio_monitor_take_peaks(float out[AUDIO_PEAK_COUNT]);
+// The WM8782's I and Q RMS since the last call, as a share of full scale (0..1), then reset: the
+// band's level, where the peak meter shows its loudest moments. 0 when no samples came. corr (may be
+// NULL): the I/Q correlation over the same samples, -1..1, near 0 on a healthy input (high = the I/Q
+// lines carry the same thing: a lost ground or contact); NAN when there was no signal to measure.
+void audio_monitor_take_iq_rms(float out[2], float *corr);
 int audio_monitor_get_dac_level_db(void);
 // S3 only: the DAC level (the TX level), -60..0 dB, saved; as POST /dac-level.
 void audio_monitor_set_dac_level_db(int db);

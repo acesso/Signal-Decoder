@@ -32,14 +32,13 @@ static atomic_int s_utc_offset_min;  // for showing local time; the clock itself
 
 static int64_t tv_us(const struct timeval *tv) { return (int64_t)tv->tv_sec * 1000000 + tv->tv_usec; }
 
-// Called after SNTP applied an answer: settimeofday() when the clock was too
-// far off to slew (the first sync after boot), adjtime() otherwise. In the
-// slewed case the clock has not moved yet, so now - tv is the whole offset.
-static void on_sync(struct timeval *tv) {
-    struct timeval now;
-    gettimeofday(&now, NULL);
-    bool stepped = esp_sntp_get_sync_status() == SNTP_SYNC_STATUS_COMPLETED;
-    int64_t offset_us = stepped ? 0 : tv_us(tv) - tv_us(&now);
+// SNTP's answer, applied (this replaces lwIP's weak sntp_sync_time): slewed
+// with adjtime() when within STEP_MS, else the clock is set at once. IDF's
+// smooth mode only sets it when it is off by more than ~35 minutes, so a clock
+// a few seconds off (as after a reset) slewed for minutes at ~16 ms/s, FT8
+// decoding failing meanwhile (it allows about +-2 s).
+#define STEP_MS 250
+static void on_sync(const struct timeval *tv, int64_t offset_us, bool stepped) {
     atomic_store(&s_last_offset_ms, (int32_t)(offset_us / 1000));
     atomic_store(&s_last_stepped, stepped);
     atomic_store(&s_last_sync_us, esp_timer_get_time());
@@ -48,12 +47,28 @@ static void on_sync(struct timeval *tv) {
              (long long)(offset_us / 1000));
 }
 
+void sntp_sync_time(struct timeval *tv) {
+    struct timeval now;
+    gettimeofday(&now, NULL);
+    int64_t delta = tv_us(tv) - tv_us(&now);
+    bool step = llabs(delta) > STEP_MS * 1000LL;
+    if (!step) {
+        struct timeval d = { .tv_sec = delta / 1000000, .tv_usec = delta % 1000000 };
+        step = adjtime(&d, NULL) == -1;
+    }
+    if (step) {
+        adjtime(&(struct timeval){ 0 }, NULL);          // a slew still running would pull it off again
+        settimeofday(tv, NULL);
+    }
+    sntp_set_sync_status(step ? SNTP_SYNC_STATUS_COMPLETED : SNTP_SYNC_STATUS_IN_PROGRESS);
+    on_sync(tv, delta, step);
+}
+
 static void sntp_begin(void) {
     esp_sntp_set_sync_interval(TIME_SYNC_INTERVAL_S * 1000);
     esp_sntp_config_t cfg = ESP_NETIF_SNTP_DEFAULT_CONFIG(s_server);
     cfg.smooth_sync = true;
     cfg.wait_for_sync = false;
-    cfg.sync_cb = on_sync;
     if (esp_netif_sntp_init(&cfg) != ESP_OK) ESP_LOGE(TAG, "SNTP did not start");
 }
 

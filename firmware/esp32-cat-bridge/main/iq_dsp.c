@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/param.h>
+#include <sys/time.h>
 #include "dsps_fft2r.h"
 #include "dsps_fir.h"
 #include "dsps_wind_hann.h"
@@ -18,12 +19,14 @@
 #include "esp_random.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/queue.h"
 #include "freertos/semphr.h"
 #include "freertos/stream_buffer.h"
 #include "freertos/task.h"
 
 #include "bridge_config.h"
 #include "bridge_settings.h"
+#include "time_sync.h"
 #include "ws_fanout.h"
 
 static const char *TAG = "iq_dsp";
@@ -32,6 +35,10 @@ static const char *TAG = "iq_dsp";
 #define IN_BUFFER_FRAMES (IQ_DSP_FS_MAX_HZ / 5)  // 200 ms of input slack at 192 kHz
 #define FFT_MAX          4096
 #define PB_FRAME_MS      50
+#define RAW_FRAME_FRAMES (BLOCK_FRAMES * 5)      // one /iq-raw message: 50 ms at 96 kHz
+#define RAW_QUEUE        24                      // messages waiting for Wi-Fi: ~1.2 s of stall before /iq-raw drops one
+#define RAW_DRAIN_STALL_US 300000
+#define RAW_SENDS_PER_WORK 4                     // then the httpd task serves other requests before going on
 #define IQ_DSP_TASK_CORE 1
 #define IQ_DSP_TASK_PRIO 3
 
@@ -58,17 +65,31 @@ typedef struct {
     int db_span;
     iq_corr_t correction;
     bool dc_removal;
+    int pb_gain_db;           // the passband's output gain (a quiet band sits in the low bits otherwise)
 } iq_cfg_t;
 
 static iq_cfg_t s_cfg = {
     .source = IQ_DSP_SRC_WM8782, .center_hz = 0, .pb_rate = 12000, .fft_size = 4096,
     .rows_per_s = 10, .db_floor = -130, .db_span = 120, .correction = CORR_NONE, .dc_removal = false,
+    .pb_gain_db = 0,
 };
+static float s_pb_scale = 32767.0f;  // full scale times the passband gain (s_live's)
 static SemaphoreHandle_t s_cfg_mutex;
 static _Atomic bool s_cfg_changed = true;
 
 static StreamBufferHandle_t s_in;
 static ws_fanout_t s_spec_out, s_pb_out;
+static httpd_handle_t s_server;
+static QueueHandle_t s_raw_q;         // raw_msg_t *, PSRAM, oldest first
+static _Atomic int s_raw_fd = -1;     // the one /iq-raw client
+static _Atomic bool s_raw_work_queued;
+static _Atomic int64_t s_raw_drain_us;  // the drain's last run
+static _Atomic uint32_t s_raw_dropped;
+static int s_raw_fill;
+static int64_t s_raw_t0_us;
+static _Atomic uint32_t s_raw_frames;
+static int s_raw_bytes = 2;  // per sample on /iq-raw: 2 (16 bits + a shift per message) or 3 (?bits=24)
+static bool s_raw_i_only;    // ?iq=i: I alone, half the rate
 static _Atomic uint32_t s_in_dropped, s_rows, s_pb_frames;
 static _Atomic uint32_t s_load_permille;  // DSP time per second of input, x1000
 
@@ -177,6 +198,7 @@ static void apply_config(void) {
     s_step_re = (float)cos(w);
     s_step_im = (float)sin(w);
     s_live = c;
+    s_pb_scale = 32767.0f * powf(10.0f, c.pb_gain_db / 20.0f);
     ESP_LOGI(TAG, "source=%s (%d Hz) center=%" PRId32 " Hz passband %d Hz (decim %d, %d taps), FFT %d x avg %d = %.1f rows/s",
              SRC_NAMES[c.source], s_fs, c.center_hz, c.pb_rate, s_decim, s_fir_taps,
              c.fft_size, s_avg_count, ffts_per_s / s_avg_count);
@@ -195,6 +217,114 @@ typedef struct __attribute__((packed)) {
     uint32_t seq, fs;
     int32_t center_hz;
 } pb_hdr_t;
+
+typedef struct __attribute__((packed)) {
+    char magic[4];
+    uint32_t seq, fs, in_dropped;
+    int64_t utc_us;
+    uint16_t frames;
+    uint8_t bytes_per_sample, flags;
+    uint8_t shift_i, shift_q;  // 2-byte samples: the 24-bit value is the sample << shift
+    uint16_t reserved;
+} raw_hdr_t;
+#define RAW_FLAG_CLOCK_SYNCED 1
+#define RAW_FLAG_I_ONLY       2
+
+// The raw stream: the converter's samples as they came (before the DC removal
+// and the I/Q corrections). Kept as 24-bit values until a message is full,
+// then sent as packed 24-bit or as 16 bits with a shift per channel chosen
+// from the message's peak (block floating point: at 96 kHz 384 KB/s instead
+// of 576, and the step stays far below the band noise).
+static int32_t *s_raw_acc;  // RAW_FRAME_FRAMES I/Q pairs, 24-bit values
+
+static uint8_t raw_shift(const int32_t *v, int n) {
+    int32_t peak = 0;
+    for (int k = 0; k < n; k += 2) { int32_t a = v[k] < 0 ? -v[k] : v[k]; if (a > peak) peak = a; }
+    uint8_t sh = 0;
+    while (sh < 8 && (peak + (sh ? 1 << (sh - 1) : 0)) >> sh > 32767) sh++;
+    return sh;
+}
+
+typedef struct { int fd; size_t len; uint8_t data[]; } raw_msg_t;
+
+// One httpd work item at a time drains the queue (httpd_queue_work's own
+// queue is a few items deep: one item per message would fail under load).
+// A queued item can also vanish without an error (the control socket is UDP
+// and drops what does not fit), so raw_feed() queues another when the drain
+// has not run for RAW_DRAIN_STALL_US; a second drain finds nothing and returns.
+static void raw_drain(void *arg) {
+    atomic_store(&s_raw_drain_us, esp_timer_get_time());
+    for (int sent = 0;;) {
+        raw_msg_t *m;
+        while (sent < RAW_SENDS_PER_WORK && xQueueReceive(s_raw_q, &m, 0) == pdTRUE) {
+            if (m->fd == atomic_load(&s_raw_fd)) {
+                httpd_ws_frame_t frame = { .type = HTTPD_WS_TYPE_BINARY, .payload = m->data, .len = m->len };
+                if (httpd_ws_send_frame_async(s_server, m->fd, &frame) != ESP_OK) ESP_LOGD(TAG, "iq-raw: send failed");
+            }
+            free(m);
+            sent++;
+            atomic_store(&s_raw_drain_us, esp_timer_get_time());
+        }
+        if (uxQueueMessagesWaiting(s_raw_q) == 0) {
+            atomic_store(&s_raw_work_queued, false);
+            // a message that arrived in between, with nobody queued for it
+            if (uxQueueMessagesWaiting(s_raw_q) == 0 || atomic_exchange(&s_raw_work_queued, true)) return;
+        }
+        if (sent >= RAW_SENDS_PER_WORK) {
+            if (httpd_queue_work(s_server, raw_drain, NULL) != ESP_OK) atomic_store(&s_raw_work_queued, false);
+            return;
+        }
+    }
+}
+
+static void raw_feed(const int32_t *raw, int len, int64_t t_first_us) {
+    int fd = atomic_load(&s_raw_fd);
+    if (fd < 0 || !s_raw_acc) { s_raw_fill = 0; return; }
+    if (s_raw_fill == 0) s_raw_t0_us = t_first_us;
+    int32_t *a = s_raw_acc + 2 * s_raw_fill;
+    for (int n = 0; n < 2 * len; n++) a[n] = raw[n] >> 8;
+    s_raw_fill += len;
+    if (s_raw_fill < RAW_FRAME_FRAMES) return;
+    const int frames = s_raw_fill, bytes = s_raw_bytes;
+    const bool i_only = s_raw_i_only;
+    const int step = i_only ? 2 : 1;  // through s_raw_acc's interleaved I, Q
+    s_raw_fill = 0;
+    raw_hdr_t h = { .magic = {'I', 'Q', 'R', '1'}, .seq = atomic_fetch_add(&s_raw_frames, 1), .fs = (uint32_t)s_fs,
+                    .in_dropped = atomic_load(&s_in_dropped), .utc_us = s_raw_t0_us, .frames = (uint16_t)frames,
+                    .bytes_per_sample = (uint8_t)bytes,
+                    .flags = (time_sync_ok() ? RAW_FLAG_CLOCK_SYNCED : 0) | (i_only ? RAW_FLAG_I_ONLY : 0) };
+    size_t len_out = sizeof(h) + (size_t)frames * (i_only ? 1 : 2) * bytes;
+    raw_msg_t *m = heap_caps_malloc(sizeof(raw_msg_t) + len_out, MALLOC_CAP_SPIRAM);
+    if (!m) { atomic_fetch_add(&s_raw_dropped, 1); return; }
+    m->fd = fd;
+    m->len = len_out;
+    uint8_t *p = m->data + sizeof(h);
+    if (bytes == 3) {
+        for (int n = 0; n < 2 * frames; n += step) {
+            uint32_t v = (uint32_t)s_raw_acc[n];
+            *p++ = (uint8_t)v; *p++ = (uint8_t)(v >> 8); *p++ = (uint8_t)(v >> 16);
+        }
+    } else {
+        h.shift_i = raw_shift(s_raw_acc, 2 * frames);
+        h.shift_q = i_only ? 0 : raw_shift(s_raw_acc + 1, 2 * frames - 1);
+        for (int n = 0; n < 2 * frames; n += step) {
+            int sh = (n & 1) ? h.shift_q : h.shift_i;
+            int32_t v = sh ? (s_raw_acc[n] + (1 << (sh - 1))) >> sh : s_raw_acc[n];
+            v = v > 32767 ? 32767 : v < -32768 ? -32768 : v;
+            *p++ = (uint8_t)v; *p++ = (uint8_t)((uint32_t)v >> 8);
+        }
+    }
+    memcpy(m->data, &h, sizeof(h));
+    if (xQueueSend(s_raw_q, &m, 0) != pdTRUE) {  // the client is over a second behind
+        free(m);
+        atomic_fetch_add(&s_raw_dropped, 1);
+        return;
+    }
+    bool queued = atomic_exchange(&s_raw_work_queued, true);
+    if (queued && esp_timer_get_time() - atomic_load(&s_raw_drain_us) < RAW_DRAIN_STALL_US) return;
+    if (!queued) atomic_store(&s_raw_drain_us, esp_timer_get_time());  // the stall clock starts now
+    if (httpd_queue_work(s_server, raw_drain, NULL) != ESP_OK) atomic_store(&s_raw_work_queued, false);  // the next message tries again
+}
 
 static void emit_row(void) {
     const int n = s_live.fft_size;
@@ -294,7 +424,7 @@ static void passband_feed(const float *i_in, const float *q_in, int len) {
     int outs = dsps_fird_f32(&s_fir_i, s_mix_i, s_dec_i, len / s_decim);
     dsps_fird_f32(&s_fir_q, s_mix_q, s_dec_q, len / s_decim);
     for (int k = 0; k < outs; k++) {
-        float vi = s_dec_i[k] * 32767.0f, vq = s_dec_q[k] * 32767.0f;
+        float vi = s_dec_i[k] * s_pb_scale, vq = s_dec_q[k] * s_pb_scale;
         s_pb_buf[2 * s_pb_fill] = (int16_t)(vi > 32767 ? 32767 : vi < -32768 ? -32768 : vi);
         s_pb_buf[2 * s_pb_fill + 1] = (int16_t)(vq > 32767 ? 32767 : vq < -32768 ? -32768 : vq);
         if (++s_pb_fill < s_pb_frame_len) continue;
@@ -326,8 +456,15 @@ static void dsp_task(void *arg) {
             if (n == 0) break;
             got += n;
         }
-        if (atomic_exchange(&s_cfg_changed, false)) apply_config();
-        if (got < block_bytes) continue;  // idle source
+        if (atomic_exchange(&s_cfg_changed, false)) { apply_config(); s_raw_fill = 0; }
+        if (got < block_bytes) { s_raw_fill = 0; continue; }  // idle source
+        {
+            // The block's first sample, in UTC: now, less what still waits in the input buffer and the block itself.
+            struct timeval tv;
+            gettimeofday(&tv, NULL);
+            int64_t behind = (int64_t)(xStreamBufferBytesAvailable(s_in) / (2 * sizeof(int32_t)) + BLOCK_FRAMES);
+            raw_feed(raw, BLOCK_FRAMES, (int64_t)tv.tv_sec * 1000000 + tv.tv_usec - behind * 1000000 / s_fs);
+        }
         int64_t t0 = esp_timer_get_time();
         const float k = 1.0f / 2147483648.0f;
         for (int n = 0; n < BLOCK_FRAMES; n++) { fi[n] = raw[2 * n] * k; fq[n] = raw[2 * n + 1] * k; }
@@ -436,10 +573,29 @@ static esp_err_t ws_join(httpd_req_t *req, ws_fanout_t *f) {
 }
 static esp_err_t spectrum_ws(httpd_req_t *req) { return ws_join(req, &s_spec_out); }
 static esp_err_t passband_ws(httpd_req_t *req) { return ws_join(req, &s_pb_out); }
+static esp_err_t raw_ws(httpd_req_t *req) {
+    if (req->method != HTTP_GET) return ws_join(req, NULL);  // drain what the client sends
+    if (!s_raw_acc || !s_raw_q) return ESP_FAIL;  // I/Q processing off, or no memory
+    int fd = httpd_req_to_sockfd(req), none = -1;
+    char q[32], v[8];
+    int bytes = (httpd_req_get_url_query_str(req, q, sizeof(q)) == ESP_OK &&
+                 httpd_query_key_value(q, "bits", v, sizeof(v)) == ESP_OK && !strcmp(v, "24")) ? 3 : 2;
+    if (!atomic_compare_exchange_strong(&s_raw_fd, &none, fd)) {
+        ESP_LOGW(TAG, "iq-raw: one client at a time — refusing fd=%d", fd);
+        return ESP_FAIL;
+    }
+    s_raw_bytes = bytes;
+    s_raw_i_only = httpd_req_get_url_query_str(req, q, sizeof(q)) == ESP_OK &&
+                   httpd_query_key_value(q, "iq", v, sizeof(v)) == ESP_OK && !strcmp(v, "i");
+    ESP_LOGI(TAG, "iq-raw: client connected (fd=%d, %d-bit%s)", fd, s_raw_bytes == 3 ? 24 : 16, s_raw_i_only ? ", I only" : "");
+    return ESP_OK;
+}
 
 void iq_dsp_on_client_close(int sockfd) {
     ws_fanout_remove(&s_spec_out, sockfd);
     ws_fanout_remove(&s_pb_out, sockfd);
+    int fd = sockfd;
+    atomic_compare_exchange_strong(&s_raw_fd, &fd, -1);
 }
 
 // The synthetic source's task starts only when that source is picked: its
@@ -462,15 +618,15 @@ static esp_err_t config_get(httpd_req_t *req) {
     xSemaphoreTake(s_cfg_mutex, portMAX_DELAY);
     iq_cfg_t c = s_cfg;
     xSemaphoreGive(s_cfg_mutex);
-    char body[448];
+    char body[600];
     int n = snprintf(body, sizeof(body),
-        "{\"fs\":%d,\"source\":\"%s\",\"center_hz\":%" PRId32 ",\"pb_rate\":%d,\"fft_size\":%d,\"rows_per_s\":%d,"
+        "{\"fs\":%d,\"source\":\"%s\",\"center_hz\":%" PRId32 ",\"pb_rate\":%d,\"pb_gain_db\":%d,\"fft_size\":%d,\"rows_per_s\":%d,"
         "\"db_floor\":%d,\"db_span\":%d,\"iq_correction\":\"%s\",\"dc_removal\":%s,\"dsp_load_pct\":%.1f,\"input_dropped\":%" PRIu32 ",\"rows\":%" PRIu32 ","
-        "\"pb_frames\":%" PRIu32 ",\"spectrum_clients\":%d,\"passband_clients\":%d,\"client_frames_dropped\":%" PRIu32 ",\"fir_memory\":\"%s\",\"enabled\":%s}",
-        fs_for(c.source), SRC_NAMES[c.source], c.center_hz, c.pb_rate, c.fft_size, c.rows_per_s,
+        "\"pb_frames\":%" PRIu32 ",\"spectrum_clients\":%d,\"passband_clients\":%d,\"client_frames_dropped\":%" PRIu32 ",\"raw_clients\":%d,\"raw_frames\":%" PRIu32 ",\"raw_frames_dropped\":%" PRIu32 ",\"fir_memory\":\"%s\",\"enabled\":%s}",
+        fs_for(c.source), SRC_NAMES[c.source], c.center_hz, c.pb_rate, c.pb_gain_db, c.fft_size, c.rows_per_s,
         c.db_floor, c.db_span, CORR_NAMES[c.correction], c.dc_removal ? "true" : "false", atomic_load(&s_load_permille) / 10.0, atomic_load(&s_in_dropped), atomic_load(&s_rows),
         atomic_load(&s_pb_frames), ws_fanout_count(&s_spec_out), ws_fanout_count(&s_pb_out),
-        s_spec_out.dropped + s_pb_out.dropped, s_fir_mem, s_enabled ? "true" : "false");
+        s_spec_out.dropped + s_pb_out.dropped, atomic_load(&s_raw_fd) >= 0 ? 1 : 0, atomic_load(&s_raw_frames), atomic_load(&s_raw_dropped), s_fir_mem, s_enabled ? "true" : "false");
     httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
     httpd_resp_set_type(req, "application/json");
     return httpd_resp_send(req, body, n);
@@ -520,7 +676,7 @@ static esp_err_t config_post(httpd_req_t *req) {
     xSemaphoreGive(s_cfg_mutex);
     const char *v;
     const char *err = NULL;
-    bool source_given = false;
+    bool source_given = false, corr_given = false;
     if ((v = json_val(body, "source"))) {
         int found = -1;
         for (int i = 0; i < 4; i++) {
@@ -539,6 +695,11 @@ static esp_err_t config_post(httpd_req_t *req) {
         int x = atoi(v);
         if (x != 6000 && x != 12000 && x != 24000) err = "pb_rate must be 6000, 12000 or 24000";
         else c.pb_rate = x;
+    }
+    if ((v = json_val(body, "pb_gain_db"))) {
+        int x = atoi(v);
+        if (x < 0 || x > 48) err = "pb_gain_db must be 0-48";
+        else c.pb_gain_db = x;
     }
     if ((v = json_val(body, "fft_size"))) {
         int x = atoi(v);
@@ -568,6 +729,7 @@ static esp_err_t config_post(httpd_req_t *req) {
         }
         if (found < 0) err = "iq_correction must be none, swap, negateI or negateQ";
         else c.correction = (iq_corr_t)found;
+        corr_given = found >= 0;
     }
     if ((v = json_val(body, "dc_removal"))) c.dc_removal = strncmp(v, "true", 4) == 0;
     if (err) {
@@ -581,6 +743,7 @@ static esp_err_t config_post(httpd_req_t *req) {
     test_source_needed((int)c.source);
     atomic_store(&s_cfg_changed, true);
     if (source_given) bridge_settings_set_str("iq_src", SRC_NAMES[c.source]);
+    if (corr_given) bridge_settings_set_str("iq_corr", CORR_NAMES[c.correction]);
     return config_get(req);
 }
 
@@ -616,6 +779,7 @@ static void register_routes(httpd_handle_t server) {
     httpd_uri_t uris[] = {
         { .uri = "/iq-spectrum", .method = HTTP_GET, .handler = spectrum_ws, .is_websocket = true },
         { .uri = "/iq-passband", .method = HTTP_GET, .handler = passband_ws, .is_websocket = true },
+        { .uri = "/iq-raw", .method = HTTP_GET, .handler = raw_ws, .is_websocket = true },
         { .uri = "/iq-config", .method = HTTP_GET, .handler = config_get },
         { .uri = "/iq-config", .method = HTTP_POST, .handler = config_post },
     };
@@ -630,8 +794,11 @@ void iq_dsp_start(httpd_handle_t server) {
         s_cfg.source = src;
         atomic_store(&s_cfg_source, (int)src);
     }
+    if (bridge_settings_get_str("iq_corr", saved, sizeof(saved)))   // the tap's I/Q correction (a mirrored tap: swap)
+        for (int i = 0; i < 4; i++) if (strcmp(saved, CORR_NAMES[i]) == 0) s_cfg.correction = (iq_corr_t)i;
     ws_fanout_init(&s_spec_out, "iq-spectrum", server);
     ws_fanout_init(&s_pb_out, "iq-passband", server);
+    s_server = server;
     char on[4];
     if (bridge_settings_get_str(NVS_ENABLED, on, sizeof(on)) && on[0] == '0') {
         // Off: none of the ~36 KB of internal RAM below (buffers, FIR, two task
@@ -658,6 +825,8 @@ void iq_dsp_start(httpd_handle_t server) {
     s_dec_i = heap_caps_aligned_calloc(16, BLOCK_FRAMES, sizeof(float), caps);
     s_dec_q = heap_caps_aligned_calloc(16, BLOCK_FRAMES, sizeof(float), caps);
     s_pb_buf = heap_caps_malloc(24000 * PB_FRAME_MS / 1000 * 2 * sizeof(int16_t), ext);
+    s_raw_acc = heap_caps_malloc(RAW_FRAME_FRAMES * 2 * sizeof(int32_t), ext);  // no /iq-raw without these; the rest runs on
+    s_raw_q = xQueueCreate(RAW_QUEUE, sizeof(raw_msg_t *));
     size_t in_bytes = IN_BUFFER_FRAMES * 2 * sizeof(int32_t);
     uint8_t *in_store = heap_caps_malloc(in_bytes + 1, MALLOC_CAP_SPIRAM);
     StaticStreamBuffer_t *in_ctl = heap_caps_malloc(sizeof(StaticStreamBuffer_t), caps);
@@ -682,5 +851,5 @@ void iq_dsp_start(httpd_handle_t server) {
 
     register_routes(server);
     ESP_LOGI(TAG, "free internal RAM after start: %u KB", (unsigned)(heap_caps_get_free_size(caps) >> 10));
-    ESP_LOGI(TAG, "ready: ws://<bridge>/iq-spectrum, /iq-passband; GET/POST /iq-config (source wm8782 by default; pcm1808, test or none)");
+    ESP_LOGI(TAG, "ready: ws://<bridge>/iq-spectrum, /iq-passband, /iq-raw; GET/POST /iq-config (source wm8782 by default; pcm1808, test or none)");
 }

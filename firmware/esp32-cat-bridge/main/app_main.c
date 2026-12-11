@@ -28,6 +28,13 @@
 #include "psk_report.h"
 #include "tx_control.h"
 #include "log_ring.h"
+#include "fpga_link.h"
+#include "fpga_ft8.h"
+#include "fpga_view.h"
+#include "fpga_monitor.h"
+#include "fpga_track.h"
+#include "tracks.h"
+#include "fpga_ldpc.h"
 #endif
 #include "audio_ws.h"
 #include "bridge_settings.h"
@@ -42,10 +49,19 @@
 #include "io_routing.h"
 #include "wifi_net.h"
 #include "ws_server.h"
+#include "cJSON.h"
+#include "esp_heap_caps.h"
 
 static const char *TAG = "app_main";
 
+// cJSON in PSRAM first: the internal RAM is a few KB here, and a parse that runs out of it just returns
+// nothing (the saved tracks loaded as none)
+static void *cjson_alloc(size_t n) { return heap_caps_malloc_prefer(n, 2, MALLOC_CAP_SPIRAM, MALLOC_CAP_DEFAULT); }
+
 void app_main(void) {
+#if CONFIG_BRIDGE_BOARD_S3
+    cJSON_InitHooks(&(cJSON_Hooks){ .malloc_fn = cjson_alloc, .free_fn = free });
+#endif
 #if CONFIG_BRIDGE_BOARD_S3
     log_ring_start();         // first: the console log kept for GET /log, boot included
 #endif
@@ -82,6 +98,13 @@ void app_main(void) {
     ft8_auto_start();         // automatic QSOs, off at boot (ft8_auto.h)
     tx_control_start();       // who may transmit: the bridge or its clients (tx_control.h)
     psk_report_start();       // PSK Reporter uploads of what the receiver hears (psk_report.h)
+    fpga_link_start();        // bridge v3: SPI to the FPGA, GET /fpga-status (fpga_link.h)
+    fpga_ft8_start();         // bridge v3: the FPGA's FT8 spectrogram for ft8_rx (fpga_ft8.h)
+    fpga_view_start();        // bridge v3: the station display's text views and the Dock's keys (fpga_view.h)
+    fpga_monitor_start();     // bridge v3: the band map from the full-span monitor (fpga_monitor.h)
+    fpga_track_start();       // bridge v3: the tracking slots, narrow channels on signals (fpga_track.h)
+    tracks_start();           // bridge v3: the user's tracks on the band view (tracks.h)
+    fpga_ldpc_start();        // bridge v3: the FPGA's LDPC engine for the deep FT8 decoder (fpga_ldpc.h)
 #endif
 
 

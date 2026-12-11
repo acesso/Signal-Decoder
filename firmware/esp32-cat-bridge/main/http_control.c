@@ -186,6 +186,7 @@ static const char *TAG = "http_control";
 // "tx_control" (S3) means: GET/POST /tx-control, who may transmit: the bridge or its clients (tx_control.h).
 // "psk_report" (S3) means: GET/POST /ft8/psk, PSK Reporter uploads (psk_report.h).
 // "qso_log" (S3) means: GET /ft8/log and /ft8/log.adi, the QSO log (qso_log.h).
+// "fpga_link" (S3) means: GET /fpga-status, the SPI link to the bridge v3 FPGA (fpga_link.h).
 #if CONFIG_BRIDGE_BOARD_S3
 static const char *const BRIDGE_FEATURES[] = {
     "cat", "wifi_config", "wifi_scan", "reset", "audio", "cat_baud", "pa_watchdog", "rx_slot_select", "led_enable",
@@ -193,6 +194,7 @@ static const char *const BRIDGE_FEATURES[] = {
     "ota", "ota_storage", "cat_echo_text", "radio_ota", "mem_bench", "aux_serial",
     "iq_spectrum", "iq_passband", "adc_source_select", "capabilities", "routing", "dac_level", "display",
     "display_client_views", "time_sync", "ft8_bench", "coredump", "ft8_rx", "ft8_tx", "ft8_auto", "qso_log", "psk_report", "tx_control",
+    "fpga_link",
 };
 #else
 static const char *const BRIDGE_FEATURES[] = {
@@ -315,6 +317,8 @@ static esp_err_t bench_handler(httpd_req_t *req) {
     return httpd_resp_send(req, body, n);
 }
 
+#define RADIO_LINK_WINDOW_S 600
+
 static esp_err_t status_handler(httpd_req_t *req) {
     bridge_state_t st;
     bridge_state_get(&st);
@@ -334,10 +338,13 @@ static esp_err_t status_handler(httpd_req_t *req) {
     int8_t tx_power_quarter_dbm = 0;
     wifi_net_get_tx_power_quarter_dbm(&tx_power_quarter_dbm); // best-effort; 0 if WiFi hasn't started yet
 
-    char body[950];
+    // the radio reports on its own (a turned dial, its auto-report), so it can be quiet for minutes on
+    // a good link: linked = heard within the window; radio_last_rx_s says when (-1: not since boot)
+    long long radio_rx_s = st.last_radio_rx_us ? (esp_timer_get_time() - st.last_radio_rx_us) / 1000000 : -1;
+    char body[990];
     int n = snprintf(body, sizeof(body),
         "{\"wifi_state\":\"%s\",\"ssid\":\"%s\",\"bssid\":\"%s\",\"rssi\":%d,\"ip\":\"%s\","
-        "\"ws_clients\":%u,\"ws_max_clients\":%d,\"radio_linked\":%s,"
+        "\"ws_clients\":%u,\"ws_max_clients\":%d,\"radio_linked\":%s,\"radio_last_rx_s\":%lld,"
         "\"cat_baud\":%d,\"pa_sense\":%s,\"pa_emergency_tripped\":%s,"
         "\"adc_input\":\"%s\",\"rx_slot_right\":%s,\"led_enabled\":%s,"
         "\"alc_enabled\":%s,\"noise_gate_enabled\":%s,\"cpu_freq_mhz\":%d,"
@@ -349,7 +356,7 @@ static esp_err_t status_handler(httpd_req_t *req) {
         wifi_state_str(st.wifi_state), ssid_escaped, bssid, (int)live_rssi,
         st.ip_addr[0] ? st.ip_addr : "",
         (unsigned)st.ws_client_count, WS_MAX_CLIENTS,
-        (esp_timer_get_time() - st.last_radio_rx_us) <= 3000000 ? "true" : "false",
+        radio_rx_s >= 0 && radio_rx_s <= RADIO_LINK_WINDOW_S ? "true" : "false", radio_rx_s,
         bridge_settings_get_cat_baud(),
         st.pa_sense ? "true" : "false",
         st.pa_emergency_tripped ? "true" : "false",
@@ -1721,7 +1728,7 @@ static esp_err_t system_stats_handler(httpd_req_t *req) {
         "\"heap_largest_free_block\":%u,\"dma_free\":%u,\"dma_largest_free_block\":%u,"
         "\"rx_max_loop_interval_us\":%lld,\"rx_max_read_duration_us\":%lld,"
         "\"rx_max_broadcast_duration_us\":%lld,\"rx_loop_count\":%u,"
-        "\"internal_free\":%u,\"internal_total\":%u,\"psram_free\":%u,\"psram_total\":%u,"
+        "\"internal_free\":%u,\"internal_total\":%u,\"psram_free\":%u,\"psram_total\":%u,\"psram_largest_free_block\":%u,"
         "\"storage\":[{\"name\":\"App (%s)\",\"used\":%u,\"total\":%u},{\"name\":\"Control page\",\"used\":%u,\"total\":%u},"
         "{\"name\":\"Settings (NVS entries)\",\"used\":%u,\"total\":%u}],"
         "\"tasks\":%s}",
@@ -1732,6 +1739,7 @@ static esp_err_t system_stats_handler(httpd_req_t *req) {
         (long long)rx_timing.max_loop_interval_us, (long long)rx_timing.max_read_duration_us,
         (long long)rx_timing.max_broadcast_duration_us, (unsigned)rx_timing.loop_count,
         (unsigned)int_free, (unsigned)int_total, (unsigned)ps_free, (unsigned)ps_total,
+        (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM),
         app->label, (unsigned)running_image_bytes(), (unsigned)app->size, (unsigned)page_used, (unsigned)page_total,
         (unsigned)nvs.used_entries, (unsigned)nvs.total_entries,
         tasks_json);
@@ -1810,11 +1818,11 @@ static esp_err_t ota_handler(httpd_req_t *req) {
              (unsigned)content_len, target->label, running ? running->label : "?");
 
     esp_ota_handle_t ota = 0;
-    // content_len (not OTA_SIZE_UNKNOWN): lets esp_ota_begin() erase exactly
-    // the sectors this image needs instead of the whole slot, which on a
-    // 1600K partition is the difference between a short erase and a long one
-    // with the HTTP socket sitting idle meanwhile.
-    esp_err_t err = esp_ota_begin(target, content_len, &ota);
+    // sequential writes: each write erases the sectors it reaches, so the 10 ms sleep below spreads the
+    // erase over the upload. Erasing the whole image up front (content_len) took ~15 s in one call that
+    // leaves core 0 a tick in every 20 ms: with the band design's monitor and tracking slots running
+    // there, its idle task starved into the task watchdog ~20 s in (2026-12-11, every try).
+    esp_err_t err = esp_ota_begin(target, OTA_WITH_SEQUENTIAL_WRITES, &ota);
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "esp_ota_begin failed: %s", esp_err_to_name(err));
         httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, esp_err_to_name(err));
@@ -1829,6 +1837,7 @@ static esp_err_t ota_handler(httpd_req_t *req) {
     }
 
     size_t received_total = 0;
+    int last_pct = -5;
     while (received_total < content_len) {
         size_t want = content_len - received_total;
         if (want > OTA_CHUNK_BYTES) want = OTA_CHUNK_BYTES;
@@ -1850,7 +1859,14 @@ static esp_err_t ota_handler(httpd_req_t *req) {
             return ESP_FAIL;
         }
         received_total += (size_t)received;
-        status_display_progress("FIRMWARE", (int)(received_total * 100 / content_len));
+        // over a fast link recv never blocks: without a sleep here the httpd starved core 0's idle task
+        // into the task watchdog part-way through (2026-12-07, at ~600 KB of 1.4 MB; only a 10 KB/s
+        // upload got through; 10 ms every 16 KB was not enough with the deep FT8 pass running).
+        // 20 ms (two ticks) after every write (4 KB at most, a sector's erase with it): one tick was
+        // taken whole by the monitor's 10 ms poll on the band design (2026-12-11). ~7 s more for an image
+        vTaskDelay(pdMS_TO_TICKS(20));
+        int pct = (int)(received_total * 100 / content_len);   // the LCD every 5 % (its redraw took the gaps, as for the pages)
+        if (pct / 5 != last_pct / 5) { status_display_progress("FIRMWARE", pct); last_pct = pct; }
     }
     free(buf);
 
@@ -1937,6 +1953,7 @@ static esp_err_t ota_storage_handler(httpd_req_t *req) {
     control_page_storage_unmount();
 
     size_t offset = 0;
+    int last_pct = -1;
     esp_err_t err = ESP_OK;
     while (offset < content_len) {
         size_t fill = 0;  // fill one whole sector before erasing+writing it
@@ -1957,7 +1974,13 @@ static esp_err_t ota_storage_handler(httpd_req_t *req) {
             break;
         }
         offset += STORAGE_SECTOR_BYTES;
-        status_display_progress("WEB PAGE", (int)((offset < content_len ? offset : content_len) * 100 / content_len));
+        // Back-to-back erases (the cache off, both cores held) starved IDLE0 into the task watchdog
+        // (2026-12-07): 20 ms (two ticks) between sectors (one was taken whole by the band design's
+        // monitor poll), and the LCD's progress redrawn every 5 % only (its redraw took the gaps a
+        // one-tick yield left)
+        vTaskDelay(pdMS_TO_TICKS(20));
+        int pct = (int)((offset < content_len ? offset : content_len) * 100 / content_len);
+        if (pct / 5 != last_pct / 5) { status_display_progress("WEB PAGE", pct); last_pct = pct; }
     }
     free(buf);
 

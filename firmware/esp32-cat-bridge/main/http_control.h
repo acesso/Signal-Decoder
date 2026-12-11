@@ -6,7 +6,7 @@
 // GET  /status      -> JSON: {"wifi_state":"connected","ssid":"...","bssid":"",
 //                              "rssi":-67,
 //                              "ip":"192.168.0.7","ws_clients":1,"ws_max_clients":4,
-//                              "radio_linked":true,"cat_baud":38400,
+//                              "radio_linked":true,"radio_last_rx_s":12,"cat_baud":38400,
 //                              "pa_sense":false,"pa_emergency_tripped":false,
 //                              "adc_input":"lin2","rx_slot_right":false,
 //                              "led_enabled":true,"alc_enabled":false,
@@ -19,6 +19,10 @@
 //                       the bridge couldn't join its configured network
 //                       and is now broadcasting its own AP at 192.168.4.1
 //                       (see wifi_net.c) so it's still reachable to fix.
+//                       radio_linked — a byte from the radio in the last 10 min
+//                       (it reports by itself, so a good link can be quiet);
+//                       radio_last_rx_s — seconds since that byte, -1 none
+//                       since boot.
 //                       pa_sense/pa_emergency_tripped — see pa_watchdog.h.
 //                       adc_input — see POST /audio-input below.
 //                       rx_slot_right — see POST /rx-slot below.

@@ -21,6 +21,7 @@
 //
 // The ES8388-only controls (input mux, mic PGA, ALC, noise gate, HPF, speaker
 // amp/volume) have no equivalent on this board and report "not applied".
+#include "esp_attr.h"
 #include "audio_monitor.h"
 
 #include <math.h>
@@ -78,13 +79,41 @@ static _Atomic uint32_t s_peak[AUDIO_PEAK_COUNT];  // |sample| in 16-bit units
 static inline void peak_raise(int ch, uint32_t v) { if (v > atomic_load(&s_peak[ch])) atomic_store(&s_peak[ch], v); }
 static inline uint32_t abs16(int32_t v) { return (uint32_t)(v < 0 ? -(v >> 16) : v >> 16); }
 
+// the I/Q RMS: sums of squares (16-bit units) and their sample count, added once per block
+static portMUX_TYPE s_rms_mux = portMUX_INITIALIZER_UNLOCKED;
+static uint64_t s_rms_sq[2];
+static uint32_t s_rms_n;
+// and for the I/Q correlation: signed sums on 20-bit samples (a weak band keeps its resolution)
+static int64_t s_cor_i, s_cor_q, s_cor_ii, s_cor_qq, s_cor_iq;
+
+void audio_monitor_take_iq_rms(float out[2], float *corr) {
+    taskENTER_CRITICAL(&s_rms_mux);
+    uint64_t si = s_rms_sq[0], sq = s_rms_sq[1];
+    uint32_t n = s_rms_n;
+    int64_t ci = s_cor_i, cq = s_cor_q, cii = s_cor_ii, cqq = s_cor_qq, ciq = s_cor_iq;
+    s_rms_sq[0] = s_rms_sq[1] = 0;
+    s_rms_n = 0;
+    s_cor_i = s_cor_q = s_cor_ii = s_cor_qq = s_cor_iq = 0;
+    taskEXIT_CRITICAL(&s_rms_mux);
+    out[0] = n ? sqrtf((float)si / n) / 32768.0f : 0;
+    out[1] = n ? sqrtf((float)sq / n) / 32768.0f : 0;
+    if (corr) {
+        *corr = NAN;
+        if (n > 1) {
+            double mi = (double)ci / n, mq = (double)cq / n;
+            double vi = (double)cii / n - mi * mi, vq = (double)cqq / n - mq * mq, cov = (double)ciq / n - mi * mq;
+            if (vi > 1.0 && vq > 1.0) *corr = (float)(cov / sqrt(vi * vq));   // > 1 LSB^2 at 20 bits: a signal at all
+        }
+    }
+}
+
 void audio_monitor_take_peaks(float out[AUDIO_PEAK_COUNT]) {
     for (int c = 0; c < AUDIO_PEAK_COUNT; c++) out[c] = atomic_exchange(&s_peak[c], 0) / 32768.0f;
 }
 
 // ── /audio framing ─────────────────────────────────────────────────────────
 
-static int16_t s_win[AUDIO_WINDOW_SAMPLES];
+EXT_RAM_BSS_ATTR static int16_t s_win[AUDIO_WINDOW_SAMPLES];   // PSRAM: internal RAM is Wi-Fi's
 static int s_win_fill;
 
 // Collects mono 48 kHz samples into 50 ms /audio frames. Called from exactly
@@ -199,13 +228,23 @@ static void wm_task(void *arg) {
 
         iq_dsp_feed(IQ_DSP_SRC_WM8782, buf, frames);
         uint32_t pi = 0, pq = 0;
+        uint64_t si = 0, sq = 0;
+        int64_t ci = 0, cq = 0, cii = 0, cqq = 0, ciq = 0;
         for (int i = 0; i < frames; i++) {
             uint32_t a = abs16(buf[2 * i]), b = abs16(buf[2 * i + 1]);
             if (a > pi) pi = a;
             if (b > pq) pq = b;
+            si += a * a;
+            sq += b * b;
+            int64_t x = buf[2 * i] >> 12, y = buf[2 * i + 1] >> 12;
+            ci += x; cq += y; cii += x * x; cqq += y * y; ciq += x * y;
         }
         peak_raise(AUDIO_PEAK_WM_I, pi);
         peak_raise(AUDIO_PEAK_WM_Q, pq);
+        taskENTER_CRITICAL(&s_rms_mux);
+        s_rms_sq[0] += si; s_rms_sq[1] += sq; s_rms_n += frames;
+        s_cor_i += ci; s_cor_q += cq; s_cor_ii += cii; s_cor_qq += cqq; s_cor_iq += ciq;
+        taskEXIT_CRITICAL(&s_rms_mux);
         if (atomic_load(&s_audio_src) != AUDIO_SRC_WM8782) continue;
         int ch = atomic_load(&s_rx_right) ? 1 : 0, out = 0;
         for (int i = 0; i < frames; i++) {
@@ -261,9 +300,17 @@ static void adc_task(void *arg) {
 
 // ── PCM5102A out (I2S1 TX) ─────────────────────────────────────────────────
 
+// Quadrature test signal (POST /iq-tone): cos on the left, sin on the right, at
+// iq_hz (negative = the other sideband), in place of the queue. For a loopback of
+// the DAC into the WM8782: a clean input shows one line at +iq_hz and I/Q
+// correlation near 0.
+static _Atomic int s_iqt_hz = 0;
+static _Atomic int s_iqt_milli = 0;     // 0 = off
+
 // Writes whatever the queue holds, silence when it's empty; the blocking
 // i2s_channel_write() paces it to the DAC's real rate.
 static void dac_task(void *arg) {
+    uint32_t iqt_ph = 0;
     int16_t *mono = heap_caps_malloc(PORT_BLOCK_FRAMES * sizeof(int16_t), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
     int32_t *out = heap_caps_malloc(PORT_BLOCK_FRAMES * 2 * sizeof(int32_t), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
     if (!mono || !out) { ESP_LOGE(TAG, "PCM5102A task: out of memory"); vTaskDelete(NULL); }
@@ -281,6 +328,17 @@ static void dac_task(void *arg) {
             int32_t v = (int32_t)mono[i] << 16;
             out[2 * i] = slot == AUDIO_TX_SLOT_RIGHT ? 0 : v;
             out[2 * i + 1] = slot == AUDIO_TX_SLOT_LEFT ? 0 : v;
+        }
+        const int iqt_milli = atomic_load(&s_iqt_milli);
+        if (iqt_milli > 0) {
+            const uint32_t step = (uint32_t)(int32_t)llround(atomic_load(&s_iqt_hz) * 4294967296.0 / AUDIO_RATE_HZ);
+            const float a = iqt_milli / 1000.0f * 2147483392.0f;
+            for (int i = 0; i < PORT_BLOCK_FRAMES; i++) {
+                const float x = iqt_ph * (float)(2.0 * M_PI / 4294967296.0);
+                out[2 * i] = (int32_t)(a * cosf(x));
+                out[2 * i + 1] = (int32_t)(a * sinf(x));
+                iqt_ph += step;
+            }
         }
         size_t w = 0;
         i2s_channel_write(s_port_tx, out, PORT_BLOCK_FRAMES * 2 * sizeof(int32_t), &w, portMAX_DELAY);
@@ -385,6 +443,32 @@ void audio_monitor_set_dac_level_db(int db) {
     bridge_settings_set_dac_level_db((int8_t)db);
 }
 
+// GET/POST /iq-tone {"hz":N,"amp":0..1} (amp 0 or {"on":false} stops it)
+static esp_err_t iq_tone_get(httpd_req_t *req) {
+    char body[80];
+    int n = snprintf(body, sizeof(body), "{\"on\":%s,\"hz\":%d,\"amp\":%.3f,\"dac_muted\":%s}",
+                     atomic_load(&s_iqt_milli) > 0 ? "true" : "false", atomic_load(&s_iqt_hz),
+                     atomic_load(&s_iqt_milli) / 1000.0, atomic_load(&s_dac_muted) ? "true" : "false");
+    httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
+    httpd_resp_set_type(req, "application/json");
+    return httpd_resp_send(req, body, n);
+}
+static esp_err_t iq_tone_post(httpd_req_t *req) {
+    char body[96] = { 0 };
+    httpd_req_recv(req, body, req->content_len < sizeof(body) - 1 ? req->content_len : sizeof(body) - 1);
+    const char *v;
+    int hz = atomic_load(&s_iqt_hz), milli = atomic_load(&s_iqt_milli) > 0 ? atomic_load(&s_iqt_milli) : 100;
+    if ((v = strstr(body, "\"hz\"")) && (v = strchr(v, ':'))) hz = atoi(v + 1);
+    if ((v = strstr(body, "\"amp\"")) && (v = strchr(v, ':'))) milli = (int)lrintf(strtof(v + 1, NULL) * 1000.0f);
+    if (strstr(body, "\"on\":false")) milli = 0;
+    hz = hz < -23000 ? -23000 : hz > 23000 ? 23000 : hz;
+    milli = milli < 0 ? 0 : milli > 1000 ? 1000 : milli;
+    atomic_store(&s_iqt_hz, hz);
+    atomic_store(&s_iqt_milli, milli);
+    ESP_LOGI(TAG, "I/Q test tone: %s %d Hz, amp %.3f", milli ? "on" : "off", hz, milli / 1000.0);
+    return iq_tone_get(req);
+}
+
 static esp_err_t dac_level_get(httpd_req_t *req) {
     char body[64];
     int n = snprintf(body, sizeof(body), "{\"db\":%d,\"muted\":%s}", atomic_load(&s_dac_db),
@@ -456,7 +540,7 @@ static bool start_audio_port(void) {
                       .dout = S3_AUDIO_DOUT_PIN, .din = S3_AUDIO_DIN_PIN },
     };
     if (i2s_channel_init_std_mode(s_port_tx, &sc) != ESP_OK || i2s_channel_init_std_mode(s_port_rx, &sc) != ESP_OK) return false;
-    static int32_t zeros[PORT_BLOCK_FRAMES * 2];
+    EXT_RAM_BSS_ATTR static int32_t zeros[PORT_BLOCK_FRAMES * 2];   // copied into the DMA buffers
     size_t w = 0;
     i2s_channel_preload_data(s_port_tx, zeros, sizeof(zeros), &w);
     // Enabling waits for the external clock; it's the board's own oscillator, always running.
@@ -511,6 +595,10 @@ void audio_monitor_start(void) {
     httpd_uri_t dpost = { .uri = "/dac-level", .method = HTTP_POST, .handler = dac_level_post };
     if (httpd_register_uri_handler(server, &dget) != ESP_OK || httpd_register_uri_handler(server, &dpost) != ESP_OK)
         ESP_LOGE(TAG, "could not register /dac-level");
+    httpd_uri_t tget = { .uri = "/iq-tone", .method = HTTP_GET, .handler = iq_tone_get };
+    httpd_uri_t tpost = { .uri = "/iq-tone", .method = HTTP_POST, .handler = iq_tone_post };
+    if (httpd_register_uri_handler(server, &tget) != ESP_OK || httpd_register_uri_handler(server, &tpost) != ESP_OK)
+        ESP_LOGE(TAG, "could not register /iq-tone");
     ESP_LOGI(TAG, "free internal RAM: %u KB", (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) >> 10));
 }
 
@@ -670,7 +758,7 @@ bool audio_monitor_tx_stop(int *stopped_slot_out) {
 // ── Continuous test tone (POST /tone) ──────────────────────────────────────
 
 static void tone_task(void *arg) {
-    static int16_t chunk[TX_CHUNK_SAMPLES];
+    EXT_RAM_BSS_ATTR static int16_t chunk[TX_CHUNK_SAMPLES];
     double phase = 0;
     atomic_store(&s_tone_running, true);
     ESP_LOGI(TAG, "test tone started (%u Hz)", (unsigned)atomic_load(&s_tone_hz));

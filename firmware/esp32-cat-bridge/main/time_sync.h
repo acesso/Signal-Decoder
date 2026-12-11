@@ -1,10 +1,11 @@
 // Wall-clock time from NTP (doc/plans/standalone-ft8/PLAN.md, "Time").
 //
-// The bridge has no RTC: after every boot it has no time until the first
-// NTP answer, and its crystal drifts between answers. SNTP asks every
-// TIME_SYNC_INTERVAL_S; after the first sync (which sets the clock at once)
-// each correction is slewed in (adjtime), so the clock never jumps and a
-// slot boundary is never skipped or repeated.
+// The bridge has no RTC: after a power-up it has no time until the first
+// NTP answer (after a reset it keeps a time that can be seconds off), and its
+// crystal drifts between answers. SNTP asks every TIME_SYNC_INTERVAL_S; an
+// error over 250 ms sets the clock at once (FT8 allows about +-2 s), a smaller
+// one is slewed in (adjtime), so the drift corrections never jump the clock
+// and a slot boundary is never skipped or repeated.
 //
 //   GET  /time   {"synced":bool,"ok":bool,"now_ms":N,"server":"..",
 //                 "last_sync_age_s":N|null,"last_offset_ms":N|null,

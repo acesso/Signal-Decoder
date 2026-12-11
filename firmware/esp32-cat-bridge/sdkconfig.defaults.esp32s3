@@ -24,6 +24,9 @@ CONFIG_ESP32S3_DATA_CACHE_LINE_64B=y
 CONFIG_SPIRAM_XIP_FROM_PSRAM=y
 # Lets a task keep its stack in PSRAM (the status display's: status_display.c).
 CONFIG_SPIRAM_ALLOW_STACK_EXTERNAL_MEMORY=y
+# Big static buffers marked EXT_RAM_BSS_ATTR go to PSRAM: internal RAM is
+# what Wi-Fi and the I2S DMA need.
+CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY=y
 # The status LCD polls SPI, so the SPI master's ISR needn't take IRAM (shared with the heap on the S3).
 # CONFIG_SPI_MASTER_ISR_IN_IRAM is not set
 
@@ -38,6 +41,12 @@ CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions_s3.csv"
 # read back later without a cable.
 CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH=y
 CONFIG_ESP_COREDUMP_DATA_FORMAT_ELF=y
+# The I2S interrupt and its channel data in IRAM / internal RAM: the core dump writes the
+# flash with the cache off and interrupts on; the I2S DMA interrupt then read its channel
+# (in PSRAM when internal RAM was short) and the dump itself crashed
+CONFIG_I2S_ISR_IRAM_SAFE=y
+# The dump used 1568 of the 1792 default bytes
+CONFIG_ESP_COREDUMP_STACK_SIZE=2048
 
 # 16 (shared default) + room for the aux serial lines', the I/Q streams' and
 # the LCD feed's WebSocket clients (ws_server.c max_open_sockets, 24; httpd

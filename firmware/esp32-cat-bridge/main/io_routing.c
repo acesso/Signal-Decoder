@@ -1,4 +1,5 @@
 // Bridge self-description and routing — see io_routing.h.
+#include "esp_attr.h"
 #include "io_routing.h"
 
 #include <stdio.h>
@@ -235,7 +236,7 @@ static const char *routing_apply(const char *body, bool *reboot_required) {
 // ── HTTP ───────────────────────────────────────────────────────────────────
 
 static esp_err_t capabilities_get(httpd_req_t *req) {
-    static char body[1600];
+    EXT_RAM_BSS_ATTR static char body[1600];
     int n = capabilities_json(body, sizeof(body));
     return send_json(req, body, n);
 }

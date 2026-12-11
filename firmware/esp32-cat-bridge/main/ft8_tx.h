@@ -77,3 +77,6 @@ bool ft8_tx_radio_keyed(void);
 int ft8_tx_radio_mode(void);
 /** The station (POST /ft8/station): call 12 bytes, grid 5. */
 void ft8_tx_station(char *call, char *grid);
+/** Moves the radio's dial to hz (1-30 MHz) over CAT, without waiting for the
+ *  read-back: NULL, or why not (transmitting). */
+const char *ft8_tx_set_dial(long hz);

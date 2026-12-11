@@ -59,6 +59,45 @@ static esp_err_t ft8_page_handler(httpd_req_t *req) {
 static esp_err_t ft8_js_handler(httpd_req_t *req) {
     return send_file(req, "/spiffs/ft8.js", "application/javascript");
 }
+
+// The FPGA's designs live in the control page's Tang 20k block (tang.js); /mode, their old page, sends
+// there.
+static esp_err_t mode_page_handler(httpd_req_t *req) {
+    httpd_resp_set_status(req, "302 Found");
+    httpd_resp_set_hdr(req, "Location", "/#tang");
+    return httpd_resp_send(req, NULL, 0);
+}
+
+// The band view's tracks, their browser decoders and those decoders' files (tracks.h): one handler,
+// the file and its type in the route's user_ctx.
+typedef struct { const char *path, *type; } static_file_t;
+static const static_file_t BAND_FILES[] = {
+    { "/spiffs/callcolor.js", "application/javascript" },   // the FT8 page too
+    { "/spiffs/tracks.js", "application/javascript" },
+    { "/spiffs/engines.js", "application/javascript" },
+    { "/spiffs/decoders.js", "application/javascript" },
+    { "/spiffs/ftworker.js", "application/javascript" },
+    { "/spiffs/ft8lib.js", "application/javascript" },
+    { "/spiffs/ft8lib.wasm", "application/wasm" },
+};
+static esp_err_t static_file_handler(httpd_req_t *req) {
+    const static_file_t *f = req->user_ctx;
+    httpd_resp_set_hdr(req, "Cache-Control", "max-age=60");
+    return send_file(req, f->path, f->type);
+}
+
+static esp_err_t tang_js_handler(httpd_req_t *req) {
+    return send_file(req, "/spiffs/tang.js", "application/javascript");
+}
+
+// The band monitor's page (the FPGA's full-span monitor, fpga_monitor.h).
+static esp_err_t band_page_handler(httpd_req_t *req) {
+    return send_file(req, "/spiffs/band.html", "text/html");
+}
+
+static esp_err_t band_js_handler(httpd_req_t *req) {
+    return send_file(req, "/spiffs/band.js", "application/javascript");
+}
 #endif
 
 static bool s_mounted = false;
@@ -114,6 +153,19 @@ void control_page_start(void) {
     httpd_uri_t ft8_js_uri = { .uri = "/ft8.js", .method = HTTP_GET, .handler = ft8_js_handler };
     ESP_ERROR_CHECK(httpd_register_uri_handler(server, &ft8_uri));
     ESP_ERROR_CHECK(httpd_register_uri_handler(server, &ft8_js_uri));
+    httpd_uri_t band_uri = { .uri = "/band", .method = HTTP_GET, .handler = band_page_handler };
+    httpd_uri_t band_js_uri = { .uri = "/band.js", .method = HTTP_GET, .handler = band_js_handler };
+    ESP_ERROR_CHECK(httpd_register_uri_handler(server, &band_uri));
+    ESP_ERROR_CHECK(httpd_register_uri_handler(server, &band_js_uri));
+    httpd_uri_t mode_uri = { .uri = "/mode", .method = HTTP_GET, .handler = mode_page_handler };
+    httpd_uri_t tang_js_uri = { .uri = "/tang.js", .method = HTTP_GET, .handler = tang_js_handler };
+    ESP_ERROR_CHECK(httpd_register_uri_handler(server, &mode_uri));
+    ESP_ERROR_CHECK(httpd_register_uri_handler(server, &tang_js_uri));
+    for (size_t i = 0; i < sizeof BAND_FILES / sizeof *BAND_FILES; i++) {
+        httpd_uri_t u = { .uri = BAND_FILES[i].path + 7, .method = HTTP_GET, .handler = static_file_handler,
+                          .user_ctx = (void *)&BAND_FILES[i] };       // the path without "/spiffs"
+        if (httpd_register_uri_handler(server, &u) != ESP_OK) ESP_LOGE(TAG, "could not register %s", u.uri);
+    }
 #endif
     ESP_LOGI(TAG, "control page routes registered at GET /");
 }

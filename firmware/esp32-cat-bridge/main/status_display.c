@@ -566,6 +566,7 @@ static uint32_t s_tick;
 static bridge_state_t s_st;
 static radio_t s_r;
 static float s_lvl[AUDIO_PEAK_COUNT], s_hold[AUDIO_PEAK_COUNT];  // dBFS
+static float s_rms[2] = { -100, -100 };                           // the WM8782's I and Q RMS, dBFS (smoothed)
 static int s_hold_t[AUDIO_PEAK_COUNT], s_clip_t[AUDIO_PEAK_COUNT];
 static float s_spec[SPEC_COLS], s_spec_floor = -120;
 static int s_spec_top[SPEC_COLS];
@@ -589,9 +590,18 @@ static void push_hist(uint8_t *h, uint8_t v) {
     h[HIST - 1] = v;
 }
 
+static float s_corr = NAN;   // the I/Q correlation, smoothed; NAN: no signal
+
 static void sample_levels(void) {
-    float pk[AUDIO_PEAK_COUNT];
+    float pk[AUDIO_PEAK_COUNT], rms[2], corr;
     audio_monitor_take_peaks(pk);
+    audio_monitor_take_iq_rms(rms, &corr);
+    if (isnan(corr)) s_corr = NAN;
+    else s_corr = isnan(s_corr) ? corr : s_corr + (corr - s_corr) * 0.3f;
+    for (int c = 0; c < 2; c++) {
+        float db = rms[c] > 1e-5f ? 20.0f * log10f(rms[c]) : -100;
+        s_rms[c] += (db - s_rms[c]) * (s_rms[c] <= -99 ? 1.0f : 0.3f);   // steadier than the peaks
+    }
     for (int c = 0; c < AUDIO_PEAK_COUNT; c++) {
         float db = pk[c] > 1e-5f ? 20.0f * log10f(pk[c]) : -100;
         s_lvl[c] = db > s_lvl[c] - 3 ? db : s_lvl[c] - 3;  // fast up, 15 dB/s down
@@ -729,10 +739,10 @@ static void view_radio(void) {
     uint32_t hz = s_st.last_vfo_hz;
     if (hz) {
         snprintf(big, sizeof(big), "%u.%03u", (unsigned)(hz / 1000000), (unsigned)(hz / 1000 % 1000));
-        snprintf(small, sizeof(small), "%03u", (unsigned)(hz % 1000));
+        snprintf(small, sizeof(small), ".%03u", (unsigned)(hz % 1000));   // 7.074.000: MHz.kHz big, .Hz small
     } else {
         snprintf(big, sizeof(big), "-.---");
-        snprintf(small, sizeof(small), "---");
+        snprintf(small, sizeof(small), ".---");
     }
     int bw = gfx_big_width(big), sw = gfx_tiny_width(small), x0 = (LCD_W - bw - sw - 2) / 2;
     gfx_big(x0, 21, big, GFX_ON);
@@ -820,20 +830,38 @@ static void view_spectrum(void) {
 static void view_levels(void) {
     static const char *const LABELS[AUDIO_PEAK_COUNT] = { "I", "Q", "L", "R", "TX" };
     for (int c = 0; c < AUDIO_PEAK_COUNT; c++) {
-        int y = 11 + c * 7;
-        gfx_tiny(0, y + 1, LABELS[c], GFX_ON);
+        int y = 10 + c * 6;   // 5-pixel bars, so the I/Q correlation fits below
+        gfx_tiny(0, y, LABELS[c], GFX_ON);
         const int bx = 10, bw = 54;
-        gfx_seg_bar(bx, y, bw, 6, (s_lvl[c] + 60) / 60);
+        gfx_seg_bar(bx, y, bw, 5, (s_lvl[c] + 60) / 60);
+        if (c < 2) {   // I and Q: solid up to the RMS (the band's level), the dashes beyond it to the peak
+            float r = (s_rms[c] + 60) / 60;
+            int n = (int)lroundf((bw - 4) * (r < 0 ? 0 : r > 1 ? 1 : r));
+            if (n > 0) gfx_fill(bx + 2, y + 1, n, 3, GFX_ON);
+        }
         float h = (s_hold[c] + 60) / 60;
-        if (h > 0) gfx_vline(bx + 2 + (int)lroundf((bw - 5) * (h > 1 ? 1 : h)), y + 1, y + 4, GFX_ON);
+        if (h > 0) gfx_vline(bx + 2 + (int)lroundf((bw - 5) * (h > 1 ? 1 : h)), y + 1, y + 3, GFX_ON);
         if (s_clip_t[c] > 0) {
             if ((s_tick / 2) % 2 == 0) gfx_pill(66, y - 1, "CLIP", true);
         } else {
             char v[8];
             if (s_lvl[c] <= -60) snprintf(v, sizeof(v), "--");
             else snprintf(v, sizeof(v), "%d", (int)lroundf(s_lvl[c]));
-            gfx_tiny(LCD_W - gfx_tiny_width(v), y + 1, v, GFX_ON);
+            gfx_tiny(LCD_W - gfx_tiny_width(v), y, v, GFX_ON);
         }
+    }
+    // the I/Q correlation: near 0 on a healthy input; high = I and Q carry the same thing (a lost
+    // ground or contact on the I/Q lines, or no receiver behind them)
+    char v[12];
+    if (isnan(s_corr)) snprintf(v, sizeof(v), "--");
+    else snprintf(v, sizeof(v), "%+.2f", (double)s_corr);
+    gfx_tiny(0, 42, "I/Q CORR", GFX_ON);
+    gfx_tiny(36, 42, v, GFX_ON);
+    if (!isnan(s_corr)) {
+        float a = fabsf(s_corr);
+        const char *t = a < 0.2f ? "OK" : a < 0.5f ? "HIGH" : "BAD";
+        bool on = a < 0.5f || (s_tick / 2) % 2 == 0;   // BAD blinks
+        if (on) gfx_pill(LCD_W - gfx_tiny_width(t) - 6, 41, t, a >= 0.2f);
     }
 }
 
@@ -1098,8 +1126,8 @@ static void overlay_tune(int ticks) {
     gfx_icon_scaled(6, 22, &ICON_ANTENNA, s_tick % 3, 2);
     char v[16];
     uint32_t hz = s_st.last_vfo_hz;
-    if (hz) snprintf(v, sizeof(v), "%u.%03u", (unsigned)(hz / 1000000), (unsigned)(hz / 1000 % 1000));
-    else snprintf(v, sizeof(v), "-.---");
+    if (hz) snprintf(v, sizeof(v), "%u.%03u.%03u", (unsigned)(hz / 1000000), (unsigned)(hz / 1000 % 1000), (unsigned)(hz % 1000));
+    else snprintf(v, sizeof(v), "-.---.---");
     gfx_tiny(24, 23, band_name(hz), GFX_ON);
     gfx_tiny(24, 30, v, GFX_ON);
     snprintf(v, sizeof(v), "%dS", ticks * TICK_MS / 1000);
@@ -1801,3 +1829,5 @@ void status_display_start(httpd_handle_t server) {
     ESP_LOGI(TAG, "status display started (view %s), internal RAM used: %d bytes", VIEW_NAMES[s_cfg.view],
              (int)internal_before - (int)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
 }
+
+void status_display_next(void) { s_next_req = true; }

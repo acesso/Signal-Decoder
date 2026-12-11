@@ -87,7 +87,11 @@ void status_display_on_client_close(int sockfd);
 
 // Re-reads the events' icon library (spiffs_data/lcd_icons.txt): after a page upload.
 void status_display_reload_icons(void);
+
+// The next view, as {"next":true} on POST /display (the Dock's S0 key).
+void status_display_next(void);
 #else
 static inline void status_display_progress(const char *what, int pct) { (void)what; (void)pct; }
 static inline void status_display_reload_icons(void) {}
+static inline void status_display_next(void) {}
 #endif

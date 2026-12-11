@@ -34,3 +34,6 @@ bool ft8_auto_is_on(void);
 
 /** A short line for the LCD ("RUN CQ 3", "EA1SS R 2/6"), false when off. */
 bool ft8_auto_line(char *out, size_t cap);
+
+/** The audio frequency it transmits on (Hz above the dial), set or not running. */
+int ft8_auto_tx_hz(void);

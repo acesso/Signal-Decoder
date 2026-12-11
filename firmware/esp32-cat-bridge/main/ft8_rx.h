@@ -70,6 +70,13 @@ void ft8_rx_loop_window(int64_t window_utc_s);
  *  4): its DT (less the nominal 0.5 s) and audio frequency, and whether that
  *  window came from the TX loop. */
 bool ft8_rx_find(int64_t window_utc_s, const char *text, float *dt, float *hz, bool *loop);
+/** The decodes come from the FPGA's FT8 channel (their audio 0 Hz is fpga_ft8_dial_rf_hz()),
+ *  not the radio's audio (whose 0 Hz is the VFO). */
+bool ft8_rx_source_fpga(void);
+/** The receiver is on (POST /ft8/rx {"on"}). */
+bool ft8_rx_is_on(void);
+/** On, from the FPGA's FT8 channel; saved (a track's FT8 decoder on the S3 or the FPGA, tracks.h). */
+void ft8_rx_use_fpga(void);
 
 /** Where the receiver decodes each window, 12.5-15 s in: 15 by default; the
  *  automation sets 14 so a reply can start in the next window. */
@@ -80,14 +87,18 @@ void ft8_rx_set_end_s(float end_s);
 typedef struct {
     int64_t utc_s;          // the window's start
     bool loop;              // decoded from the TX loop: the bridge's own TX
+    bool late;              // the deep decoder's additions (about 25 s into the cycle), after the window went once:
+                            // too late for the slot that began, only for spots and the next window's decision
     int n;
     struct { char text[36]; float dt, hz; int snr; } msgs[FT8_RX_CB_MSGS];  // best first; dt less 0.5 s
 } ft8_rx_window_t;
 typedef void (*ft8_rx_window_cb_t)(const ft8_rx_window_t *w);
 
-/** Called from the decoder task after each receiver window's decode (not
- *  benchmark runs); keep it short or the next window's audio buffers. */
-void ft8_rx_set_window_cb(ft8_rx_window_cb_t cb);
+/** Each is called from the decoder task after each receiver window's decode (not
+ *  benchmark runs); keep it short or the next window's audio buffers. With
+ *  the deep decoder, a window goes twice: ft8_lib's decode, then (late) the
+ *  messages only the deep decoder found. */
+void ft8_rx_add_window_cb(ft8_rx_window_cb_t cb);   // up to 3, before the receiver starts
 
 /** UTC start of the newest window with any decode, 0 when none of the last 80. */
 int64_t ft8_rx_last_decoded_utc_s(void);

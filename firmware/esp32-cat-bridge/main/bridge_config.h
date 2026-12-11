@@ -175,6 +175,13 @@
 // section 11): each pad links straight to the J3 pin beside it. 43/44 are
 // UART0's pins, free because the console is on USB-Serial/JTAG; 41/42 are
 // JTAG, free because debugging runs over USB too.
+// Bridge v3: the SPI link to the FPGA, on H_SPI (hardware/bridge-v3/wiring.md,
+// section 4). MISO and MOSI pass through 330 Ω on floor −1 (R1, R5).
+#define S3_FPGA_SPI_HOST        SPI3_HOST
+#define S3_FPGA_SCLK_PIN        GPIO_NUM_38
+#define S3_FPGA_MOSI_PIN        GPIO_NUM_39
+#define S3_FPGA_MISO_PIN        GPIO_NUM_40
+#define S3_FPGA_CS_PIN          GPIO_NUM_3
 #define S3_LCD_SPI_HOST         SPI2_HOST
 #define S3_LCD_LED_PIN          GPIO_NUM_43     // backlight, driven directly (under 20 mA), PWM
 #define S3_LCD_CLK_PIN          GPIO_NUM_44
