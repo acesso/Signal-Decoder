@@ -15,7 +15,7 @@ const store = {
 
 let rows = [];               // {utc, dt, hz, score, text}, newest first
 const seenWindows = new Set();
-let history = [];            // [utc, decoded, candidates, used, after_ms, dt_ms, drift_ms]
+let history = [];            // [utc, decoded, candidates, used, after_ms, dt_ms, drift_ms, quick_ms]
 let rxOn = true;
 let online = true;
 
@@ -25,37 +25,7 @@ const hm = (ms) => { const d = new Date(ms); return `${pad(d.getHours())}:${pad(
 const signed = (v, digits = 1) => (v > 0 ? '+' : '') + v.toFixed(digits);
 const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-// ── Callsign colours: the web app's (src/lib/ft/callsignColor.ts) ─────────
-// FNV-1a with the MurmurHash3 finisher; 40 hues less the muddy yellows,
-// 3 saturations x 3 lightnesses, so a call has the same colour here as there.
-
-const USABLE_HUES = [...Array(40).keys()].map((i) => Math.round(i * 9)).filter((h) => h < 50 || h > 92);
-const darkScheme = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
-const colorCache = new Map();
-function callColor(call) {
-  const key = call.trim().toUpperCase();
-  const dark = !darkScheme || darkScheme.matches;
-  const ck = (dark ? 'd' : 'l') + key;
-  if (colorCache.has(ck)) return colorCache.get(ck);
-  let h = 0x811c9dc5;
-  for (let i = 0; i < key.length; i++) { h ^= key.charCodeAt(i); h = Math.imul(h, 0x01000193); }
-  h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16; h >>>= 0;
-  const hue = USABLE_HUES[(h >>> 16) % USABLE_HUES.length];
-  const sat = 68 + ((h >>> 8) % 3) * 15;
-  const light = 60 + (h % 3) * 9 - (dark ? 0 : 30);  // the web app's are for a dark background
-  const c = `hsl(${hue} ${sat}% ${light}%)`;
-  colorCache.set(ck, c);
-  return c;
-}
-const isCallWord = (w) => /\d/.test(w) && /[A-Z]/.test(w) && w.length >= 3 && !GRID_RE.test(w) && !/^R?[+-]\d+$/.test(w) && !['RR73', 'RRR', '73'].includes(w);
-// The message with each callsign in its colour (hashed <...> calls left plain).
-function colorMessage(text) {
-  return text.trim().split(/\s+/).map((w) => {
-    const bare = w.replace(/^<|>$/g, '');
-    if (w.startsWith('<...')) return esc(w);
-    return isCallWord(bare) ? `<span style="color:${callColor(bare)}">${esc(w)}</span>` : esc(w);
-  }).join(' ');
-}
+// Callsign colours: callColor() and colorMessage() come from callcolor.js (shared with the band monitor).
 
 // ── Message parsing ───────────────────────────────────────────────────────
 
@@ -127,10 +97,14 @@ function showTiles(d) {
   $('t-dec').textContent = last ? last.decoded : '–';
   $('t-dec-s').textContent = last ? `decodes, ${last.used} of ${last.candidates} candidates tried` : 'decodes';
   $('t-stn').textContent = d.stations_10min;
+  // the quick decode (ft8_lib, to the automation at once), then the deep decoder's end
   const after = last ? last.done_at_s - 15 : null;
+  const quick = last ? (last.quick_at_s ?? last.done_at_s) - 15 : null;
   const a = $('t-after');
-  a.textContent = after === null ? '–' : `${after.toFixed(2)} s`;
-  a.style.color = after !== null && after > BUDGET_S ? 'var(--bad)' : '';
+  a.textContent = quick === null ? '–' : `${quick.toFixed(2)} s`;
+  a.style.color = quick !== null && quick > BUDGET_S ? 'var(--bad)' : '';
+  $('t-after-s').textContent = after !== null && after - quick > 0.05
+    ? `first decodes; the deep pass's +${after.toFixed(1)} s` : 'after the window, budget 1.5 s';
   const dt = $('t-dt');
   dt.textContent = d.mean_dt === null ? '–' : `${signed(d.mean_dt, 2)} s`;
   dt.style.color = d.mean_dt !== null && Math.abs(d.mean_dt) > 0.5 ? 'var(--bad)' : '';
@@ -187,10 +161,10 @@ function chart(svg, { lo, hi, ticks, fmt, draw, ref }) {
 }
 
 function tip(e, h) {
-  const [utc, dec, cand, used, after, dt, drift] = h;
+  const [utc, dec, cand, used, after, dt, drift, quick = after] = h;
   const t = $('tip');
   t.innerHTML = `<b>${hms(utc * 1000)}</b><br>${dec} decoded · ${used}/${cand} candidates<br>` +
-    `decode +${(after / 1000).toFixed(2)} s · DT ${dec ? signed(dt / 1000, 2) + ' s' : '–'}<br>drift ${drift} ms`;
+    `decode +${(quick / 1000).toFixed(2)} s${after - quick > 50 ? `, deep +${(after / 1000).toFixed(1)} s` : ''} · DT ${dec ? signed(dt / 1000, 2) + ' s' : '–'}<br>drift ${drift} ms`;
   t.style.display = 'block';
   const x = Math.min(e.clientX + 14, window.innerWidth - t.offsetWidth - 8);
   t.style.left = `${x}px`;
@@ -214,7 +188,10 @@ function drawCharts() {
   const maxAfter = Math.max(2, ...history.map((h) => h[4] / 1000));
   chart($('c-after'), {
     lo: 0, hi: Math.ceil(maxAfter), ticks: [0, 1, Math.ceil(maxAfter)].filter((v, i, a) => a.indexOf(v) === i), fmt: (v) => `${v} s`,
-    ref: BUDGET_S, draw: (g, x, y, bw) => line(g, x, y, bw, (h) => h[4] / 1000),
+    ref: BUDGET_S, draw(g, x, y, bw) {
+      line(g, x, y, bw, (h) => h[4] / 1000, 'var(--mark2)');
+      line(g, x, y, bw, (h) => (h[7] ?? h[4]) / 1000);
+    },
   });
   chart($('c-dt'), {
     lo: -1, hi: 1, ticks: [-1, -0.5, 0, 0.5, 1], fmt: (v) => signed(v, 1),
@@ -225,14 +202,14 @@ function drawCharts() {
   });
 }
 
-function line(g, x, y, bw, val) {
+function line(g, x, y, bw, val, stroke = 'var(--mark)') {
   let d = '';
   history.forEach((h, i) => {
     const v = val(h);
     if (v === null) return;
     d += `${d ? 'L' : 'M'}${(x(i) + bw / 2).toFixed(1)},${y(v).toFixed(1)}`;
   });
-  if (d) el('path', { d, fill: 'none', stroke: 'var(--mark)', 'stroke-width': 2, 'stroke-linejoin': 'round' }, g);
+  if (d) el('path', { d, fill: 'none', stroke, 'stroke-width': 2, 'stroke-linejoin': 'round' }, g);
 }
 
 // ── Messages and stations ─────────────────────────────────────────────────

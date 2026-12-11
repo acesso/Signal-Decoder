@@ -14,6 +14,12 @@ function fmtUptime(seconds) {
   return `${h}h ${m}m ${s}s`;
 }
 
+function fmtAgo(seconds) {
+  if (seconds < 60) return `${seconds} s`;
+  if (seconds < 3600) return `${Math.floor(seconds / 60)} min`;
+  return `${Math.floor(seconds / 3600)} h ${Math.floor((seconds % 3600) / 60)} min`;
+}
+
 const WIFI_STATE_LABEL = {
   connected: 'connected',
   connecting: 'connecting…',
@@ -64,7 +70,9 @@ async function refreshStatus(silent) {
     document.getElementById('s-rssi').textContent =
       status.wifi_state === 'connected' ? `${status.rssi} dBm` : '—';
     document.getElementById('s-radio').textContent =
-      status.radio_linked ? 'linked' : 'no traffic seen';
+      status.radio_last_rx_s >= 0
+        ? `${status.radio_linked ? 'linked' : 'quiet'} · heard ${fmtAgo(status.radio_last_rx_s)} ago`
+        : 'not heard since the bridge started';
     document.getElementById('s-clients').textContent =
       `${status.ws_clients} / ${status.ws_max_clients}`;
     document.getElementById('s-uptime').textContent = fmtUptime(status.uptime_s);
@@ -701,6 +709,7 @@ async function loadLcdIcons() {
         lcdIcons.push({ canvas, icon });
       }
     }
+    document.getElementById('lcd-icons-count').textContent = `(${lcdIcons.length})`;
     drawLcdIcons(0);
   } catch { /* the bridge is busy: the list stays as it was */ }
 }
@@ -716,13 +725,17 @@ function drawLcdIcons(step) {
   }
 }
 if (document.getElementById('lcd-icons')) {
+  // Closed by default; this browser remembers the choice.
+  const box = document.getElementById('lcd-icons-box');
+  box.open = loadJson('lcdIconsOpen', false);
+  box.addEventListener('toggle', () => saveJson('lcdIconsOpen', box.open));
   let step = 0;
   const waitFeatures = setInterval(() => {
     if (!bridgeFeatures) return;
     clearInterval(waitFeatures);
     if (bridgeFeatures.has('display')) void loadLcdIcons();
   }, 500);
-  setInterval(() => { if (lcdIcons.length && document.visibilityState === 'visible') drawLcdIcons(++step); }, LCD_ICON_FRAME_MS);
+  setInterval(() => { if (lcdIcons.length && box.open && document.visibilityState === 'visible') drawLcdIcons(++step); }, LCD_ICON_FRAME_MS);
 }
 
 // ── Explanations as hover tooltips ───────────────────────────────────────

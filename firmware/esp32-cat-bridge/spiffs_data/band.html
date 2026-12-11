@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Band monitor</title>
+<link rel="icon" href="data:,">
+<style>
+:root {
+  color-scheme: light dark;
+  --fg: #1b1d21;
+  --fg2: #5b6270;
+  --muted: #8a909c;
+  --bg: #f4f5f7;
+  --card: #ffffff;
+  --border: #dde0e5;
+  --grid: #eceef1;
+  --mark: #2a6fdb;
+  --good: #23864a;
+  --warn: #b26b00;
+  --bad: #c0392b;
+  --row-hover: #f2f5fb;
+  --sel-bg: #e8f0fd;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fg: #e6e8eb;
+    --fg2: #a9b0bc;
+    --muted: #7a818d;
+    --bg: #14161a;
+    --card: #1e2126;
+    --border: #30343b;
+    --grid: #282c32;
+    --mark: #6ea2ff;
+    --good: #4cc27a;
+    --warn: #e0a33a;
+    --bad: #ef6b5d;
+    --row-hover: #252a31;
+    --sel-bg: #1f2c44;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; padding: 16px; max-width: 1600px; margin-inline: auto;
+  font: 14px/1.4 system-ui, -apple-system, sans-serif; color: var(--fg); background: var(--bg);
+}
+a { color: var(--mark); }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 12px; }
+h1 { font-size: 18px; margin: 0; }
+h2 { font-size: 13px; margin: 0 0 8px; color: var(--fg2); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+.badge { padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; border: 1px solid currentColor; }
+.badge.on { color: var(--good); }
+.badge.off { color: var(--bad); }
+.clock, .vfo { font-variant-numeric: tabular-nums; font-size: 16px; font-weight: 600; }
+#vfoform { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; }
+#vfoform[hidden] { display: none; }
+#vfoform input { font: inherit; font-variant-numeric: tabular-nums; width: 9em; color: var(--fg); background: var(--card); border: 1px solid var(--border); border-radius: 6px; padding: 3px 6px; }
+.vfo small { font-size: 12px; font-weight: 500; color: var(--fg2); margin-left: 4px; }
+.spacer { flex: 1; }
+button, select {
+  font: inherit; color: var(--fg); background: var(--card); border: 1px solid var(--border);
+  border-radius: 6px; padding: 4px 10px;
+}
+button { cursor: pointer; }
+button:hover { border-color: var(--mark); }
+button:disabled { opacity: .5; cursor: default; }
+button.primary { background: var(--mark); color: #fff; border-color: var(--mark); }
+.card { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
+.tools { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-bottom: 10px; }
+.tools label { font-size: 13px; color: var(--fg2); display: flex; gap: 6px; align-items: center; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip {
+  font-size: 12px; font-weight: 600; border-radius: 999px; padding: 1px 9px; cursor: pointer; user-select: none;
+  border: 1px solid var(--c); color: var(--fg); background: transparent;
+}
+.chip::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; background: var(--c); }
+.chip.off { opacity: .4; }
+.main { display: grid; grid-template-columns: 330px minmax(0, 1fr); gap: 10px; margin-bottom: 10px; align-items: start; }
+@media (max-width: 1000px) { .main { grid-template-columns: 1fr; } }
+.side { display: flex; flex-direction: column; gap: 10px; max-height: calc(100vh - 24px); overflow: auto; position: sticky; top: 8px; }
+.side h2 { display: flex; align-items: center; gap: 6px; }
+.tcard { border: 1px solid var(--border); border-left: 4px solid var(--c); border-radius: 6px; margin-bottom: 6px; }
+.tcard.open { border-color: var(--c); }
+.thead { display: grid; grid-template-columns: 1fr auto auto auto; gap: 0 8px; padding: 5px 8px; cursor: pointer; user-select: none; }
+.thead:hover { background: var(--row-hover); }
+.thead .tt { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.thead .tf { font-variant-numeric: tabular-nums; font-size: 13px; color: var(--fg2); text-align: right; white-space: nowrap; }
+button.tdrop { border: 0; background: none; color: var(--muted); padding: 0 2px; font-size: 13px; line-height: 1; cursor: pointer; }
+button.tdrop:hover { color: var(--fg); }
+button.tlis { border: 1px solid var(--border); border-radius: 4px; background: none; color: var(--fg2); padding: 0 5px; font-size: 11px; line-height: 16px; cursor: pointer; }
+button.tlis:hover { color: var(--fg); border-color: var(--fg2); }
+button.tlis.on { color: var(--mark); border-color: var(--mark); }
+button.tlis.far { opacity: .4; }
+.chips.spot { margin: 2px 0 10px; }
+.chip.slis { --c: var(--mark); }
+.chip.slis.on { background: var(--mark); color: #fff; }
+.chip.slis.far { opacity: .4; cursor: default; }
+button.dload { padding: 0 6px; font-size: 11px; }
+#t-design .bad { color: var(--bad); }
+.thead .ts { grid-column: 1 / -1; font-size: 11px; color: var(--muted); display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.mark { font-size: 10px; font-weight: 700; border-radius: 4px; padding: 0 4px; border: 1px solid currentColor; }
+.lbar { display: inline-flex; align-items: center; gap: 4px; }
+.lbar button { padding: 1px 6px; }
+.lbar button.mark { padding: 0 4px; background: none; color: var(--fg2); cursor: pointer; }
+.lbar button.mark.on { color: var(--mark); }
+.mark.dec { color: var(--good); } .mark.rec { color: var(--bad); } .mark.lis { color: var(--mark); } .mark.org { color: var(--fg2); }
+.tbody { padding: 4px 8px 8px; border-top: 1px solid var(--border); }
+.tset { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 5px 8px; align-items: center; font-size: 13px; margin-top: 8px; }
+.tset > span { color: var(--fg2); }
+.tset input[type=text], .tset input[type=number] { box-sizing: border-box; font: inherit; color: var(--fg); background: var(--card); border: 1px solid var(--border); border-radius: 6px; padding: 2px 6px; width: 100%; min-width: 0; }
+.tset .rng { display: flex; gap: 4px; align-items: center; min-width: 0; }
+.tset select { box-sizing: border-box; max-width: 100%; min-width: 0; }
+.tset .rng input[type=number] { flex: 1 1 0; }
+.tset .chk { display: flex; gap: 10px; flex-wrap: wrap; grid-column: 1 / -1; }
+.tset label { display: flex; gap: 4px; align-items: center; }
+.tdec { margin-top: 8px; }
+.tdec .txt { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; white-space: pre-wrap; word-break: break-all; max-height: 160px; overflow: auto; background: var(--bg); border-radius: 4px; padding: 4px 6px; }
+.drow { display: grid; grid-template-columns: auto 1fr auto auto; gap: 6px; align-items: center; padding: 2px 0; font-size: 13px; cursor: pointer; }
+.drow:hover { background: var(--row-hover); }
+.drow .f { font-variant-numeric: tabular-nums; }
+.drow button { padding: 1px 8px; font-size: 12px; }
+#panel:empty { display: none; }
+.tdec canvas.sstv { display: block; width: 100%; height: auto; image-rendering: pixelated; background: #000; border-radius: 4px; margin-top: 4px; }
+.tdec .gal { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 6px; }
+.tdec .gal img { width: 100%; display: block; border-radius: 3px; }
+.tbody .panel { padding: 0; }
+.view { position: relative; padding: 8px; }
+.view canvas { display: block; width: 100%; }
+#top { height: 58px; cursor: pointer; }
+#spec { height: 90px; }
+#wf { height: 440px; cursor: crosshair; }
+.wfwrap { position: relative; }
+#ov { position: absolute; inset: 0; height: 440px; pointer-events: none; }
+.hint { font-size: 12px; color: var(--muted); margin-top: 6px; }
+.panel .empty { color: var(--muted); padding: 24px 4px; }
+.panel .title { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.panel .title .rf { font-size: 18px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.pill { font-size: 12px; font-weight: 700; border-radius: 999px; padding: 1px 9px; color: #111; background: var(--c); }
+.pill.img { background: transparent; color: var(--fg2); border: 1px dashed var(--fg2); }
+dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 0 0 10px; font-size: 13px; }
+dt { color: var(--fg2); }
+dd { margin: 0; font-variant-numeric: tabular-nums; }
+.panel canvas { display: block; width: 100%; border-radius: 4px; }
+#zoom { height: 150px; margin-bottom: 8px; }
+#secs { height: 34px; margin-bottom: 4px; }
+#tspec { height: 80px; margin: 6px 0; }
+.sub { font-size: 12px; color: var(--muted); margin: 2px 0 8px; }
+.section { border-top: 1px solid var(--border); margin-top: 10px; padding-top: 10px; }
+.msgs { max-height: 220px; overflow: auto; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+.msgs div { padding: 1px 0; white-space: nowrap; }
+.msgs span { color: var(--fg2); display: inline-block; width: 9.5em; }
+.row-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.note { font-size: 12px; color: var(--warn); }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+th { text-align: left; font-size: 12px; color: var(--fg2); font-weight: 600; padding: 4px 6px; white-space: nowrap; border-bottom: 1px solid var(--border); position: sticky; top: 0; background: var(--card); }
+td { padding: 3px 6px; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+td.num, th.num { text-align: right; }
+th:last-child, td:last-child { width: 100%; }
+td:last-child { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+tbody tr { cursor: pointer; }
+tbody tr:hover td { background: var(--row-hover); }
+tbody tr.sel td { background: var(--sel-bg); }
+tbody tr.img td { color: var(--muted); }
+.scroll { max-height: 40vh; overflow: auto; }
+.tip {
+  position: fixed; pointer-events: none; z-index: 10; background: var(--card); color: var(--fg);
+  border: 1px solid var(--border); border-radius: 8px; padding: 7px 9px; font-size: 12px;
+  box-shadow: 0 4px 14px rgba(0,0,0,.25); white-space: nowrap; display: none; max-width: 420px;
+}
+.tip b { font-variant-numeric: tabular-nums; }
+.tip .m { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--fg2); }
+.foot { margin-top: 10px; font-size: 12px; color: var(--muted); }
+.res { font-size: 12px; color: var(--fg2); font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Band monitor</h1>
+  <span id="state" class="badge">…</span>
+  <span class="clock" id="clock">--:--:--</span>
+  <span class="vfo" id="vfo">–</span>
+  <button id="vfoset" title="Tune the radio (CAT)">Set</button>
+  <form id="vfoform" hidden><input id="vfoin" type="text" inputmode="decimal" size="9" title="kHz (or MHz below 100)" autocomplete="off"> kHz
+    <button>Tune</button><button type="button" id="vfocancel" title="Cancel">✕</button><span id="vfomsg" class="sub"></span></form>
+  <span id="listening" class="lbar" hidden></span>
+  <span class="spacer"></span>
+  <a href="/ft8">FT8</a>
+  <a href="/#tang">Tang 20k</a>
+  <a href="/">Bridge</a>
+</header>
+
+<div class="tools">
+  <label>Span <select id="span">
+    <option value="96000">96 kHz</option><option value="48000">48 kHz</option><option value="24000">24 kHz</option>
+    <option value="12000">12 kHz</option><option value="6000">6 kHz</option><option value="3000">3 kHz</option><option value="1500">1.5 kHz</option>
+  </select></label>
+  <label>Contrast <select id="contrast">
+    <option value="0,30">Weak signals</option><option value="-2,40" selected>Normal</option>
+    <option value="0,55">Strong signals</option><option value="3,30">Crowded band</option>
+  </select></label>
+  <label>Speed <select id="speed">
+    <option value="1">Fastest</option><option value="2" selected>Fast</option><option value="5">Normal</option>
+  </select></label>
+  <span class="res" id="res" title=""></span>
+  <label><input type="checkbox" id="images"> Images</label>
+  <label id="autol" hidden title="Points free slots at the map's strongest signals, outside your tracks' ranges (and those marked skip auto)"><input type="checkbox" id="auto"> Auto tracking</label>
+  <label id="cmcl" hidden title="Takes out the lines the radio makes after its mixer (the same on I and Q: they show at both +f and -f). Stations pass."><input type="checkbox" id="cmc"> Clean radio noise</label>
+  <button id="pause">Pause</button>
+  <span class="chips" id="kinds"></span>
+</div>
+
+<div class="main">
+  <div class="side">
+    <div class="card panel" id="panel"></div>
+    <div class="card">
+      <h2>Tracks <span id="t-count" style="text-transform:none;font-weight:500"></span></h2>
+      <div id="t-cap" class="sub" style="margin:-4px 0 6px"></div>
+      <div id="t-design" class="sub" style="margin:-2px 0 8px"></div>
+      <div id="t-msg" class="note"></div>
+      <div id="cards"></div>
+      <div class="hint">Shift-drag across the waterfall to draw a track; or Track it on a signal or a spot. Kept on the bridge.</div>
+    </div>
+    <div class="card">
+      <h2>Detected <span id="d-count" style="text-transform:none;font-weight:500"></span></h2>
+      <div id="detected"></div>
+    </div>
+  </div>
+  <div class="card view" id="viewcard">
+    <canvas id="top"></canvas>
+    <canvas id="spec"></canvas>
+    <div class="wfwrap"><canvas id="wf"></canvas><canvas id="ov"></canvas></div>
+    <div class="hint">Hover a marker for what it is, click it for details. Click anywhere else in the waterfall to look at that spot. Wheel: zoom; drag: move; Shift-drag: a new track; drag an open track's edge to move it; double-click the scale: the whole span.</div>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Signals <span id="count" style="text-transform:none;font-weight:500"></span></h2>
+  <div class="scroll">
+    <table>
+      <thead><tr><th>Kind</th><th class="num">Frequency</th><th class="num">Width</th><th class="num">SNR</th><th class="num">On</th><th class="num">Seen for</th><th>Last decode</th></tr></thead>
+      <tbody id="list"></tbody>
+    </table>
+  </div>
+</div>
+
+<div class="foot" id="foot"></div>
+<div class="tip" id="tip"></div>
+<script src="/callcolor.js"></script>
+<script src="/band.js"></script>
+<script src="/decoders.js"></script>
+<script src="/tracks.js"></script>
+<script src="/engines.js"></script>
+</body>
+</html>

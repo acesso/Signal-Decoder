@@ -149,7 +149,7 @@ button.answer:hover { background: var(--cq); color: var(--card); }
 <section class="tiles">
   <div class="card tile"><div class="k">Last window</div><div class="v" id="t-dec">–</div><div class="s" id="t-dec-s">decodes</div></div>
   <div class="card tile"><div class="k">Stations, 10 min</div><div class="v" id="t-stn">–</div><div class="s">distinct senders</div></div>
-  <div class="card tile"><div class="k">Decode time</div><div class="v" id="t-after">–</div><div class="s">after the window, budget 1.5 s</div></div>
+  <div class="card tile"><div class="k">Decode time</div><div class="v" id="t-after">–</div><div class="s" id="t-after-s">after the window, budget 1.5 s</div></div>
   <div class="card tile"><div class="k">Mean DT</div><div class="v" id="t-dt">–</div><div class="s">last 8 windows, less 0.5 s</div></div>
   <div class="card tile"><div class="k">Windows</div><div class="v" id="t-win">–</div><div class="s" id="t-win-s">since start</div></div>
   <div class="card tile"><div class="k">Audio clock</div><div class="v" id="t-drift">–</div><div class="s">drift against NTP, per window</div></div>
@@ -157,7 +157,7 @@ button.answer:hover { background: var(--cq); color: var(--card); }
 
 <section class="charts">
   <div class="card chart"><h2>Decodes per window</h2><div class="sub">Solid: decoded. Light: candidates tried (best 60 of those found).</div><svg id="c-dec"></svg></div>
-  <div class="card chart"><h2>Decode time</h2><div class="sub">Seconds after each window ended. Dashed: the 1.5 s budget to answer in the next window.</div><svg id="c-after"></svg></div>
+  <div class="card chart"><h2>Decode time</h2><div class="sub">Seconds after each window ended. Solid: the quick decode, which the automation answers from. Light: the deep pass's end. Dashed: the 1.5 s budget.</div><svg id="c-after"></svg></div>
   <div class="card chart"><h2>Mean DT</h2><div class="sub">Seconds, less the nominal 0.5 s. The band: ±0.5 s.</div><svg id="c-dt"></svg></div>
 </section>
 
@@ -255,6 +255,7 @@ button.answer:hover { background: var(--cq); color: var(--card); }
 
 <p class="foot">Decoded by the bridge itself (ft8_lib), every window of its <code>/audio</code> source. Times in this browser's time zone. Messages collect while this page is open.</p>
 <div id="tip" class="tip"></div>
+<script src="/callcolor.js"></script>
 <script src="/ft8.js"></script>
 </body>
 </html>

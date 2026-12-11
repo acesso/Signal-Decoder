@@ -10,6 +10,7 @@
 <body>
 <h1>uSDX CAT bridge <span id="board-badge" class="board-badge" hidden></span></h1>
 <p data-feature="ft8_rx"><a href="/ft8">FT8 receiver &rarr;</a> decodes, charts and stations heard by the bridge itself</p>
+<p data-feature="fpga_link"><a href="/band">Band view &rarr;</a> the FPGA's full-span waterfall, the band map, tracking and listening</p>
 
 <div class="layout">
   <div class="col col-side">
@@ -334,7 +335,7 @@
 
       <h3 class="hw-group">Inputs</h3>
 
-      <div class="hw-device" data-feature="audio_input_select">
+      <div class="hw-device hw-c1" data-feature="audio_input_select">
         <div class="hw-device-head"><span class="hw-chip">ES8388</span><span class="hw-sub">codec · line in</span></div>
         <div class="audio-input-row" data-feature="input_mode_select">
           <span class="audio-input-label" title="Audio: the jack carries demodulated audio, streamed on /audio. I/Q: it carries raw I (left) and Q (right), streamed on /iq-data. Changing it saves and reboots the bridge.">Input mode <span class="info">ⓘ</span></span>
@@ -362,7 +363,7 @@
         </div>
       </div>
 
-      <div class="hw-device" data-feature="adc_source_select">
+      <div class="hw-device hw-c2" data-feature="adc_source_select">
         <div class="hw-device-head"><span class="hw-chip">WM8782</span><span class="hw-sub">I/Q jack · <span title="Set by the module&#x27;s DIP switch S1 (lever 3: + = 96 kHz, 0 = 192 kHz, − = 48 kHz); the bridge measures it and follows."><span id="wm8782-rate">96 kHz</span> <span class="info">ⓘ</span></span></span></div>
         <div class="audio-input-row">
           <span class="audio-input-label" title="Which streams this ADC feeds. Both ADCs run all the time; each stream takes one of them.">Feeds <span class="info">ⓘ</span></span>
@@ -370,7 +371,7 @@
         </div>
       </div>
 
-      <div class="hw-device" data-feature="adc_source_select">
+      <div class="hw-device hw-c3" data-feature="adc_source_select">
         <div class="hw-device-head"><span class="hw-chip">PCM1808</span><span class="hw-sub">RX/loop jack · <span title="Clocked from the board&#x27;s 24.576 MHz oscillator: 48 kHz, fixed.">48 kHz <span class="info">ⓘ</span></span></span></div>
         <div class="audio-input-row">
           <span class="audio-input-label" title="Which streams this ADC feeds. As I/Q: tip = I, ring = Q (48 kHz wide). As audio: tip = RX audio, ring = audio loop.">Feeds <span class="info">ⓘ</span></span>
@@ -378,7 +379,7 @@
         </div>
       </div>
 
-      <div class="hw-device" data-feature="adc_source_select">
+      <div class="hw-device hw-c4" data-feature="adc_source_select">
         <div class="hw-device-head"><span class="hw-chip">Audio stream</span><span class="hw-sub">/audio · 48 kHz mono</span></div>
         <div class="audio-input-row" data-feature="rx_slot_select">
           <span class="audio-input-label" title="Which channel of the ADC feeding audio is streamed: left = RX audio (PCM1808) or I (WM8782); right = audio loop or Q.">Channel <span class="info">ⓘ</span></span>
@@ -386,7 +387,7 @@
         </div>
       </div>
 
-      <div class="hw-device" data-feature="iq_spectrum">
+      <div class="hw-device hw-c5" data-feature="iq_spectrum">
         <div class="hw-device-head"><span class="hw-chip">I/Q processing</span><span class="hw-sub">on the bridge · <span id="iq-proc-load">—</span></span></div>
         <div class="audio-input-row">
           <span class="audio-input-label" title="Spectrum resolution: 4096 points at 96 kHz is 23 Hz per bin.">FFT size <span class="info">ⓘ</span></span>
@@ -400,7 +401,7 @@
 
       <h3 class="hw-group">Outputs</h3>
 
-      <div class="hw-device" data-feature="speaker_vol">
+      <div class="hw-device hw-c6" data-feature="speaker_vol">
         <div class="hw-device-head"><span class="hw-chip">ES8388</span><span class="hw-sub">codec · line out</span></div>
         <div class="audio-input-row" data-feature="tx_slot_select">
           <span class="audio-input-label" title="Which DAC channel(s) carry the TX audio (mic-send and slot playback). Both = the same mono audio on both. Refused while a slot is playing.">TX channel <span class="info">ⓘ</span></span>
@@ -416,7 +417,7 @@
         </div>
       </div>
 
-      <div class="hw-device" data-feature="adc_source_select">
+      <div class="hw-device hw-c7" data-feature="adc_source_select">
         <div class="hw-device-head"><span class="hw-chip">PCM5102A</span><span class="hw-sub">DAC · TX jack · 48 kHz</span></div>
         <div class="audio-input-row" data-feature="tx_slot_select">
           <span class="audio-input-label" title="Which DAC channel(s) carry the TX audio (mic-send and slot playback). Both = the same mono audio on both. Refused while a slot is playing.">TX channel <span class="info">ⓘ</span></span>
@@ -434,7 +435,7 @@
 
       <h3 class="hw-group" data-feature="display">Display</h3>
 
-      <div class="hw-device" data-feature="display">
+      <div class="hw-device hw-c8" data-feature="display">
         <div class="hw-device-head"><span class="hw-chip">PCD8544</span><span class="hw-sub">Nokia 5110 LCD · 84 × 48 · <span id="lcd-state">…</span></span></div>
         <div class="lcd-module"><div class="lcd-glass"><canvas id="lcd-canvas" width="420" height="240" aria-label="What the LCD shows now"></canvas></div></div>
         <div class="audio-input-row">
@@ -454,10 +455,38 @@
           <span class="audio-input-label" title="Light pixels on a dark background.">Invert <span class="info">ⓘ</span></span>
           <div class="audio-input-toggle"><button data-lcd-invert="true" type="button" class="audio-input-option">On</button><button data-lcd-invert="false" type="button" class="audio-input-option">Off</button></div>
         </div>
-        <div class="audio-input-row lcd-icons-row">
-          <span class="audio-input-label" title="The icons an event can show (POST /display/event, &quot;icon&quot;:&quot;&lt;name&gt;&quot;): the built-in ones, then the animated library stored on the bridge (lcd_icons.txt).">Event icons <span class="info">ⓘ</span></span>
+        <details class="lcd-icons-box" id="lcd-icons-box">
+          <summary class="audio-input-label" title="The icons an event can show (POST /display/event, &quot;icon&quot;:&quot;&lt;name&gt;&quot;): the built-in ones, then the animated library stored on the bridge (lcd_icons.txt). Open or closed is remembered by this browser.">Event icons <span id="lcd-icons-count"></span> <span class="info">ⓘ</span></summary>
           <div id="lcd-icons" class="lcd-icons"></div>
+        </details>
+      </div>
+
+      <h3 class="hw-group" data-feature="fpga_link">FPGA</h3>
+
+      <div class="hw-device hw-c9" id="tang" data-feature="fpga_link">
+        <div class="hw-device-head"><span class="hw-chip">Tang 20k</span><span class="hw-sub">GW2A-18 · <span id="tang-sub">…</span></span></div>
+        <dl class="tang-dl" id="tang-run"><dt>Design</dt><dd>…</dd></dl>
+        <div class="audio-input-row" data-tang="iq">
+          <span class="audio-input-label" title="Swaps I and Q where the WM8782's samples enter the FPGA: the ring, the band monitor and the FT8 channel all follow. For a tap that gives a mirrored spectrum (FT8 then sits on the wrong side of the VFO). Saved; set again after every reload.">I/Q swap <span class="info">ⓘ</span></span>
+          <div class="audio-input-toggle"><button data-tang-swap="true" type="button" class="audio-input-option">On</button><button data-tang-swap="false" type="button" class="audio-input-option">Off</button></div>
         </div>
+        <div class="audio-input-row" data-tang="cmc" hidden>
+          <span class="audio-input-label" title="The band monitor's common-mode canceller (design 0.26): lines the radio makes after its mixer land on I and Q alike and show at both +f and -f; it learns them per frequency and takes them out of the waterfall and the band map. Stations pass. The FT8 channel and the I/Q streams are not touched. Saved.">Clean radio noise <span class="info">ⓘ</span></span>
+          <div class="audio-input-toggle"><button data-tang-cmc="true" type="button" class="audio-input-option">On</button><button data-tang-cmc="false" type="button" class="audio-input-option">Off</button></div>
+        </div>
+        <div class="audio-input-row">
+          <span class="audio-input-label" title="The VFO the FPGA's views and the FT8 channel tune from: the radio's over CAT when it answers, otherwise this one. Set it to the radio's dial while CAT is down. Saved.">Manual VFO <span class="info">ⓘ</span></span>
+          <input id="tang-vfo" type="number" min="1000" max="30000" step="0.001" class="tang-vfo"> <span class="audio-input-label">kHz</span>
+          <button id="tang-vfo-set" type="button" class="audio-input-option">Set</button>
+          <span id="tang-vfo-src" class="hw-sub"></span>
+        </div>
+        <div class="tang-sw" id="tang-sw">Designs kept in the configuration flash. Switching copies a slot over slot 0 (about 20 s: checked, erased, copied, verified); the Dock's reconfigure key (KEY4) then starts it.</div>
+        <div class="tang-bar" id="tang-bar" hidden><div></div></div>
+        <table class="tang-slots">
+          <thead><tr><th>Slot</th><th>Design</th><th>Version</th><th>Uploaded</th><th></th></tr></thead>
+          <tbody id="tang-slots"></tbody>
+        </table>
+        <p class="hint">Slot 0 boots. To keep a new design in another slot: <code>make ota-&lt;design&gt; SLOT=n BRIDGE=…</code> in <code>firmware/fpga-bridge-v3</code>.</p>
       </div>
 
     </section>
@@ -673,5 +702,6 @@
 <p id="msg" role="status"></p>
 
 <script src="/app.js"></script>
+<script src="/tang.js"></script>
 </body>
 </html>

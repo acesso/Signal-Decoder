@@ -225,7 +225,8 @@ button:disabled { opacity: 0.5; cursor: default; }
 /* The LCD preview, drawn like the module: red board, grey-green glass. */
 .lcd-module { background: #a3201c; border-radius: 10px; padding: 10px 14px; margin: 0.25rem 0 0.6rem; max-width: 460px; box-shadow: inset 0 0 0 2px #7a1512; }
 .lcd-glass { background: #1b1d1a; border-radius: 6px; padding: 6px; }
-.lcd-icons-row { align-items: flex-start; }
+.lcd-icons-box { margin: 0.3rem 0 0.5rem; }
+.lcd-icons-box > summary { cursor: pointer; margin-bottom: 0.4rem; }
 .lcd-icons { display: flex; flex-wrap: wrap; gap: 6px; max-width: 460px; }
 .lcd-icon { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 52px; padding: 4px 2px; background: #1b1d1a; border-radius: 4px; }
 .lcd-icon canvas { image-rendering: pixelated; }
@@ -746,3 +747,47 @@ dl#pa-list {
 .sys-bar-val { font-family: ui-monospace, monospace; font-size: 0.7rem; justify-self: end; }
 #cpu-task-table th[data-sort] { cursor: pointer; user-select: none; }
 #cpu-task-table th.sorted { text-decoration: underline; }
+
+/* The Tang 20k block (the FPGA): its design, settings and the flash's slots */
+.tang-dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.2rem 0.75rem; margin: 0 0 0.5rem; font-size: 0.85rem; }
+.tang-dl dt { color: color-mix(in srgb, var(--fg) 70%, transparent); font-weight: 600; font-size: 0.8rem; }
+.tang-dl dd { margin: 0; text-align: left; font-variant-numeric: tabular-nums; }
+.tang-vfo { width: 8rem; padding: 0.3rem 0.4rem; font-size: 0.85rem; }
+.tang-sw { font-size: 0.8rem; margin: 0.6rem 0 0.3rem; color: color-mix(in srgb, var(--fg) 75%, transparent); }
+.tang-sw .bad, .tang-dl .bad { color: var(--danger); }
+.tang-sw .key { font-weight: 700; color: #b26b00; }
+.tang-bar { height: 6px; background: var(--border); border-radius: 3px; overflow: hidden; margin: 0.4rem 0; }
+.tang-bar > div { height: 100%; background: var(--accent); width: 0; transition: width .3s; }
+.tang-slots { width: 100%; border-collapse: collapse; font-size: 0.8rem; font-variant-numeric: tabular-nums; }
+.tang-slots th, .tang-slots td { text-align: left; padding: 0.3rem 0.4rem; border-bottom: 1px solid var(--border); }
+.tang-slots th { font-weight: 600; color: color-mix(in srgb, var(--fg) 70%, transparent); }
+.tang-slots td.empty { color: var(--muted, #8b949e); }
+.tang-slots .boot { font-size: 0.75rem; padding: 0.05rem 0.5rem; border-radius: 0.6rem; border: 1px solid var(--accent); color: var(--accent); }
+.tang-slots button { padding: 0.25rem 0.6rem; font-size: 0.78rem; }
+
+/* Each card and each device block in the hardware card has a border colour of its own (no two
+   alike), so a block is easy to find again. */
+.card { border-width: 2px; }
+#pa-card { border-color: #607d8b; }
+#pa-card.pa-tripped { border-color: var(--danger); }
+#status-card { border-color: #e5534b; }
+#wifi-card { border-color: #d4a72c; }
+#radio-fw-card { border-color: #57ab5a; }
+#reset-card { border-color: #39c5bb; }
+#system-card { border-color: #4493f8; }
+#audio-tools-card { border-color: #8957e5; }
+#hardware-card { border-color: #db61a2; }
+#iq-spectrum-card { border-color: #9a7b4f; }
+#diag-card { border-color: #2f8f6f; }
+#tx-cache-card { border-color: #6c7bd8; }
+#cat-card { border-color: #b8bb26; }
+#hardware-card .hw-device { border-width: 2px; }
+.hw-device.hw-c1 { border-color: #ff9e8a; }
+.hw-device.hw-c2 { border-color: #f2c14e; }
+.hw-device.hw-c3 { border-color: #8bd450; }
+.hw-device.hw-c4 { border-color: #5ec8e5; }
+.hw-device.hw-c5 { border-color: #a371f7; }
+.hw-device.hw-c6 { border-color: #c2185b; }
+.hw-device.hw-c7 { border-color: #1f6feb; }
+.hw-device.hw-c8 { border-color: #f0883e; }
+.hw-device.hw-c9 { border-color: #00a884; }
