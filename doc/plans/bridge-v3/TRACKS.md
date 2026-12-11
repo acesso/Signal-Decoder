@@ -43,8 +43,8 @@ The listening controls (USB/LSB/CW, volume) stay per track, in the browser.
 |---|---|---|---|
 | FT8 | ft8 design: the FT8 channel + LDPC/OSD in the FPGA | `ft8_rx` on the FT8 channel (the band design has the channel, not LDPC) | ft8_lib WASM (about 50 KB, fits the page storage) on the slot's I/Q |
 | FT4 | – (later) | – (later) | ft8_lib WASM |
-| CW, RTTY, PSK | – (the narrow design, MODE-DESIGNS.md) | `sdec.c` on the track's slot: up to 4 (one a slot), no page needed | the web app's decoders (`src/lib/cw`, `rtty`, `psk`), built as one module for the page |
-| MFSK, SSTV | – (the narrow and sstv designs) | – | the web app's decoders (`src/lib/mfsk`, `sstv`) |
+| CW, RTTY, PSK | – (the multdec design, MODE-DESIGNS.md) | `sdec.c` on the track's slot: up to 4 (one a slot), no page needed | the web app's decoders (`src/lib/cw`, `rtty`, `psk`), built as one module for the page |
+| MFSK, SSTV | – (the multdec and sstv designs) | – | the web app's decoders (`src/lib/mfsk`, `sstv`) |
 | SSB, unknown | – | – | listen and record only |
 
 - The page offers only the engines the running design's CAPS, the type and
@@ -166,7 +166,7 @@ and the decoder options after them; 5 is later.
    storage: 935 KB, 347 KB used).
 4. **Recording:** the browser saves a track's I/Q as a WAV (complex, at the
    slot's rate) while the page is open.
-5. Later: FPGA engines for other modes come with the narrow design
+5. Later: FPGA engines for other modes come with the multdec design
    (MODE-DESIGNS.md); recording without a browser needs storage the S3 does
    not have (an SD card).
 

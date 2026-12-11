@@ -36,11 +36,11 @@ instead of fitting them all at once.
 |---|---|---|---|---|
 | **band** (today) | finding and following what is on the span; listening | full-span monitor (4096-point FFT, the map's source), 4 tracking slots, one FT8 channel | the map, slot analysis, FT8 quick + deep decode | `/band`, `/ft8` |
 | **ft8** | FT8 and the modes like it (FT4, JS8, WSPR, FST4, Q65: Costas or sync-tone FSK on fixed slots) on several sub-bands, every decode within 5 s | 2–4 channels at 12 kHz, their spectrograms, Costas sync search, LDPC (174,91); a light waterfall from the channels; the station display back if there is room | candidates in, unpacking, CRC, subtraction (later the FPGA), the automation | `/ft8` with sub-bands |
-| **narrow** | voice, CW, RTTY, MFSK in one design | the monitor (detection drives the free-running modes), 8–16 slots (trk_chan scaled), an envelope engine (CW) and an FSK tone-energy engine (RTTY, MFSK, Olivia) | Morse timing, Baudot, Varicode, Viterbi, the slots' audio to the browser | `/band`, text per signal |
+| **multdec** (multi-decoder) | voice, CW, RTTY, PSK, MFSK in one design, many signals at once | the monitor (detection drives the free-running modes), 8–16 slots (trk_chan scaled), an envelope engine (CW) and an FSK tone-energy engine (RTTY, MFSK, Olivia) | Morse timing, Baudot, Varicode, Viterbi, the slots' audio to the browser | `/band`, text per signal |
 | **sstv** | SSTV (and weather fax: the same FM engine) on several channels | 4–8 channels of 3 kHz, an FM discriminator (CORDIC), VIS and 1200 Hz sync, line timing (slant), pixels into a picture buffer in the DDR3 | pictures out of the DDR3, kept and listed | `/sstv`: live lines, the gallery |
 
-**band** and **narrow** overlap (monitor and slots): the operator's rule
-(2026-12-07) is to merge them if they fit, decided by narrow's numbers when
+**band** and **multdec** overlap (monitor and slots): the operator's rule
+(2026-12-07) is to merge them if they fit, decided by multdec's numbers when
 it is built. The same for the ft8 design: the modes like FT8 go into it as
 far as the chip holds them.
 
@@ -132,7 +132,7 @@ beside the rest.
 
 **Capabilities, not versions.** Today the S3 infers features from version
 numbers (slots from 0.18, their gain from 0.19) and from STATUS bit 4 (no
-LCD). The ID block gets the design's kind (band, ft8, narrow, sstv) and a
+LCD). The ID block gets the design's kind (band, ft8, multdec, sstv) and a
 capability mask (monitor, slots and how many, FT8 channels, LDPC, SSTV
 channels, the station display), and each S3 module keys on those.
 
@@ -147,7 +147,7 @@ channels, the station display), and each S3 module keys on those.
   same copy and KEY4 steps as the Tang block. Without slots, listening goes
   through the S3's passband and the tracks say why they have no slot.
 - `/sstv`: pictures as their lines arrive, and the ones received.
-- narrow: `/band` with each decoded signal's text in its panel.
+- multdec: `/band` with each decoded signal's text in its panel.
 
 ## Building
 
@@ -191,7 +191,7 @@ version.
    the room of the DDR3 and the ring; 46 of 46 block RAMs, 60% of the logic.
    Channel 1 feeds the deep pass and the FPGA engine; channels 2 and 3 a
    track's dial each, decoded by ft8_lib's quick pass on the S3.
-2. **narrow:** more slots, the envelope and FSK engines, the S3's decoders.
+2. **multdec** (multi-decoder): more slots, the envelope and FSK engines, the S3's decoders.
    Gate: fldigi's decodes on the same recordings.
 3. **sstv:** the FM engine, sync, the picture buffer. Gate: the web app's
    SSTV decoder on the same recordings.

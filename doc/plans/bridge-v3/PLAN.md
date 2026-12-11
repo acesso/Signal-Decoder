@@ -1,49 +1,70 @@
 # Plan: bridge v3, an FPGA that decodes the whole I/Q band
 
-Status: plan only, revised with the operator's answers (2026-11-15). The
-board is ordered, not in hand; nothing is built or started. Companion files:
+Status: being built (below); the plan revised with the operator's answers
+(2026-11-15). Companion files:
 
 - `hardware/bridge-v3/modules/tang-primer-20k.md`: the board;
 - `hardware/bridge-v3/wiring.md`: how it joins the station;
 - `MODES.md` (beside this file): automatic detection and the mode catalogue;
+- `MODE-DESIGNS.md`: one FPGA design per operating mode, switched from the
+  browser; `TRACKS.md`: the operator's tracks on the band view;
 - `DESIGN.md` (beside this file): the FPGA design: clocks, the SPI register
   map, the resource budget; the code is `firmware/fpga-bridge-v3/`;
 - `hardware/bridge-v3/layout/wiring.html`: the wiring drawing;
 - `hardware/bridge-v3/docs/README.md`: the reference documents (schematics,
   Gowin manuals, WM8782, FT8/FT4), what each settles, and what is missing.
 
-## Status (2026-12-05)
+## Status (2026-12-11)
 
-The board is in the station: the floor −1 rework and the cables are done,
-and the `bridge` design (0.5) runs from the core board's flash. Builds use
-the Gowin Education edition in `~/gowin-edu` (`firmware/fpga-bridge-v3/`,
-`make build`, `make load-bridge` for SRAM, `make flash-bridge`).
+The board is in the station. The FPGA's configuration flash holds several
+designs (1 MB slots), switched from the browser: the S3 copies one over
+slot 0 and the Dock's KEY4 starts it (`MODE-DESIGNS.md`). Today: **band**
+0.26 and **ft8** 0.27. Builds use the Gowin Education edition in
+`~/gowin-edu` (`firmware/fpga-bridge-v3/`, `make build`, `make ota-bridge`
+over Wi-Fi, `make load-bridge` for SRAM).
 
 Working:
 
 - **Phase 1:** the WM8782's I/Q through the FPGA to the S3 (decision 15),
-  the SPI link (4 MHz) with its registers, the FPGA's waterfall rows.
-- **Phase 3, first step:** the FT8 channel at the FT8 dial (ft8_lib's
-  spectrogram and the channel's samples for the S3), decoded on the S3 by
-  ft8_lib and the deep decoder (`firmware/esp32-cat-bridge/main/ft8_deep.c`):
-  about 90 % of `jt9`'s decodes on the same windows. The deep decoder's
-  messages also go to the automation and PSK Reporter.
-- **The station display** (decision 13): the waterfall on the ST7789 on
-  PMOD3, with text above and below it (the dial, UTC, receiver figures, the
-  frequency scale, the newest decodes) or over the whole screen (decodes,
-  status), filled by the S3; the Dock's keys S1–S3 pick the view, the zoom
-  and the dB range, and move the waterfall.
+  I and Q swapped at the input for the radio's mirrored tap (0.15), the SPI
+  link at 10 MHz with streamed reads (0.16–0.17), the DDR3 and a 60 s I/Q
+  ring (0.10–0.11).
+- **The full span on the band design:** a 4096-point FFT of the 96 kHz
+  46.9 times a second (0.13–0.14), the band map on the S3
+  (`main/fpga_monitor.c`, `band_plan.c`), the band view (`/band`, a WebGL
+  waterfall), the radio's own lines cancelled (0.26).
+- **Tracking slots and tracks** (0.18–0.19, `TRACKS.md`): four channels
+  anywhere in the span; the operator's tracks on the bridge, each with a
+  decoder (FT8 on the FT8 channel; CW, RTTY and PSK on the S3, `sdec.c`;
+  FT8/FT4, MFSK, PSK, SSTV in the browser), listening and recording. A
+  track out of the span gives its slot and decoder back.
+- **Phase 3 so far:** the FT8 channel (one in the band design, three in the
+  ft8 design from 0.27, `ft8_multi`), decoded on the S3 by ft8_lib and the
+  deep decoder (`main/ft8_deep.c`, about 90 % of `jt9`'s decodes); its BP
+  and OSD on the FPGA in the ft8 design (LDPC 0.24, OSD 0.25): the deep pass
+  in 8.8 s a window with no candidate cut.
+- **The station display** (decision 13) works (designs 0.6–0.7) but is left
+  out of the board's builds since 0.18, when the chip filled; the `bandlcd`
+  design keeps it.
 - No SD card on the Tang (decision 19): the recorder left the design in
   0.8.
-- **FPGA updates without USB** (decision 6, design 0.9): the S3 writes a new
-  image into the FPGA's configuration flash (`POST /fpga-ota`, `make
-  ota-bridge`); it starts at the Dock's reconfigure key or a power cycle
-  (DESIGN.md, "Updates over the link").
+- **FPGA updates without USB** (decision 6, design 0.9): `POST /fpga-ota`,
+  a catalog of the flash's slots and Switch (0.23). The design cannot
+  reload itself (RECONFIG_N from logic, tried in 0.20–0.22): KEY4 by hand.
 
-Next, in this order: the bench check left in `hardware/bridge-v3/wiring.md`, section 10 (3);
-phase 2's detection log; then the rest of phase 3 (FT4, the other sub-bands in the span, LDPC
-in the FPGA) and phase 4. Replay and regression tests on the board wait
-(decision 18).
+Next, in this order (operator, 2026-12-11):
+
+1. More of the deep FT8 pass in the ft8 design. Left on the S3 a window:
+   fine sync 1.7 s, downsampling 1.7 s, subtraction 1.3 s, FFT 0.7 s;
+   downsampling and the FFT first.
+2. The **multdec** (multi-decoder) design: more slots, the envelope and FSK
+   engines (`MODE-DESIGNS.md`).
+3. TX (a plan of its own).
+
+Later: phase 2's detection log; FT4 and the span's other sub-bands; the
+sstv design; phase 4; the bench checks left in `hardware/bridge-v3/wiring.md`
+(the Dock's current, the LM2596's temperature, the mounting). Replay and
+regression tests on the board wait (decision 18).
 
 ## Goal
 
