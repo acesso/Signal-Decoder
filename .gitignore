@@ -23,6 +23,7 @@ dist/
 
 # firmware compiled artifacts (arduino-cli --output-dir)
 firmware/**/build/
+!firmware/fpga-bridge-v3/build/
 
 # misc
 .DS_Store
