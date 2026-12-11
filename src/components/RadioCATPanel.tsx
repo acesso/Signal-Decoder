@@ -1273,6 +1273,13 @@ function PABiasPanel(props: {
 // factory-reset button — it's disruptive (the bridge drops off Wi-Fi for a
 // few seconds) even though it's not destructive to any stored settings.
 
+/** "12 s", "4 min", "2 h 5 min": how long ago the bridge last heard the radio. */
+function fmtAgo(seconds: number): string {
+  if (seconds < 60) return `${seconds} s`;
+  if (seconds < 3600) return `${Math.floor(seconds / 60)} min`;
+  return `${Math.floor(seconds / 3600)} h ${Math.floor((seconds % 3600) / 60)} min`;
+}
+
 function inputLabel(inp: BridgeInput): string {
   const rate = inp.rateHz > 0 ? `${inp.rateHz / 1000} kHz` : ''
   return [inp.chip, [rate, inp.jack].filter(Boolean).join(', ')].filter(Boolean).join(' — ')
@@ -1877,6 +1884,7 @@ function BridgeStatusPanel(props: {
             <span class="text-[#8b949e]">Radio link</span>
             <span class={s().radioLinked ? 'text-[#3fb950]' : 'text-[#f0883e]'}>
               {s().radioLinked ? 'linked' : 'silent'}
+              {s().radioLastRxSeconds >= 0 && <span class="text-[#8b949e]"> · heard {fmtAgo(s().radioLastRxSeconds)} ago</span>}
             </span>
             <span class="text-[#8b949e]">Connected clients</span>
             <span class="text-[#c9d1d9]">{s().wsClients} / {s().wsMaxClients}</span>

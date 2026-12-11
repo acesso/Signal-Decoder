@@ -50,8 +50,11 @@
     "test:calibration-live": "tsx scripts/calibration-live-test.ts",
     "test:perf": "tsx scripts/perf-testbed.ts",
     "test:pskreporter": "tsx scripts/pskreporter-test-send.ts",
+    "iq:record": "tsx scripts/iq-record.ts",
+    "iq:sd-extract": "tsx scripts/sd-iq-extract.ts",
     "dev:test": "vite --port 3002",
-    "lcd:reference": "sh scripts/lcd-gfx-reference/build.sh"
+    "lcd:reference": "sh scripts/lcd-gfx-reference/build.sh",
+    "build:bridge-decoders": "esbuild firmware/esp32-cat-bridge/web/decoders.ts --bundle --minify --format=iife --global-name=BandDecoders --pure:console.log --pure:console.debug --outfile=firmware/esp32-cat-bridge/spiffs_data/decoders.js && cp public/wasm/ft8.js firmware/esp32-cat-bridge/spiffs_data/ft8lib.js && cp public/wasm/ft8.wasm firmware/esp32-cat-bridge/spiffs_data/ft8lib.wasm"
   },
   "dependencies": {
     "@e04/ft8ts": "^0.0.14",

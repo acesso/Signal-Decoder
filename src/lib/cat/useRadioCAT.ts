@@ -339,9 +339,12 @@ export interface BridgeStatus {
   ip: string;
   wsClients: number;
   wsMaxClients: number;
-  /** Whether the bridge has heard from the radio itself recently — the same
-   *  "RIG:link/silent" signal shown on the bridge's own LCD. */
+  /** Whether the bridge has heard from the radio itself in the last 10 minutes
+   *  (the radio reports by itself, so a good link can be quiet for a while). */
   radioLinked: boolean;
+  /** Seconds since the bridge last heard the radio; -1 when not since it
+   *  started (older bridge firmware without the field: -1 too). */
+  radioLastRxSeconds: number;
   /** Current CAT UART baud rate — one of 9600/19200/38400/57600 (the uSDX
    *  firmware's own CAT_BAUD menu options). Only meaningful if
    *  getBridgeInfo().features includes "cat_baud". */
@@ -1842,7 +1845,9 @@ export function useRadioCAT(): RadioCATControls {
         wifiState: j.wifi_state, ssid: String(j.ssid ?? ''), rssi: j.rssi,
         ip: String(j.ip ?? ''), wsClients: Number(j.ws_clients) || 0,
         wsMaxClients: Number(j.ws_max_clients) || 0,
-        radioLinked: j.radio_linked === true, catBaud: Number(j.cat_baud) || 0,
+        radioLinked: j.radio_linked === true,
+        radioLastRxSeconds: typeof j.radio_last_rx_s === 'number' ? j.radio_last_rx_s : -1,
+        catBaud: Number(j.cat_baud) || 0,
         paSense: j.pa_sense === true, paEmergencyTripped: j.pa_emergency_tripped === true,
         uptimeSeconds: Number(j.uptime_s) || 0,
       };
