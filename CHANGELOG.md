@@ -12,6 +12,16 @@ them into a version section when cutting a release.
 
 ## [Unreleased]
 
+## [0.32.0] - 2026-12-11
+
+Bridge v3: a Tang Primer 20K FPGA in the station (`firmware/fpga-bridge-v3`,
+`doc/plans/bridge-v3/`), with the **band** design 0.26 (the full span, the
+band map, tracking slots) and the **ft8** design 0.27 (three FT8 channels,
+BP and OSD for the deep decoder), switched from the browser; the S3's band
+view with the operator's tracks. Bridge firmware 0.15.0 (S3), web app 0.32.0.
+
+### Added
+
 - Bridge v3 (FPGA design 0.5): the FT8 channel in the FPGA (mixer, CIC,
   FIR to 3.2 kHz, ft8_lib's spectrogram every 80 ms) and its samples
   queued for the S3; the S3's receiver decodes it twice: ft8_lib's quick
@@ -49,8 +59,6 @@ them into a version section when cutting a release.
   LCD's view. The SNR of the deep decoder's messages is now measured
   before the subtraction (no more -30 dB), calibrated against jt9.
   `GET /fpga-view/screen`.
-- Bridge v3 (FPGA design 0.8): no SD recorder on the Tang (a card, if the
-  station gets one, will sit on the S3's board); 14 block RAMs free again.
 - Bridge v3 (FPGA design 0.9): FPGA updates without USB. The FPGA writes
   its own configuration flash; the S3 takes a new image over Wi-Fi
   (`POST /fpga-ota`, `make ota-bridge`), verifies it by CRC, and it starts
@@ -71,22 +79,12 @@ them into a version section when cutting a release.
   app's colours (the same hash), a contrast control (S1 held: range and a
   black level above the noise floor), the waterfall band cleared at each
   layout. `GET /fpga-iq-clip?...&bits=16`.
-- Bridge (S3): big static buffers in PSRAM: 40 KB of internal RAM free
-  instead of ~7 KB, which had made Wi-Fi replies queue for seconds.
-- Bridge (S3): frequencies on the station display and the Nokia LCD in
-  grouped digits (7.074.000), with no k or K.
 - Bridge v3 (FPGA design 0.14, S3): the S3 reads the full-span monitor's
   spectrum (MON_PTR, port 3, no RAM added) and maps the span from it:
   `GET /fpga-monitor` lists the signals with their SNR, how much of the 15 s
   window they are on and their kind (FT8, FT4, carrier...), and the FT8/FT4
   sub-bands. The FPGA image upload sleeps now and then (over a fast link
   it starved core 0's idle task: the task watchdog reset the S3).
-- Bridge (S3): the clock is set at once when SNTP finds it more than 250 ms
-  off (it was slewed at ~16 ms/s: after a reset it kept a time seconds off,
-  and FT8 decoded nothing for minutes). The band map: busy from the short
-  average, the floor at the 20th percentile, each signal's busy share per
-  second of the window (`by_second`), and I/Q image pairs of sub-bands marked
-  (`image`, or `mirrored` when the image rejection is lost).
 - Bridge v3 (FPGA design 0.15, S3): I and Q can be swapped at the FPGA's
   input (CONTROL bit 0), for the ring, the monitor and the FT8 channel; the
   S3 keeps the choice (`POST /fpga-ft8 {"iq_swap":true}`, shown in
@@ -124,13 +122,6 @@ them into a version section when cutting a release.
   out 15 dB lower, FT8 decodes unchanged. Off by default: the band page's
   "Clean radio noise", or `POST /fpga-monitor {"cmc":true}` (saved; CONTROL
   bit 1, CAPS bit 7).
-- Bridge (S3): the FPGA's page moved into the control page's hardware card
-  as the "Tang 20k" block: the running design, its parts and link, I/Q
-  swap, the canceller, the manual VFO, the designs in the flash's slots and
-  Switch (`/mode` now sends there; `mode.html`/`mode.js` replaced by
-  `tang.js`). A "Band view" link next to the FT8 one. The display's event
-  icons fold away (closed by default, remembered per browser), and each
-  card and hardware block has a border colour of its own.
 - Bridge (S3): the band map's digital sub-bands sit on exact edges: a known
   window's own (FT8 on 40 m: 7.074.000-7.077.000, no longer the bins'
   7.073.992-7.077.015), a cluster found elsewhere widened to the whole kHz
@@ -182,28 +173,11 @@ them into a version section when cutting a release.
   carrier from the squared signal, so a PSK31 signal 20-60 Hz off the
   range's centre locks (before, more than a quarter baud off did not, or
   locked half a baud off and read nonsense).
-- Bridge (S3): app uploads no longer reset the S3 part-way (task watchdog,
-  IDLE0): a tracking slot that fell behind while flash writes held the
-  cache caught up on up to 11 s of samples without a pause; now it skips
-  to its last 2.7 s and yields between reads, and the LCD's upload
-  progress is redrawn every 5 % instead of every 4 KB.
-- Bridge (S3): the band view's waterfall no longer clears itself every FT8
-  slot. `GET /fpga-monitor/rows` needed one 64 KB buffer per reply and
-  answered 500 while the deep FT8 decoder held most of the PSRAM; the page
-  read the error text as rows with a different VFO and cleared both
-  waterfalls. The rows now go out one at a time from a buffer made at start,
-  and the page takes only whole replies.
 - Bridge (S3): tracks say "no tracking slots in this FPGA design" (or "no
   FPGA") when the running design has none, instead of an empty state, and
   an FT8 track on the S3 or FPGA engine takes the FT8 channel without them
   (the ft8 design has the channel and LDPC but no slots: its track was
   never scheduled).
-- Bridge (S3): no CAT polling. The uSDX reports its dial by itself, so the
-  S3 only listens: the FT8 dial lock no longer sends `FA;` every second,
-  the station display no longer asks `FA;` every 5 s while no VFO is
-  known, and the transmitter no longer asks `FA;MD;DG;` every 15 s. The
-  dial and mode are still asked when a transmission or an automatic QSO
-  starts, and once at boot.
 - Bridge (S3): the band view shows the running FPGA design under Tracks
   (what it has; "no tracking slots" in the ft8 design) and loads another
   from the FPGA's flash (the copy and check, then KEY4 starts it). The
@@ -234,11 +208,6 @@ them into a version section when cutting a release.
   signals. Capacity counts the FT8 channels. The channel I/Q ring is now
   41 s (was 82) to make room for the new channels' rows, and `/ft8/decodes`
   replies from a fixed buffer.
-- Bridge (S3): FT8 channels go to tracks within reach of the VFO first; a
-  track the VFO has left gets one only when no track in reach wants it
-  (before, a 40 m track held channel 2 while the VFO was on 15 m). On air
-  at 15 m, a second track on 21.074 MHz got its own channel and decoded the
-  same messages as channel 1 in the same windows.
 - Bridge (S3): the band view without the FPGA monitor (the ft8 design) draws
   its waterfall from the S3's own spectrum of the I/Q (`/iq-spectrum`, 4096
   bins, about 10 rows a second), its floor flattened like the monitor's;
@@ -262,12 +231,6 @@ them into a version section when cutting a release.
   side. A ♪ on every card's title, collapsed too, starts and stops listening
   (its slot, else the S3; dimmed out of reach). A click inside a track's range
   on the waterfall opens the track instead of dropping a spot.
-- Bridge (S3): app uploads erase as they write (`OTA_WITH_SEQUENTIAL_WRITES`)
-  and wait 20 ms (two ticks) after each 4 KB, page uploads 20 ms a sector.
-  With the band design the whole-image erase up front (one ~15 s call that
-  leaves core 0 a tick in every 20 ms) starved its idle task into the task
-  watchdog about 20 s in, every try: the monitor's 10 ms poll took every gap.
-  On the band design 0.26 an app upload now goes through in about 20 s.
 - Bridge (S3): listening follows the waterfall. While something is heard, a
   click on another spot, signal or track moves listening to it (a spot keeps
   the mode picked for the last one of its type, a track is heard its own
@@ -287,12 +250,6 @@ them into a version section when cutting a release.
   a slot's I/Q, the zoom, `/fpga-track`) stream through buffers made at
   start, so none fails while the FT8 decoder holds the PSRAM; the pages
   take only whole binary replies.
-- Bridge (S3): `GET /status` `radio_linked` means heard within 10 minutes
-  (the radio reports by itself, so a good link can be quiet), and
-  `radio_last_rx_s` says when; the control page and the web app show it.
-  cJSON allocates in PSRAM first. `GET /tracks` gives `load`, how the stored
-  tracks loaded; a stored list that did not load is tried again and never
-  overwritten.
 - Bridge (S3): the status LCD's LEVELS view shows the I/Q band level: the
   I and Q bars are solid up to their RMS and dashed on to the peak.
 - Bridge v3 (FPGA designs 0.16-0.17, S3): the ring read as a stream (two
@@ -307,6 +264,59 @@ them into a version section when cutting a release.
   `POST /fpga-vfo {"manual_hz":N}` (saved; `GET /fpga-vfo` says which is in
   use). The FT8 channel's tuning, the band map and the station display use
   it; transmitting and PSK spots never do (spots now need the CAT VFO).
+- Bridge v3 (FPGA design 0.13): the full-span monitor, a 4096-point FFT of
+  the whole 96 kHz from the I/Q ring 46.9 times a second (23.4 Hz bins);
+  the station waterfall now comes from it (`wf_core` left the build).
+- Bridge v3 (FPGA design 0.25, the ft8 design): an OSD engine for the deep
+  FT8 decoder (`osd_eng`, bit for bit its model `osd_decode_q`, 6-bit
+  reliabilities, the distances from block-RAM tables): with the LDPC engine
+  and the FT8 channel, OSD takes 0.62 s a window on air instead of 2.0 s on
+  the S3, and the deep pass 8.8 s with no candidate cut.
+- A PSK31/63/125 decoder library (`src/lib/psk`, with tests), built into
+  the bridge's band view (`npm run build:bridge-decoders`).
+- Scripts: `npm run iq:record` (the S3's raw I/Q from `/iq-raw` to a 24-bit
+  WAV + JSON) and `npm run iq:sd-extract` (FPGA SD sessions to WAV + JSON).
+- Bridge v3 FPGA tools in TypeScript: the table generators (`tools/gen_*.ts`,
+  `remez.ts` for the FT8 channel's FIR), `fs2bin.ts`, `ft8q_wav.ts` and the
+  `tb_trk` check, run with the repository's `tsx`; their output is byte for
+  byte what the Python ones made.
+
+### Changed
+
+- Bridge (S3): big static buffers in PSRAM: 40 KB of internal RAM free
+  instead of ~7 KB, which had made Wi-Fi replies queue for seconds.
+- Bridge (S3): frequencies on the station display and the Nokia LCD in
+  grouped digits (7.074.000), with no k or K.
+- Bridge (S3): the clock is set at once when SNTP finds it more than 250 ms
+  off (it was slewed at ~16 ms/s: after a reset it kept a time seconds off,
+  and FT8 decoded nothing for minutes). The band map: busy from the short
+  average, the floor at the 20th percentile, each signal's busy share per
+  second of the window (`by_second`), and I/Q image pairs of sub-bands marked
+  (`image`, or `mirrored` when the image rejection is lost).
+- Bridge (S3): the FPGA's page moved into the control page's hardware card
+  as the "Tang 20k" block: the running design, its parts and link, I/Q
+  swap, the canceller, the manual VFO, the designs in the flash's slots and
+  Switch (`/mode` now sends there; `mode.html`/`mode.js` replaced by
+  `tang.js`). A "Band view" link next to the FT8 one. The display's event
+  icons fold away (closed by default, remembered per browser), and each
+  card and hardware block has a border colour of its own.
+- Bridge (S3): no CAT polling. The uSDX reports its dial by itself, so the
+  S3 only listens: the FT8 dial lock no longer sends `FA;` every second,
+  the station display no longer asks `FA;` every 5 s while no VFO is
+  known, and the transmitter no longer asks `FA;MD;DG;` every 15 s. The
+  dial and mode are still asked when a transmission or an automatic QSO
+  starts, and once at boot.
+- Bridge (S3): FT8 channels go to tracks within reach of the VFO first; a
+  track the VFO has left gets one only when no track in reach wants it
+  (before, a 40 m track held channel 2 while the VFO was on 15 m). On air
+  at 15 m, a second track on 21.074 MHz got its own channel and decoded the
+  same messages as channel 1 in the same windows.
+- Bridge (S3): `GET /status` `radio_linked` means heard within 10 minutes
+  (the radio reports by itself, so a good link can be quiet), and
+  `radio_last_rx_s` says when; the control page and the web app show it.
+  cJSON allocates in PSRAM first. `GET /tracks` gives `load`, how the stored
+  tracks loaded; a stored list that did not load is tried again and never
+  overwritten.
 - Bridge (S3): the band map retuned for working I/Q: the floor per 1.5 kHz
   block (it falls ~40 dB from the centre: 6 kHz blocks read a false signal
   across the centre), held within 2.25 dB of its neighbours so a crowded band
@@ -315,9 +325,31 @@ them into a version section when cutting a release.
   marked `image` when that is 15 dB or more stronger. The I/Q correction of
   `/iq-config` is saved; the core dump is saved again after a crash (the I2S
   interrupt in IRAM).
-- Bridge v3 (FPGA design 0.13): the full-span monitor, a 4096-point FFT of
-  the whole 96 kHz from the I/Q ring 46.9 times a second (23.4 Hz bins);
-  the station waterfall now comes from it (`wf_core` left the build).
+
+### Removed
+
+- Bridge v3 (FPGA design 0.8): no SD recorder on the Tang (a card, if the
+  station gets one, will sit on the S3's board); 14 block RAMs free again.
+
+### Fixed
+
+- Bridge (S3): app uploads no longer reset the S3 part-way (task watchdog,
+  IDLE0): a tracking slot that fell behind while flash writes held the
+  cache caught up on up to 11 s of samples without a pause; now it skips
+  to its last 2.7 s and yields between reads, and the LCD's upload
+  progress is redrawn every 5 % instead of every 4 KB.
+- Bridge (S3): the band view's waterfall no longer clears itself every FT8
+  slot. `GET /fpga-monitor/rows` needed one 64 KB buffer per reply and
+  answered 500 while the deep FT8 decoder held most of the PSRAM; the page
+  read the error text as rows with a different VFO and cleared both
+  waterfalls. The rows now go out one at a time from a buffer made at start,
+  and the page takes only whole replies.
+- Bridge (S3): app uploads erase as they write (`OTA_WITH_SEQUENTIAL_WRITES`)
+  and wait 20 ms (two ticks) after each 4 KB, page uploads 20 ms a sector.
+  With the band design the whole-image erase up front (one ~15 s call that
+  leaves core 0 a tick in every 20 ms) starved its idle task into the task
+  watchdog about 20 s in, every try: the monitor's 10 ms poll took every gap.
+  On the band design 0.26 an app upload now goes through in about 20 s.
 
 ## [0.31.0] - 2026-11-05
 
