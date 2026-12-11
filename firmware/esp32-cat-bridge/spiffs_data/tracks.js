@@ -9,7 +9,7 @@ const TTYPES = ['ft8', 'ft4', 'js8', 'wspr', 'ssb', 'cw', 'rtty', 'mfsk', 'psk',
 const DIGI = ['ft8', 'ft4', 'js8', 'wspr'];                 // sub-bands: whole kHz
 const BROWSER_TYPES = ['ft8', 'ft4', 'cw', 'rtty', 'mfsk', 'psk', 'sstv'];  // engines.js
 let tracks = [], tEngines = { s3: false, fpga: false }, tCap = null, tracksSeen = false;   // tCap: /tracks capacity
-let openId = 0;
+let openId = 0, tHide = false;                               // tHide: the cards out of the I/Q span hidden
 
 const trackById = id => tracks.find(t => t.id === id);
 function trackInfo(id) {                                     // selInfo() for an open track
@@ -119,7 +119,11 @@ function cardHead(t) {
 }
 function renderCards() {
   const box = $('cards');
-  $('t-count').textContent = tracksSeen ? `· ${tracks.length}` : '';
+  const nOut = tracks.filter(t => t.out).length;
+  $('t-count').textContent = tracksSeen ? `· ${tracks.length}${nOut ? ` (${nOut} out of the span)` : ''}` : '';
+  $('t-hide-l').hidden = !nOut && !tHide;
+  $('t-outn').textContent = nOut === 1 ? 'one' : nOut;
+  $('t-hide').checked = tHide;
   renderCap();
   if (!tracksSeen) return;
   if (box.contains($('panel')) && !trackById(openId)) panelHome();
@@ -143,6 +147,9 @@ function renderCards() {
     if (prev ? prev.nextSibling !== el : box.firstChild !== el) prev ? prev.after(el) : box.prepend(el);
     prev = el;
     el.style.setProperty('--c', kindOf(t.type).c);
+    el.classList.toggle('out', !!t.out);
+    el.title = t.out ? 'Out of the I/Q span (the VFO moved away): no slot and no decoder until it comes back' : '';
+    el.hidden = tHide && !!t.out && t.id !== openId;          // the open one stays
     const head = cardHead(t);
     if (el.firstChild.dataset.h !== head) { el.firstChild.innerHTML = head; el.firstChild.dataset.h = head; }
     const open = t.id === openId;
@@ -401,7 +408,7 @@ wfWrap.addEventListener('click', e => { if (performance.now() - tJustDrew < 300)
 // ── the user's settings, in this browser (view, contrast, speed, volume, kinds shown) ──
 function saveSettings() {
   try {
-    localStorage.setItem('band.settings', JSON.stringify({ contrast: $('contrast').value, speed: $('speed').value, images: $('images').checked, vol, kinds: [...shown] }));
+    localStorage.setItem('band.settings', JSON.stringify({ contrast: $('contrast').value, speed: $('speed').value, images: $('images').checked, vol, kinds: [...shown], hideOut: tHide }));
   } catch (e) { }
 }
 function loadSettings() {
@@ -412,10 +419,12 @@ function loadSettings() {
   if (s.speed && [...$('speed').options].some(o => o.value === s.speed)) { $('speed').value = s.speed; every = +s.speed; }
   if (typeof s.images === 'boolean') $('images').checked = s.images;
   if (typeof s.vol === 'number') vol = s.vol;
+  if (typeof s.hideOut === 'boolean') tHide = s.hideOut;
   if (Array.isArray(s.kinds)) {
     shown.clear(); for (const k of s.kinds) if (KINDS[k]) shown.add(k);
     for (const c of $('kinds').children) c.classList.toggle('off', !shown.has(c.dataset.k));
   }
 }
 
+$('t-hide').onchange = () => { tHide = $('t-hide').checked; renderCards(); saveSettings(); };
 addEventListener('DOMContentLoaded', pollTracks);

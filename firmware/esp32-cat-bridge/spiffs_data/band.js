@@ -999,7 +999,7 @@ async function listenStart(slot, k, mode) {
              taps: listenTaps(s.rate, mode), up: upTaps(L),
              hr: new Float32Array(NTAP), hi: new Float32Array(NTAP), hp: 0,   // the band-pass's history
              ua: new Float32Array(16), phase: 0, env: 1e-4, next: null, playAt: 0, gen: 0 };
-  listenLabel();
+  listenLabel(); renderCards();                              // the cards' ♪ / ■ at once
   if (slot === 's3') listenS3(listen, Math.round((k.lo + k.hi) / 2 - vfo));
   else listenPoll(listen);
 }
@@ -1028,7 +1028,7 @@ function listenStop(keepPb) {
   if (listen.ws) { const w = listen.ws; listen.ws = null; w.onclose = null; w.close(); if (!keepPb) post('/iq-config', { pb_gain_db: 0 }); }
   listen.ctx.close();
   listen = null;
-  listenLabel();
+  listenLabel(); renderCards();
 }
 function listenLabel() {
   const pt = $('p-track'), b = $('p-listen');
@@ -1125,8 +1125,26 @@ wfEl.addEventListener('click', e => {
   if (drag && drag.moved) return;
   const x = e.offsetX * W / wfEl.clientWidth, k = sigAtWf(x);
   const t = trackAtRf(vfo + offAt(x));                       // a track's range opens the track, never a spot in it
+  const was = listen;                                        // listening: the click takes it along
   select(t ? { track: t.id } : k ? { id: k.id } : { spot: Math.round(vfo + offAt(x)), kind: sel && sel.spot ? sel.kind : undefined });
+  if (was) listenFollow(was);
 });
+// listening moves to what a waterfall click selected: a spot keeps the mode picked for the last one of
+// its type, a track is heard its own way; out of reach, it stops
+function listenFollow(was) {
+  const k = selInfo();
+  if (!k || listen !== was) return;
+  const now = k.track ? { track: k.track.id } : sel;
+  if (JSON.stringify(now) === JSON.stringify(was.sel)) return;   // the same one again
+  const s = track && track.active && !k.spot ? slotFor(k) : null;
+  if (!s && Math.abs((k.lo + k.hi) / 2 - vfo) > 46000) {
+    listenStop(); listenErr = 'Stopped: out of reach to listen (±46 kHz of the VFO)'; listenLabel();
+    setTimeout(() => { if (!listen && listenErr.startsWith('Stopped')) { listenErr = ''; listenLabel(); } }, 4000);
+    return;
+  }
+  const mode = k.spot && was.k.spot && was.k.kind === k.kind ? was.mode : k.track ? listenModeOf(k) : modeFor(k);
+  listenStart(s ? s.slot : 's3', k, mode);
+}
 // the whole span: a double-click on the scale (on the waterfall, two quick spot clicks would reset it)
 topEl.addEventListener('dblclick', () => { view = { c: 0, span: 96000 }; clampView(); redrawWf(); drawSpec(); drawTop(); drawOv(); });
 // the wheel: one zoom step per wheel notch (~40 px of scroll, added up), so a touchpad's small nudges

@@ -91,6 +91,9 @@ button.tlis { border: 1px solid var(--border); border-radius: 4px; background: n
 button.tlis:hover { color: var(--fg); border-color: var(--fg2); }
 button.tlis.on { color: var(--mark); border-color: var(--mark); }
 button.tlis.far { opacity: .4; }
+.tcard.out { opacity: .45; filter: grayscale(1); }
+.tcard.out.open { opacity: .8; }
+#t-hide-l[hidden] { display: none !important; }
 .chips.spot { margin: 2px 0 10px; }
 .chip.slis { --c: var(--mark); }
 .chip.slis.on { background: var(--mark); color: #fff; }
@@ -216,6 +219,7 @@ tbody tr.img td { color: var(--muted); }
       <h2>Tracks <span id="t-count" style="text-transform:none;font-weight:500"></span></h2>
       <div id="t-cap" class="sub" style="margin:-4px 0 6px"></div>
       <div id="t-design" class="sub" style="margin:-2px 0 8px"></div>
+      <label id="t-hide-l" class="sub" hidden style="display:block;margin:-4px 0 8px"><input type="checkbox" id="t-hide"> Hide the <span id="t-outn"></span> out of the I/Q span</label>
       <div id="t-msg" class="note"></div>
       <div id="cards"></div>
       <div class="hint">Shift-drag across the waterfall to draw a track; or Track it on a signal or a spot. Kept on the bridge.</div>

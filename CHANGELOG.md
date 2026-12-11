@@ -267,6 +267,17 @@ them into a version section when cutting a release.
   With the band design the whole-image erase up front (one ~15 s call that
   leaves core 0 a tick in every 20 ms) starved its idle task into the task
   watchdog about 20 s in, every try: the monitor's 10 ms poll took every gap.
+  On the band design 0.26 an app upload now goes through in about 20 s.
+- Bridge (S3): listening follows the waterfall. While something is heard, a
+  click on another spot, signal or track moves listening to it (a spot keeps
+  the mode picked for the last one of its type, a track is heard its own
+  way); out of reach it stops and the header says why.
+- Bridge (S3): tracks out of the I/Q span (more than 46 kHz from the VFO; an
+  FT8 track on the FT8 channel: its dial out of the channel's reach) give up
+  their tracking slot, S3 decoder and FT8 channel, on the bridge with no
+  page open, and get them back when the VFO returns (an S3 decoder starts
+  afresh). `GET /tracks` marks them `"out":true`; the band view greys their
+  cards and has "Hide the N out of the I/Q span"; browser decoders stop too.
 - Bridge (S3): listening without a tracking slot. A signal or track with no
   slot (a design without them, or all four busy) gets Listen in its panel,
   played from the S3's own passband (`/iq-passband`, one signal at a time);

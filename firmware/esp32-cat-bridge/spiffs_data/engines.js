@@ -146,7 +146,7 @@ function enginesSync() {
     r.t = t; r.wantDec = dec; r.wantRec = t.record;
     const cfg = [t.type, t.lo, t.hi, JSON.stringify(t.decoder.opts || {})].join();
     if (r.cfg !== cfg) { r.cfg = cfg; r.chain = null; }
-    if (!dec) r.chain = null;
+    if (!dec || t.out) r.chain = null;              // out of the I/Q span: its decoder goes too
     if (!t.record && r.rec) recFlush(r);
     const s = trackSlot(t), slot = s ? s.slot : -1;
     if (slot !== r.slot) { r.slot = slot; r.next = null; r.chain = null; }

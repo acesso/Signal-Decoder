@@ -14,7 +14,7 @@
 // RTTY's reverse, PSK's rate, the SSTV mode (engines.js; the S3's decoders read the CW, RTTY and PSK ones).
 //
 //   GET  /tracks   {"tracks":[{"id","title","origin","type","lo","hi","active","follow","skip",
-//                   "decoder":{"on","engine","opts":{}},"record","listen","slot","state"}],
+//                   "decoder":{"on","engine","opts":{}},"record","listen","slot","state","out"}],
 //                   "engines":{"s3":bool,"fpga":bool},   (the FT8 channel; with LDPC)
 //                   "capacity":{"slots":{"used","max"},"s3":{"used","max","types"},
 //                               "ft8":{"used","max","track"},"fpga":{"used","max","types"}},
@@ -48,7 +48,8 @@ typedef struct {
 void tracks_start(void);
 /** The tracks, in the user's order. */
 int tracks_copy(track_t *out, int max);
-/** What the slots' scheduler made of a track: its slot (-1 none) and a line for the page. */
-void tracks_set_runtime(uint16_t id, int slot, const char *state);
+/** What the slots' scheduler made of a track: its slot (-1 none), a line for the page, and whether
+ *  the I/Q span leaves it out (the VFO moved away: no slot, no decoder; GET "out":true). */
+void tracks_set_runtime(uint16_t id, int slot, const char *state, bool out);
 /** An FT8-family type (a 3 kHz sub-band above a dial). */
 bool tracks_type_ft(const char *type);

@@ -22,7 +22,7 @@
 static const char *TAG = "tracks";
 #define NVS_KEY "tracks"
 
-typedef struct { int8_t slot; char state[64]; } rt_t;
+typedef struct { int8_t slot; bool out; char state[64]; } rt_t;
 
 static track_t s_t[TRACKS_MAX];
 static rt_t s_rt[TRACKS_MAX];
@@ -49,10 +49,10 @@ int tracks_copy(track_t *out, int max) {
     return n;
 }
 
-void tracks_set_runtime(uint16_t id, int slot, const char *state) {
+void tracks_set_runtime(uint16_t id, int slot, const char *state, bool out) {
     xSemaphoreTake(s_mu, portMAX_DELAY);
     for (int i = 0; i < s_n; i++)
-        if (s_t[i].id == id) { s_rt[i].slot = (int8_t)slot; snprintf(s_rt[i].state, sizeof s_rt[i].state, "%s", state); break; }
+        if (s_t[i].id == id) { s_rt[i].slot = (int8_t)slot; s_rt[i].out = out; snprintf(s_rt[i].state, sizeof s_rt[i].state, "%s", state); break; }
     xSemaphoreGive(s_mu);
 }
 
@@ -75,7 +75,10 @@ static cJSON *to_json(const track_t *t, const rt_t *rt) {
     cJSON_AddItemToObject(d, "opts", op ? op : cJSON_CreateObject());
     cJSON_AddBoolToObject(o, "record", t->rec);
     if (t->listen[0]) cJSON_AddStringToObject(o, "listen", t->listen);
-    if (rt) { cJSON_AddNumberToObject(o, "slot", rt->slot); cJSON_AddStringToObject(o, "state", rt->state); }
+    if (rt) {
+        cJSON_AddNumberToObject(o, "slot", rt->slot); cJSON_AddStringToObject(o, "state", rt->state);
+        if (rt->out) cJSON_AddBoolToObject(o, "out", true);
+    }
     return o;
 }
 
