@@ -5,16 +5,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>uSDX CAT bridge</title>
 <link rel="stylesheet" href="/style.css">
+<script src="/panels.js" defer></script>
 <link rel="icon" href="data:,">
 </head>
 <body>
-<h1>uSDX CAT bridge <span id="board-badge" class="board-badge" hidden></span></h1>
+<h1>uSDX CAT bridge <span id="board-badge" class="board-badge" hidden></span> <button type="button" class="layout-reset" data-layout-reset>Reset layout</button></h1>
 <p data-feature="ft8_rx"><a href="/ft8">FT8 receiver &rarr;</a> decodes, charts and stations heard by the bridge itself</p>
 <p data-feature="fpga_link"><a href="/band">Band view &rarr;</a> the FPGA's full-span waterfall, the band map, tracking and listening</p>
 
-<div class="layout">
-  <div class="col col-side">
-    <section id="pa-card" class="card pa-card">
+<div class="layout" data-panels="bridge">
+  <div class="col col-side" data-zone="side">
+    <section id="pa-card" class="card pa-card" data-panel>
       <h2>PA safety</h2>
       <dl id="pa-list">
         <dt>PA sense</dt><dd id="pa-sense">&hellip;</dd>
@@ -29,7 +30,7 @@
       re-enable &mdash; confirm that yourself first.</p>
     </section>
 
-    <section id="status-card" class="card">
+    <section id="status-card" class="card" data-panel>
       <h2>Status</h2>
       <dl id="status-list">
         <dt>Board</dt><dd id="s-board" class="board-name">&hellip;</dd>
@@ -45,7 +46,7 @@
       <button id="refresh-btn" type="button">Refresh</button>
     </section>
 
-    <section id="wifi-card" class="card">
+    <section id="wifi-card" class="card" data-panel>
       <h2>Wi-Fi network</h2>
       <form id="wifi-form">
         <label for="wifi-ssid">SSID</label>
@@ -65,7 +66,7 @@
       <code>192.168.4.1</code> so you can fix it here again.</p>
     </section>
 
-    <section id="radio-fw-card" class="card">
+    <section id="radio-fw-card" class="card" data-panel>
       <h2>Radio firmware</h2>
       <dl class="radio-fw-dl"><dt>Running</dt><dd id="radio-fw-version">&mdash;</dd></dl>
       <input id="radio-fw-file" type="file" accept=".hex">
@@ -80,12 +81,12 @@
       fails part-way the radio needs the ISP cable.</p>
     </section>
 
-    <section id="reset-card" class="card">
+    <section id="reset-card" class="card" data-panel>
       <h2>Restart bridge</h2>
       <button id="reset-btn" type="button" class="danger">Restart now</button>
     </section>
 
-    <section id="system-card" class="card">
+    <section id="system-card" class="card" data-panel>
       <h2>System</h2>
       <div class="audio-input-row" data-feature="alc_control">
         <span class="audio-input-label">ALC</span>
@@ -170,8 +171,8 @@
     </section>
   </div>
 
-  <div class="col col-main">
-    <section id="audio-tools-card" class="card card-wide" data-feature="audio">
+  <div class="col col-main" data-zone="main" data-grid>
+    <section id="audio-tools-card" class="card card-wide pwide" data-panel data-feature="audio">
       <div class="cat-header">
         <h2 title="Listen to the radio and check what the bridge sends to it: spectrum bars, waterfall, scope and stats per channel. The blue dashed line marks the estimated passband roll-off (~-6 dB): watch it while adjusting the interface board&#39;s RC trimpots.">Audio tools <span class="info">ⓘ</span></h2>
       </div>
@@ -328,7 +329,7 @@
       </div>
     </section>
 
-    <section id="hardware-card" class="card" data-feature="audio">
+    <section id="hardware-card" class="card" data-panel data-feature="audio">
       <div class="cat-header">
         <h2 title="The bridge&#39;s converters, grouped by input and output. Changes apply immediately and are saved, except where a reboot is noted.">Hardware settings <span class="info">ⓘ</span></h2>
       </div>
@@ -491,7 +492,7 @@
 
     </section>
 
-    <section id="iq-spectrum-card" class="card" data-feature="input_mode_select|iq_spectrum">
+    <section id="iq-spectrum-card" class="card" data-panel data-feature="input_mode_select|iq_spectrum">
       <div class="cat-header">
         <h2>I/Q spectrum</h2>
         <span id="iq-spectrum-readout" class="quality-readout">inactive</span>
@@ -552,7 +553,7 @@
       </div>
     </section>
 
-    <section id="diag-card" class="card" data-feature="audio_mic_sniff">
+    <section id="diag-card" class="card" data-panel data-feature="audio_mic_sniff">
       <div class="cat-header">
         <h2>Diagnostic &mdash; live audio test</h2>
         <span id="live-readout" class="quality-readout">idle</span>
@@ -587,7 +588,7 @@
       </div>
     </section>
 
-    <section id="tx-cache-card" class="card" data-feature="tx_buffer_playback">
+    <section id="tx-cache-card" class="card" data-panel data-feature="tx_buffer_playback">
       <div class="cat-header">
         <h2>TX cache</h2>
         <span id="tx-cache-readout" class="quality-readout">&mdash;</span>
@@ -616,7 +617,7 @@
       post-key time, then <code>RX;</code> &mdash; Stop and any error always send <code>RX;</code>.</p>
     </section>
 
-    <section id="cat-card" class="card">
+    <section id="cat-card" class="card pwide" data-panel>
       <div class="cat-header">
         <h2>CAT monitor</h2>
         <div class="cat-header-controls">

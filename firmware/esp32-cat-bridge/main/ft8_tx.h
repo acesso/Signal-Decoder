@@ -75,8 +75,10 @@ bool ft8_tx_set_diag(bool on);
 bool ft8_tx_radio_keyed(void);
 /** The radio's mode as it last said (MD digit, 2 = USB), -1 unknown. */
 int ft8_tx_radio_mode(void);
-/** The station (POST /ft8/station): call 12 bytes, grid 5. */
+/** The station (POST /ft8/station): call 12 bytes, grid 5 (its first 4 characters, as on air). */
 void ft8_tx_station(char *call, char *grid);
+/** The station's locator as saved, 4 or 6 characters (grid 7 bytes): PSK Reporter's receiver record. */
+void ft8_tx_locator(char *grid);
 /** Moves the radio's dial to hz (1-30 MHz) over CAT, without waiting for the
  *  read-back: NULL, or why not (transmitting). */
 const char *ft8_tx_set_dial(long hz);

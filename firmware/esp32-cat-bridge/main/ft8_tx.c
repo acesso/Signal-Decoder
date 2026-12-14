@@ -2,6 +2,7 @@
 
 #include <math.h>
 #include <stdatomic.h>
+#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -629,6 +630,8 @@ void ft8_tx_station(char *call, char *grid) {
     strlcpy(grid, s_grid, 5);
 }
 
+void ft8_tx_locator(char *grid) { strlcpy(grid, s_grid, 7); }
+
 static esp_err_t tx_post(httpd_req_t *req) {
     char body[256] = { 0 };
     httpd_req_recv(req, body, req->content_len < sizeof(body) - 1 ? req->content_len : sizeof(body) - 1);
@@ -741,7 +744,12 @@ static esp_err_t station_post(httpd_req_t *req) {
         bridge_settings_set_str(NVS_CALL, s_call);
     }
     if (json_str(body, "grid", grid, sizeof(grid))) {
-        grid[4] = '\0';  // 4 characters on air
+        // the locator, 4 or 6 characters (AA00 or AA00aa): 4 on air, all 6 to PSK Reporter
+        size_t n = strlen(grid);
+        for (size_t i = 0; i < n; i++) grid[i] = i < 4 ? toupper((unsigned char)grid[i]) : tolower((unsigned char)grid[i]);
+        bool ok = (n == 4 || n == 6) && grid[0] >= 'A' && grid[0] <= 'R' && grid[1] >= 'A' && grid[1] <= 'R' && isdigit((unsigned char)grid[2]) &&
+                  isdigit((unsigned char)grid[3]) && (n == 4 || (grid[4] >= 'a' && grid[4] <= 'x' && grid[5] >= 'a' && grid[5] <= 'x'));
+        if (n && !ok) return send_error(req, "400 Bad Request", "not a locator (AA00 or AA00aa)");
         strlcpy(s_grid, grid, sizeof(s_grid));
         bridge_settings_set_str(NVS_GRID, s_grid);
     }

@@ -21,7 +21,9 @@ The `bridge_top` designs share `build/bridge_common.tcl`; each one's
 
 ```sh
 make sim              # Icarus Verilog testbenches (sim/), must print PASS
-make -C model         # PC tools: model/build/ft8_survey (phase A decode counts)
+make -C model         # PC tools: model/build/ft8_survey (phase A decode counts), ft4_dec
+                      # (the S3's FT4 decoder on FT4Q slots, GET /ft4/iq: ft4_dec [-v] files...,
+                      # against jt9's decodes in file.jt9 when there is one)
 make lint             # Verilator -Wall
 make build            # both bitstreams with Gowin EDA Education, headless
 make load-pinfinder   # load into the FPGA's SRAM over the Dock's USB-JTAG

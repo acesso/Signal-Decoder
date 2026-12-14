@@ -19,6 +19,7 @@
 #include "fpga_ldpc.h"
 #include "fpga_monitor.h"
 #include "ft8_rx.h"
+#include "ft4_rx.h"
 #include "time_sync.h"
 #include "track_dec.h"
 #include "tracks.h"
@@ -373,21 +374,29 @@ static void slot_take(int k, const track_t *t, int32_t hz, int rate) {
 static int s_slots_used;
 static uint16_t s_ft8_track;
 static uint16_t s_ft8_ch[4];                                  // each FT8 channel's track (design 0.27: 3 channels)
+static bool s_ft4_ch[4];                                      // its track is FT4 (ft4_rx.c decodes it)
 void fpga_track_capacity(int *slots_used, int *slots_max, uint16_t *ft8_track) {
     *slots_used = s_slots_used; *slots_max = s_active ? NSLOT : 0; *ft8_track = s_ft8_track;   // none in a design without them
 }
+uint16_t fpga_track_ft4_track(int ch) { return ch > 0 && ch < 4 && s_ft4_ch[ch] ? s_ft8_ch[ch] : 0; }
 int fpga_track_ft8_channels(uint16_t *tracks, int max) {
     int n = fpga_ft8_channels();
     if (n > 4) n = 4;
     for (int k = 0; k < n && k < max; k++) tracks[k] = s_ft8_ch[k];
     return n;
 }
+// an FT4 track decoding on the S3: on an FT8 channel past the first (ft4_rx.c reads its samples)
+static bool ft4_s3(const track_t *t) { return !strcmp(t->type, "ft4") && t->dec && t->engine == TRACK_ENG_S3; }
+// a track on an FT8 channel: FT8 decoding on the S3 or the FPGA, or FT4 on the S3
+static bool on_ft8_channel(const track_t *t) {
+    return (!strcmp(t->type, "ft8") && t->dec && t->engine != TRACK_ENG_BROWSER) || ft4_s3(t);
+}
+
 // a track the I/Q span does not reach (the VFO moved away): no slot, no decoder, no FT8 channel. Its
-// middle within ±46 kHz of the VFO; an FT8 track on the FT8 channel: its dial within the channel's reach
+// middle within ±46 kHz of the VFO; a track on an FT8 channel: its dial within the channel's reach
 static bool track_out(const track_t *t, uint32_t vfo) {
     if (!vfo) return false;                                  // no VFO yet: nothing to rule out
-    bool ft8ch = !strcmp(t->type, "ft8") && t->dec && t->engine != TRACK_ENG_BROWSER;
-    if (ft8ch) return !fpga_ft8_in_reach(t->lo);
+    if (on_ft8_channel(t)) return !fpga_ft8_in_reach(t->lo);
     int32_t c = (int32_t)((t->lo + t->hi) / 2) - (int32_t)vfo;
     return c < -46000 || c > 46000;
 }
@@ -407,7 +416,8 @@ static void tracks_alloc(void) {
     static uint16_t ft8_owner;
     // the FT8 channels: the first (its samples feed the deep pass, the FPGA engine runs there) to the
     // first FT8 track on the FPGA engine, else the first on the S3; the others (design 0.27) in order.
-    // Only tracks in reach of the VFO: one the VFO left frees its channel
+    // FT4 tracks on the S3 only past the first (channel 1 is the FT8 receiver's). Only tracks in reach
+    // of the VFO: one the VFO left frees its channel
     int nch = fpga_ft8_channels(), nc = nch < 1 ? 1 : nch > 4 ? 4 : nch;
     uint16_t chan[4] = { 0 };
     for (int i = 0; i < s_ntr && !chan[0]; i++)
@@ -415,11 +425,14 @@ static void tracks_alloc(void) {
             chan[0] = s_tr[i].id;
     for (int i = 0; i < s_ntr; i++) {
         const track_t *t = &s_tr[i];
-        if (out[i] || strcmp(t->type, "ft8") || !t->dec || t->engine == TRACK_ENG_BROWSER) continue;
+        if (out[i] || !on_ft8_channel(t)) continue;
         bool has = false;
         for (int k = 0; k < nc; k++) has |= chan[k] == t->id;
-        for (int k = 0; k < nc && !has; k++) if (!chan[k]) { chan[k] = t->id; break; }
+        for (int k = ft4_s3(t) ? 1 : 0; k < nc && !has; k++) if (!chan[k]) { chan[k] = t->id; break; }
     }
+    bool ft4ch[4] = { false };
+    for (int k = 1; k < nc; k++)
+        for (int i = 0; i < s_ntr; i++) if (chan[k] && s_tr[i].id == chan[k]) ft4ch[k] = ft4_s3(&s_tr[i]);
     uint16_t owner = chan[0];
     if (owner != ft8_owner) {                                 // a new FT8 track on the S3/FPGA: the receiver on it
         ft8_owner = owner;
@@ -434,7 +447,7 @@ static void tracks_alloc(void) {
         int32_t c = vfo ? (int32_t)((t->lo + t->hi) / 2) - (int32_t)vfo : 0;
         int rate = rate_for(t);
         for (int k = 0; k < NSLOT; k++) if (s_slot[k].on && s_slot[k].track == t->id) slot = k;
-        bool ft8ch = t->dec && t->engine != TRACK_ENG_BROWSER && !s3dec;   // on the FT8 channel: no slot needed
+        bool ft8ch = on_ft8_channel(t);                       // on an FT8 channel: no slot needed
         if (out[i]) { slot = -1; snprintf(st, sizeof st, "out of the I/Q span (±46 kHz of the VFO)"); }
         else if (!want) { slot = -1; snprintf(st, sizeof st, "idle"); }
         else if (!s_active) { slot = -1; snprintf(st, sizeof st, "%s", ft8ch ? "" : vfo && (c < -46000 || c > 46000)
@@ -470,8 +483,14 @@ static void tracks_alloc(void) {
             int k = -1;
             for (int j = 0; j < 4; j++) if (chan[j] == t->id) k = j;
             char why[64];
+            const bool ft4 = ft4_s3(t);
             if (!fpga_ft8_active()) snprintf(why, sizeof why, "no FT8 channel in this design");
-            else if (k < 0) snprintf(why, sizeof why, nch > 1 ? "all %d FT8 channels in use" : "the FT8 channel is on another track", nch);
+            else if (ft4 && nch < 2) snprintf(why, sizeof why, "FT4 needs the ft8 design (channels 2 and 3)");
+            else if (k < 0) snprintf(why, sizeof why, ft4 ? "FT8 channels 2 and 3 in use" : nch > 1 ? "all %d FT8 channels in use"
+                                                                                     : "the FT8 channel is on another track", nch);
+            else if (ft4 && !ft4_rx_is_on()) snprintf(why, sizeof why, "the FT4 receiver is off");
+            else if (ft4 && fpga_ft8_channel_out(k)) snprintf(why, sizeof why, "FT8 channel %d: out of reach", k + 1);
+            else if (ft4) snprintf(why, sizeof why, "FT8 channel %d · S3 FT4 decode%s", k + 1, ft4_rx_deep() ? " (quick + deep)" : "");
             else if (!ft8_rx_is_on()) snprintf(why, sizeof why, "the FT8 receiver is off");
             else if (fpga_ft8_channel_out(k)) snprintf(why, sizeof why, "FT8 channel %d: out of reach", k + 1);
             else if (k > 0) snprintf(why, sizeof why, "FT8 channel %d · S3 quick decode%s", k + 1,
@@ -486,6 +505,8 @@ static void tracks_alloc(void) {
     for (int k = 0; k < NSLOT; k++) s_slots_used += keep[k];
     s_ft8_track = owner;
     memcpy(s_ft8_ch, chan, sizeof s_ft8_ch);
+    memcpy(s_ft4_ch, ft4ch, sizeof s_ft4_ch);
+    if (ft4ch[1] || ft4ch[2] || ft4ch[3]) ft4_rx_need();
     uint32_t dial = 0;
     for (int i = 0; i < s_ntr; i++) if (s_tr[i].id == owner) dial = s_tr[i].lo;
     fpga_ft8_set_track_dial(dial);

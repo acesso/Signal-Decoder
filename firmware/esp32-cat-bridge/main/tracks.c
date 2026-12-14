@@ -123,7 +123,10 @@ static bool from_json(track_t *t, const cJSON *o, const char **err) {
         }
     }
     if (t->engine == TRACK_ENG_FPGA && strcmp(t->type, "ft8")) { *err = "the fpga engine decodes FT8 only"; return false; }
-    if (t->engine == TRACK_ENG_S3 && strcmp(t->type, "ft8") && !track_dec_type(t->type)) { *err = "the s3 engine decodes FT8, CW, RTTY and PSK"; return false; }
+    if (t->engine == TRACK_ENG_S3 && strcmp(t->type, "ft8") && strcmp(t->type, "ft4") && !track_dec_type(t->type)) {
+        *err = "the s3 engine decodes FT8, FT4, CW, RTTY and PSK";
+        return false;
+    }
     if (!t->title[0]) snprintf(t->title, sizeof t->title, "%s %.3f", t->type, t->lo / 1e6);
     return true;
 }
@@ -180,12 +183,15 @@ static esp_err_t send_list(httpd_req_t *req) {
     uint16_t ft8_track;
     fpga_track_capacity(&slots, &slots_max, &ft8_track);
     bool ft8_on_fpga = false;
+    uint16_t s3ids[TRACKS_MAX];                               // the tracks on the S3's CW, RTTY and PSK decoders
+    int ns3 = 0;
     xSemaphoreTake(s_mu, portMAX_DELAY);
     if (s_unread) load();                                     // a boot short of memory: again
     cJSON_AddStringToObject(r, "load", s_load_note);
     for (int i = 0; i < s_n; i++) {
         cJSON_AddItemToArray(a, to_json(&s_t[i], &s_rt[i]));
         if (s_t[i].id == ft8_track) ft8_on_fpga = s_t[i].engine == TRACK_ENG_FPGA;
+        if (s_t[i].engine == TRACK_ENG_S3 && track_dec_running(s_t[i].id)) s3ids[ns3++] = s_t[i].id;
     }
     xSemaphoreGive(s_mu);
     cJSON *e = cJSON_AddObjectToObject(r, "engines");
@@ -198,6 +204,8 @@ static esp_err_t send_list(httpd_req_t *req) {
     x = cJSON_AddObjectToObject(c, "s3");
     cJSON_AddNumberToObject(x, "used", track_dec_used()); cJSON_AddNumberToObject(x, "max", TRACK_DEC_MAX);
     cJSON_AddItemToObject(x, "types", cJSON_CreateStringArray((const char *[]){ "cw", "rtty", "psk" }, 3));
+    cJSON *sa = cJSON_AddArrayToObject(x, "tracks");
+    for (int k = 0; k < ns3; k++) cJSON_AddItemToArray(sa, cJSON_CreateNumber(s3ids[k]));
     // the FT8 channels (design 0.27: 3): a track each; channel 1's samples feed the deep pass, and the
     // FPGA engine runs there
     uint16_t chans[4] = { 0 };

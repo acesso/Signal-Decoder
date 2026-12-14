@@ -14,6 +14,48 @@ them into a version section when cutting a release.
 
 ### Added
 
+- Bridge: AM listening on `/band`, for the broadcasters of 41 m. A waterfall
+  spot has AM (10 kHz) beside SSB, and a map signal heard through the S3 has
+  it in its mode list: the S3's passband runs at 24 kHz, and the page takes
+  the envelope less the carrier. Listen only: no tracks or decoders for it.
+  Listening through the S3 (any mode) now keeps the passband's gain out of
+  clipping: a strong carrier at the fixed +24 dB was cut flat (97 % of a
+  -21 dBFS broadcaster's samples), its AM gone and an SSB voice distorted.
+  The page lowers it 12 dB when the frames clip and raises it 6 dB after 3 s
+  under -18 dBFS (0 to 42 dB).
+
+- Bridge: FT4 on the S3. An FT4 track set to the S3 engine takes FT8 channel 2
+  or 3 of the ft8 design. The S3 reads each 7.5 s slot's samples from the
+  FPGA's DDR3 and decodes them (`main/ft4_deep.c`, `main/ft4_rx.c`): ft8_lib's
+  quick decode, then a deep pass with Costas sync on the samples, WSJT-X's
+  bit metrics, BP, an a-priori CQ try, OSD and a second pass after
+  subtraction (161 decodes on 163 slots of 40 m against `jt9`'s 134). Its
+  slots show on `/ft8` with an FT4 tag, and its spots go to PSK Reporter as
+  FT4. `GET`/`POST /ft4` has its figures and settings; `GET /ft4/iq` gives a
+  slot's samples to the PC model (`fpga-bridge-v3/model/ft4_dec.c`). Receive
+  only; the FT4 and FT8 deep passes take turns in the PSRAM.
+
+- Bridge: a world map and contact cards on `/ft8`. Every station heard
+  becomes a card (country, locator, distance and bearing from the station,
+  SNR, messages, tracks; CQ, PSK Reporter and QSO marks), kept in the
+  browser for 24 hours. The map places them, coloured by track, SNR or age,
+  with great-circle paths from the station's locator and the night side:
+  Leaflet with OpenStreetMap tiles from the internet, or an offline outline
+  map from the bridge (`geo.js`, by `scripts/bridge-geo.mjs`), which the page
+  falls back to when Leaflet cannot load.
+- Bridge: collapsible, movable panels on the control page, `/band` and
+  `/ft8` (`panels.js`): drag a panel by its grip, to another column too,
+  set it full-row or collapse it; kept per page in the browser, with a
+  Reset layout button.
+- Bridge: a PSK Reporter card on `/ft8`: reporting on/off, the call and
+  grid it reports as, an antenna setting, the counts and the next packet,
+  a test send, the recent spots (queued or sent) and a link to PSK
+  Reporter's map; the Stations list marks the calls spotted, and `/band`
+  shows a one-line state that links to the card. The bridge also reports
+  FT8 channels 2 and 3 now, at their track's dial, each call once per band,
+  and no longer reports the deep decoder's hint matches.
+- Bridge: the station locator takes 6 characters (`POST /ft8/station`,
+  checked): FT8 messages carry the first 4, PSK Reporter gets all 6.
 - Bridge v3: the deep decoder's demodulator for the FPGA (`ft8_demod.v`):
   it reads a candidate's samples from DDR3, mixes
   and downsamples them in two FIR stages (64 and 65 taps, to 200 Hz),
@@ -40,6 +82,22 @@ them into a version section when cutting a release.
 
 ### Changed
 
+- Bridge pages: they use the browser's whole width (no centred column).
+- `/ft8`: the decode time as three tiles, the quick decode, the deep pass and
+  the total, each with its mean; the decode-time chart stacks the deep pass
+  on the quick decode.
+- Bridge (S3): `/ft8` is the view of every FT channel the bridge decodes
+  itself: channel 1 (quick, then deep) and channels 2 and 3 (quick), each
+  message tagged with its track, a filter per track, and a separator per
+  window with each track's count. Channel 1's quick decode now shows about
+  2 s after the window and the deep pass's messages replace it a few
+  seconds later (`/ft8/decodes`: per window `ch`, `track`, `mode`,
+  `pending`; per message `via`). Tracks on the browser decoder are not
+  included; answering a CQ stays on channel 1.
+- Bridge (S3): `/band`'s list of free decoder places is a panel of boxes
+  (FT8 channels, S3 decoders, tracking slots), each with its track's
+  colour and title or marked free; a click opens the track. `/tracks`
+  lists the tracks on the S3 decoders (`capacity.s3.tracks`).
 - Bridge v3, the ft8 design: ft8_multi's delay lines and channel rings
   packed into fewer block RAMs (20 from 26), its sine table read from
   `wf_sin.hex`; a channel store (`ch_store.v`) writes the channels'
@@ -57,6 +115,11 @@ them into a version section when cutting a release.
 
 ### Fixed
 
+- Bridge: the deep FT8 decoder's OSD sorted with a comparator shared by its
+  two workers (a race); each sort now carries its own values.
+- Bridge: an OTA image that found no internal RAM to mark itself valid at the
+  end of bringup tries again for 30 s instead of rolling back on the next
+  reset.
 - Bridge v3, the ft8 design: reads from the channel store crossed DDR3
   pages. A command's beats stay in their 128-beat page on this
   controller (the column wraps), so since 0.28 a 64-beat window read

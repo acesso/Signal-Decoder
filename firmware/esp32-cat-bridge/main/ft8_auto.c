@@ -98,7 +98,9 @@ static void stop(const char *why) {
 static struct { int64_t utc_s; int n; seq_msg_t m[FT8_RX_CB_MSGS]; } *s_late;
 
 static void on_window(const ft8_rx_window_t *w) {
-    for (int i = 0; i < w->n; i++) psk_report_offer(w->msgs[i].text, w->msgs[i].hz, w->msgs[i].snr, w->utc_s, w->loop);
+    // channel 1's spots; never the bridge's own TX (the loop), never a hint match (not decoded on its own)
+    for (int i = 0; i < w->n && !w->loop; i++)
+        if (!w->msgs[i].hint) psk_report_offer(0, w->msgs[i].text, w->msgs[i].hz, w->msgs[i].snr, w->utc_s);
     if (w->late) {
         if (w->loop || !s_late) return;
         xSemaphoreTake(s_lock, portMAX_DELAY);

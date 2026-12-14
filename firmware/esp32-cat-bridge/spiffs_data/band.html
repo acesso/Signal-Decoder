@@ -41,7 +41,7 @@
 }
 * { box-sizing: border-box; }
 body {
-  margin: 0; padding: 16px; max-width: 1600px; margin-inline: auto;
+  margin: 0; padding: 12px 16px;
   font: 14px/1.4 system-ui, -apple-system, sans-serif; color: var(--fg); background: var(--bg);
 }
 a { color: var(--mark); }
@@ -101,6 +101,27 @@ button.tlis.far { opacity: .4; }
 button.dload { padding: 0 6px; font-size: 11px; }
 #t-design .bad { color: var(--bad); }
 .thead .ts { grid-column: 1 / -1; font-size: 11px; color: var(--muted); display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.res { display: grid; gap: 6px; margin: -2px 0 8px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); }
+.rk { display: block; font-size: 11px; font-weight: 600; color: var(--fg2); text-transform: uppercase; letter-spacing: .03em; margin-bottom: 3px; cursor: help; }
+.rboxes { display: flex; flex-wrap: wrap; gap: 4px; }
+.rpsk { display: inline-block; font-size: 12px; color: var(--fg2); text-decoration: none; padding: 1px 8px; border: 1px solid var(--border); border-radius: 999px; background: var(--card); }
+.rpsk:hover { border-color: var(--mark); color: var(--fg); }
+.rpsk::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; background: var(--muted); }
+.rpsk.on::before { background: var(--good); }
+.rpsk.bad::before { background: var(--bad); }
+.rnone { font-size: 12px; color: var(--muted); font-style: italic; }
+.rbox { display: inline-flex; align-items: stretch; min-height: 22px; padding: 0; font: 12px/1.2 system-ui, sans-serif; text-align: left;
+        border-radius: 4px; overflow: hidden; white-space: nowrap; color: var(--fg); }
+.rbox b { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; font-size: 11px; }
+.rbox .rw { display: flex; flex-direction: column; justify-content: center; padding: 2px 7px 2px 5px; min-width: 0; }
+.rbox.free { border: 1px dashed var(--border); color: var(--muted); }
+.rbox.free .rw { padding-left: 2px; }
+.rbox.used { border: 1px solid var(--c, var(--fg2)); background: var(--card); cursor: pointer; flex: 1 1 10em; max-width: 100%; }
+.rbox.used b { background: var(--c, var(--fg2)); color: #111; }
+.rbox.used.open { box-shadow: 0 0 0 2px var(--c); }
+.rbox.used.other { cursor: default; --c: var(--muted); flex: 0 0 auto; }
+.rbox .rt { overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.rbox small { color: var(--fg2); font-size: 10px; }
 .mark { font-size: 10px; font-weight: 700; border-radius: 4px; padding: 0 4px; border: 1px solid currentColor; }
 .lbar { display: inline-flex; align-items: center; gap: 4px; }
 .lbar button { padding: 1px 6px; }
@@ -172,11 +193,14 @@ tbody tr.img td { color: var(--muted); }
 }
 .tip b { font-variant-numeric: tabular-nums; }
 .tip .m { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--fg2); }
+.zone-b { display: flex; flex-direction: column; gap: 10px; }
+.zone-b:empty { display: none; }
+body.pdragging .zone-b:empty { display: flex; }
 .foot { margin-top: 10px; font-size: 12px; color: var(--muted); }
 .res { font-size: 12px; color: var(--fg2); font-variant-numeric: tabular-nums; }
 </style>
 </head>
-<body>
+<body data-panels="band">
 <header>
   <h1>Band monitor</h1>
   <span id="state" class="badge">…</span>
@@ -187,6 +211,7 @@ tbody tr.img td { color: var(--muted); }
     <button>Tune</button><button type="button" id="vfocancel" title="Cancel">✕</button><span id="vfomsg" class="sub"></span></form>
   <span id="listening" class="lbar" hidden></span>
   <span class="spacer"></span>
+  <button type="button" data-layout-reset>Reset layout</button>
   <a href="/ft8">FT8</a>
   <a href="/#tang">Tang 20k</a>
   <a href="/">Bridge</a>
@@ -213,18 +238,18 @@ tbody tr.img td { color: var(--muted); }
 </div>
 
 <div class="main">
-  <div class="side">
+  <div class="side" data-zone="side">
     <div class="card panel" id="panel"></div>
-    <div class="card">
+    <div class="card" id="p-tracks" data-panel>
       <h2>Tracks <span id="t-count" style="text-transform:none;font-weight:500"></span></h2>
-      <div id="t-cap" class="sub" style="margin:-4px 0 6px"></div>
+      <div id="t-cap" class="res"></div>
       <div id="t-design" class="sub" style="margin:-2px 0 8px"></div>
       <label id="t-hide-l" class="sub" hidden style="display:block;margin:-4px 0 8px"><input type="checkbox" id="t-hide"> Hide the <span id="t-outn"></span> out of the I/Q span</label>
       <div id="t-msg" class="note"></div>
       <div id="cards"></div>
       <div class="hint">Shift-drag across the waterfall to draw a track; or Track it on a signal or a spot. Kept on the bridge.</div>
     </div>
-    <div class="card">
+    <div class="card" id="p-detected" data-panel>
       <h2>Detected <span id="d-count" style="text-transform:none;font-weight:500"></span></h2>
       <div id="detected"></div>
     </div>
@@ -237,7 +262,8 @@ tbody tr.img td { color: var(--muted); }
   </div>
 </div>
 
-<div class="card">
+<div class="zone-b" data-zone="bottom">
+<div class="card" id="p-signals" data-panel>
   <h2>Signals <span id="count" style="text-transform:none;font-weight:500"></span></h2>
   <div class="scroll">
     <table>
@@ -246,10 +272,12 @@ tbody tr.img td { color: var(--muted); }
     </table>
   </div>
 </div>
+</div>
 
 <div class="foot" id="foot"></div>
 <div class="tip" id="tip"></div>
 <script src="/callcolor.js"></script>
+<script src="/panels.js"></script>
 <script src="/band.js"></script>
 <script src="/decoders.js"></script>
 <script src="/tracks.js"></script>

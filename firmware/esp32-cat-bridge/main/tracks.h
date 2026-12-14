@@ -7,7 +7,8 @@
 // A track holds a slot while it is active, records, or decodes (in the browser or on the S3). Its
 // decoder runs on one engine: "browser" (the page, on the slot's I/Q; it stops with the page and starts
 // again when a page connects), "s3" (FT8: ft8_rx on the FPGA's FT8 channel, moved to the track's dial,
-// one FT8 track at a time; CW, RTTY and PSK: track_dec.c on the track's slot, TRACK_DEC_MAX of them)
+// one FT8 track at a time; FT4: ft4_rx.c on FT8 channel 2 or 3 of the ft8 design; CW, RTTY and PSK:
+// track_dec.c on the track's slot, TRACK_DEC_MAX of them)
 // or "fpga" (FT8 with the FPGA's LDPC/OSD engines: the ft8 design). Every S3 and FPGA decoder is one
 // mode at a fixed cost, so "capacity" says what each engine has and has free. The decoder's options
 // ("opts", a JSON object of at most 63 characters): CW speed and filter, the RTTY and MFSK modes and

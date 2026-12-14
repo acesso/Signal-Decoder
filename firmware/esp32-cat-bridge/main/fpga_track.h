@@ -72,3 +72,5 @@ void fpga_track_start(void);
 void fpga_track_capacity(int *slots_used, int *slots_max, uint16_t *ft8_track);
 /** The FT8 channels' tracks (0: none), channel 0 first; returns the channels there are. */
 int fpga_track_ft8_channels(uint16_t *tracks, int max);
+/** FT8 channel ch's track when it is an FT4 track decoding on the S3 (ft4_rx.c), else 0. */
+uint16_t fpga_track_ft4_track(int ch);

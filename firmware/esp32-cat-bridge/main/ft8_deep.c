@@ -193,10 +193,12 @@ static float dist_of(const bits174_t *cw, const bits174_t *hard, const float *re
     return d;
 }
 
-static const float *s_sort_rel;
-static int cmp_idx(const void *a, const void *b) {
-    float x = s_sort_rel[*(const int *)a], y = s_sort_rel[*(const int *)b];
-    return x < y ? 1 : x > y ? -1 : 0;
+// the order by reliability, most reliable first (ties by the bit's index): pairs, so that two callers
+// at once (the two workers, the FT4 decoder) do not share a comparator's array
+typedef struct { float r; int i; } rel_idx_t;
+static int cmp_rel(const void *a, const void *b) {
+    const rel_idx_t *x = a, *y = b;
+    return x->r < y->r ? 1 : x->r > y->r ? -1 : x->i - y->i;
 }
 
 // a codeword's message, if its CRC holds
@@ -332,8 +334,10 @@ static bool osd_decode(const float *llr, const float *ref, int depth, float max_
         if (llr[i] > 0) bit_set(&hard, i);
         order[i] = i;
     }
-    s_sort_rel = rel;
-    qsort(order, FTX_LDPC_N, sizeof(int), cmp_idx);
+    rel_idx_t ri[FTX_LDPC_N];
+    for (int i = 0; i < FTX_LDPC_N; i++) ri[i] = (rel_idx_t){ rel[i], i };
+    qsort(ri, FTX_LDPC_N, sizeof(ri[0]), cmp_rel);
+    for (int i = 0; i < FTX_LDPC_N; i++) order[i] = ri[i].i;
     // Gaussian elimination, pivoting on the most reliable columns first
     memcpy(m, s_gen, sizeof(bits174_t) * FTX_LDPC_K);
     int basis[FTX_LDPC_K], nb = 0;
@@ -1323,6 +1327,27 @@ static bool try_bp(float *llr, int iters, ftx_message_t *msg) {
         if (r >= 0) return r == 0 && bits_to_msg(plain, msg);
     }
     return bp_fast(llr, iters, s_bp_early, plain, NULL) == 0 && bits_to_msg(plain, msg);
+}
+
+// ── the error correction for the other decoders (ft8_deep.h) ──
+void ft8d_ldpc_init(void) {
+    if (!s_gen_ready) gen_init();
+    float z[FTX_LDPC_N] = { 0 };
+    uint8_t plain[FTX_LDPC_N];
+    bp_fast(z, 1, false, plain, NULL);           // its tables (all zeros: no iterations)
+}
+void ft8d_llr_normalize(float *llr) { normalize_llr(llr); }
+bool ft8d_ldpc_bp(const float *llr, int iters, ftx_message_t *msg) {
+    float l[FTX_LDPC_N];
+    memcpy(l, llr, sizeof l);
+    return try_bp(l, iters, msg);
+}
+bool ft8d_ldpc_osd(const float *llr, int depth, float max_dist, ftx_message_t *msg, float *dist) {
+    bits174_t *m = malloc(sizeof(bits174_t) * FTX_LDPC_K);
+    if (!m) return false;
+    bool ok = osd_decode(llr, NULL, depth, max_dist, msg, dist, m);
+    free(m);
+    return ok;
 }
 
 static bool s_subtracted;   // the samples changed since the window came: the demodulator's vectors stop

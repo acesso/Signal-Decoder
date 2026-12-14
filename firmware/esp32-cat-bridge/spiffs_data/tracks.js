@@ -237,24 +237,77 @@ function enginesFor(type, t) {
             !tEngines.fpga ? 'needs the ft8 design' : !free ? full : 'the FPGA engine is on another track']);
     e.push(['s3', 'S3 (FT8 channel)', tEngines.s3 && free, tEngines.s3 ? full : 'no FT8 channel in this design']);
   }
+  if (type === 'ft4') {
+    // FT8 channels 2 and 3 of the ft8 design (channel 1 is the FT8 receiver's): the S3 decodes FT4 there
+    const f = tCap ? tCap.ft8 : { max: 0, tracks: [] }, id = t && t.id, tr = f.tracks || [];
+    const more = tr.slice(1, f.max), has = !!id && more.includes(id), free = has || more.some(x => !x);
+    e.push(['s3', 'S3 (FT8 channel 2-3)', tEngines.s3 && f.max > 1 && free,
+            !tEngines.s3 || f.max < 2 ? 'needs the ft8 design' : 'FT8 channels 2 and 3 in use']);
+  }
   if (tCap && tCap.s3 && tCap.s3.types.includes(type))
     e.push(['s3', 'S3 (runs without a page)', tCap.s3.used < tCap.s3.max || mine('s3'), `all ${tCap.s3.max} S3 decoders in use`]);
   if (BROWSER_TYPES.includes(type)) e.push(['browser', 'Browser', true]);
   return e;
 }
-// what is free: every S3 and FPGA decoder is one mode at a fixed cost, so they come in counted places
+// what is where: every S3 and FPGA decoder is one mode at a fixed cost, so they come in counted places,
+// drawn as boxes (a track's colour and title when it has one, dashed when free; a click opens the track)
+// PSK Reporter's state (GET /ft8/psk, the S3 bridge's): a line under the FT8 channels, its settings on /ft8
+let tPsk = null;
+async function pollPsk() {
+  try { const r = await fetch('/ft8/psk', { cache: 'no-store' }); tPsk = r.ok ? await r.json() : null; } catch { tPsk = null; }
+  renderCap();
+}
+function pskRow() {
+  if (!tPsk) return '';
+  const d = tPsk, ready = d.call && d.grid;
+  const what = !d.on ? 'off' : !ready ? 'on, no station call and grid: nothing sent' :
+    `on as ${d.call} · ${d.spots} spots sent${d.queued ? ` · ${d.queued} queued` : ''}${d.last_error ? ' · error: ' + d.last_error : ''}`;
+  return `<div><span class="rk" title="Uploads of the stations the FT8 channels decode (not the browser's decoders)">PSK Reporter</span>` +
+    `<a class="rpsk${d.on ? ' on' : ''}${d.last_error || (d.on && !ready) ? ' bad' : ''}" href="/ft8#psk" title="Its settings, status and spots: the FT decodes page">${esc(what)} · settings on /ft8 →</a></div>`;
+}
 function renderCap() {
   const el = $('t-cap');
   if (!el) return;
-  if (!tCap) { el.textContent = ''; return; }
-  const f = (x, n) => `${n} ${x.max - x.used} of ${x.max}`;
-  const parts = [f(tCap.slots, 'tracking slots'), f(tCap.s3, 'S3 decoders (CW, RTTY, PSK)')];
-  if (tCap.ft8.max) parts.push(f(tCap.ft8, tCap.ft8.max > 1 ? 'FT8 channels' : 'FT8 channel'));
-  if (tCap.fpga.max) parts.push(f(tCap.fpga, 'FPGA FT8'));
-  el.textContent = 'Free: ' + parts.join(' · ');
-  el.title = 'A track takes a slot while it is held, records or decodes. The S3 and FPGA decoders run without a page, one mode each; ' +
-             'the browser decodes as many as this computer keeps up with, while the page is open.';
+  if (!tCap) { el.innerHTML = ''; return; }
+  const box = (n, id, sub, title) => {
+    const t = id && trackById(id);
+    if (!t) return `<span class="rbox free" title="${esc(title || 'free')}"><b>${n}</b><span class="rw">free</span></span>`;
+    return `<button class="rbox used${t.id === openId ? ' open' : ''}" data-id="${t.id}" style="--c:${kindOf(t.type).c}" title="${esc(t.title)}${sub ? ' · ' + esc(sub) : ''}${title ? ' · ' + esc(title) : ''}: click to open">` +
+      `<b>${n}</b><span class="rw"><span class="rt">${esc(t.title)}</span>${sub ? `<small>${esc(sub)}</small>` : ''}</span></button>`;
+  };
+  const row = (name, what, boxes, none) => `<div><span class="rk" title="${esc(what)}">${name}</span>` +
+    (boxes.length ? `<span class="rboxes">${boxes.join('')}</span>` : `<span class="rnone">${esc(none)}</span>`) + '</div>';
+  const f = tCap.ft8 || { max: 0, tracks: [] }, chs = [];
+  for (let k = 0; k < f.max; k++) {
+    const id = (f.tracks || [])[k], t = id && trackById(id);
+    const ft4 = t && t.type === 'ft4';
+    const sub = !t ? '' : k === 0 ? `quick + deep · ${t.decoder.engine === 'fpga' && tCap.fpga.max ? 'FPGA' : 'S3'}` : ft4 ? 'FT4 · quick + deep' : 'quick';
+    chs.push(box(k + 1, id, sub, k === 0 ? 'channel 1: the full receiver (the deep decoder, the automation, /ft8)'
+      : ft4 ? `channel ${k + 1}: FT4, decoded on the S3 (ft8_lib's quick decode, then the deep pass)` : `channel ${k + 1}: ft8_lib's quick decode`));
+  }
+  const s3 = [];
+  for (let k = 0; k < tCap.s3.max; k++) {
+    const id = (tCap.s3.tracks || [])[k], t = id && trackById(id);
+    s3.push(box(k + 1, id, t ? t.type.toUpperCase() : '', 'S3 decoder'));
+  }
+  const sl = [];
+  for (let k = 0; k < tCap.slots.max; k++) {
+    const s = track && track.slots ? track.slots.find(x => x.slot === k) : null;
+    if (s && s.on && s.track) sl.push(box(k + 1, s.track, s.rate ? `${s.rate / 1000} kHz` : '', `slot ${k}`));
+    else if (s && s.on) sl.push(`<span class="rbox used other" title="slot ${k}: ${s.zoom ? 'the zoom' : 'auto tracking'}"><b>${k + 1}</b><span class="rw"><span class="rt">${s.zoom ? 'zoom' : 'auto'}</span></span></span>`);
+    else sl.push(box(k + 1, 0, '', `slot ${k}`));
+  }
+  const html = row('FT8 channels', 'Tracks set to the FPGA or S3 decoder: channel 1 gets the full receiver, 2 and 3 the quick decode (FT8) or the FT4 decoder', chs, 'none in this design') +
+    pskRow() +
+    row('S3 decoders', 'CW, RTTY and PSK tracks set to the S3 decoder: they run without a page open', s3, 'none') +
+    row('Tracking slots', 'A track holds one while it is held, records or decodes in the browser', sl, 'none in this design (the band design has 4)');
+  if (el.dataset.h !== html) { el.innerHTML = html; el.dataset.h = html; }
+  el.title = 'The browser decodes as many tracks as this computer keeps up with, while the page is open: those need no place here.';
 }
+$('t-cap').onclick = e => {
+  const b = e.target.closest('button.rbox[data-id]');
+  if (b) select(openId === +b.dataset.id ? null : { track: +b.dataset.id });
+};
 
 // ── the FPGA design: what the running one gives, and loading another from its flash (GET/POST
 // /fpga-mode, as the control page's Tang block): the S3 copies it over the design the FPGA boots,
@@ -329,6 +382,8 @@ $('detected').onclick = e => {
   if (r) select({ id: +r.dataset.id });
 };
 setInterval(() => { renderDetected(); renderCards(); }, 1000);
+pollPsk();
+setInterval(pollPsk, 30000);
 
 // ── over the waterfall: the tracks' ranges, the range being drawn ──
 let tDraw = null, tEdge = null;                              // Shift-drag; an open track's edge being dragged

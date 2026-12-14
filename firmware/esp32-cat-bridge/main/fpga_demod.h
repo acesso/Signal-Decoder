@@ -27,3 +27,8 @@ bool fpga_demod_present(void);
 /** Get the window starting at win_ms ready on the FPGA (its samples found in the DDR3): true when the
  *  deep decoder's first pass may go there (cfg.dm_hw). */
 bool fpga_demod_window(int64_t win_ms);
+/** Channel ch's (0..2) samples from the S3's sample number k0 (fpga_ft8_iq_first's count) on, n of
+ *  them, as floats (the DDR3's 18-bit scale), waiting up to timeout_ms for the last to be stored.
+ *  Read from the DDR3 through the TRK window (ch_store keeps all three channels' last 81.9 s): the
+ *  FT4 receiver's (ft4_rx.c) source. Returns n, or 0 (no design with it, not found, too slow). */
+int fpga_demod_read_ch(int ch, int64_t k0, int n, float *re, float *im, int timeout_ms);

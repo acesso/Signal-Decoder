@@ -151,6 +151,81 @@ bool fpga_demod_window(int64_t win_ms) {
     return false;
 }
 
+static atomic_uint s_rd_calls, s_rd_failed, s_rd_waits;
+static atomic_uint s_rd_last_ms;
+
+static bool latest_instant(uint32_t *v) {
+    uint8_t b[3];
+    fpga_link_window_take();
+    bool ok = trk(A_INST) && fpga_link_read(R_TRK_DATA, b, 3) == ESP_OK;
+    fpga_link_window_give();
+    if (ok) *v = ((uint32_t)b[0] << 16 | b[1] << 8 | b[2]) & RING_MASK;
+    return ok;
+}
+
+int fpga_demod_read_ch(int ch, int64_t k0, int n, float *re, float *im, int timeout_ms) {
+    static const uint8_t W[3] = { 5, 9, 14 };     // bytes a beat that reach channel ch's 36 bits
+    if (ch < 0 || ch > 2 || n <= 0 || n > (1 << 17) || k0 < 0 || !atomic_load(&s_present)) return 0;
+    atomic_fetch_add(&s_rd_calls, 1);
+    const int64_t t0 = esp_timer_get_time();
+    // where k0 is in the DDR3: the S3's channel-0 samples there matched as for the deep pass
+    uint32_t m0 = 0;
+    bool placed = false;
+    int32_t si[8], sq[8];
+    xSemaphoreTake(s_mu, portMAX_DELAY);
+    for (int attempt = 0; attempt < 2 && !placed; attempt++) {
+        if (!s_aligned) s_aligned = align();
+        if (!s_aligned) break;
+        m0 = (uint32_t)(k0 + s_k) & RING_MASK;
+        placed = read_samples(m0, 8, si, sq) && same_run(si, sq, 8, k0);
+        if (!placed) s_aligned = false;
+    }
+    xSemaphoreGive(s_mu);
+    if (!placed) { atomic_fetch_add(&s_rd_failed, 1); return 0; }
+    // the last instant must be in (the ring holds 81.9 s, so the newest is at most 2^17 ahead)
+    const uint32_t last = (m0 + (uint32_t)n - 1) & RING_MASK;
+    for (;;) {
+        uint32_t v;
+        if (!latest_instant(&v)) { atomic_fetch_add(&s_rd_failed, 1); return 0; }
+        if (((v - last) & RING_MASK) < (1u << 17)) break;
+        if (esp_timer_get_time() - t0 > (int64_t)timeout_ms * 1000) { atomic_fetch_add(&s_rd_failed, 1); return 0; }
+        atomic_fetch_add(&s_rd_waits, 1);
+        vTaskDelay(pdMS_TO_TICKS(50));
+    }
+    const int w = W[ch], sh = 36 * ch;
+    uint8_t buf[RUN * 14];
+    int got = 0;
+    int64_t t_yield = esp_timer_get_time();
+    while (got < n) {
+        const int nb = n - got < RUN ? n - got : RUN;            // <= 64: the ring's end is mirrored past it
+        fpga_link_window_take();
+        bool ok = read_beats((m0 + (uint32_t)got) & RING_MASK, nb, w, buf);
+        fpga_link_window_give();
+        if (!ok) break;
+        for (int k = 0; k < nb; k++) {
+            const uint8_t *p = buf + w * k;
+            // the beat's low w bytes, the top first: channel ch is bits 36ch.., {I, Q} 18 each
+            uint64_t lo = 0, hi = 0;                              // bits 0..63, 64..111
+            for (int j = 0; j < w; j++) {
+                const int bit = 8 * (w - 1 - j);
+                if (bit >= 64) hi |= (uint64_t)p[j] << (bit - 64);
+                else lo |= (uint64_t)p[j] << bit;
+            }
+            uint64_t x = sh == 0 ? lo : sh < 64 ? (lo >> sh | hi << (64 - sh)) : hi >> (sh - 64);
+            x &= (1ull << 36) - 1;
+            re[got + k] = (float)sx18((uint32_t)(x >> 18) & 0x3FFFF);
+            im[got + k] = (float)sx18((uint32_t)x & 0x3FFFF);
+        }
+        got += nb;
+        if (esp_timer_get_time() - t_yield > 200000) { vTaskDelay(1); t_yield = esp_timer_get_time(); }   // (the idle task too)
+    }
+    // still the same run at the end (no reload of the design meanwhile)
+    if (got == n && !(read_samples(last - 7, 8, si, sq) && same_run(si, sq, 8, k0 + n - 8))) got = 0;
+    if (got < n) { atomic_fetch_add(&s_rd_failed, 1); return 0; }
+    atomic_store(&s_rd_last_ms, (unsigned)((esp_timer_get_time() - t0) / 1000));
+    return n;
+}
+
 // the last calls, for GET /fpga-demod?dbg=1 (comparisons with the PC model on the same window)
 #define DBG_N 8
 static struct { uint32_t win, step, ph0, busy_us; int ys, bi, bd, ok; int64_t best, tot; int32_t z[2][8][2]; } s_dbg[DBG_N];
@@ -302,13 +377,14 @@ static esp_err_t dm_get(httpd_req_t *req) {
             return httpd_resp_sendstr(req, t);
         }
     }
-    char b[320];
+    char b[400];
     unsigned calls = atomic_load(&s_calls);
     snprintf(b, sizeof b, "{\"present\":%s,\"use\":%s,\"aligned\":%s,\"calls\":%u,\"errors\":%u,\"underruns\":%u,\"avg_us\":%u,\"max_us\":%u,"
-             "\"windows\":%u,\"windows_failed\":%u,\"aligns\":%u}",
+             "\"windows\":%u,\"windows_failed\":%u,\"aligns\":%u,\"reads\":{\"calls\":%u,\"failed\":%u,\"waits\":%u,\"last_ms\":%u}}",
              atomic_load(&s_present) ? "true" : "false", atomic_load(&s_use) ? "true" : "false", s_aligned ? "true" : "false",
              calls, atomic_load(&s_errors), atomic_load(&s_under), calls ? (unsigned)(atomic_load(&s_total_us) / calls) : 0u,
-             atomic_load(&s_max_us), atomic_load(&s_windows), atomic_load(&s_win_failed), atomic_load(&s_aligns));
+             atomic_load(&s_max_us), atomic_load(&s_windows), atomic_load(&s_win_failed), atomic_load(&s_aligns),
+             atomic_load(&s_rd_calls), atomic_load(&s_rd_failed), atomic_load(&s_rd_waits), atomic_load(&s_rd_last_ms));
     httpd_resp_set_type(req, "application/json");
     return httpd_resp_sendstr(req, b);
 }

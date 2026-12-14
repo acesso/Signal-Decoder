@@ -1,5 +1,6 @@
-// The FT8 receiver's page (/ft8): polls GET /ft8/decodes, keeps the messages
-// heard while it is open, and draws the receiver's last 80 windows.
+// The FT decodes page (/ft8): polls GET /ft8/decodes, keeps the messages every FT channel the
+// bridge decodes itself (FT8 channel 1 quick then deep, channels 2-3 quick, or FT4 quick then deep) heard while it is open,
+// tagged with their track (GET /tracks), and draws channel 1's receiver over its last 80 windows.
 'use strict';
 
 const POLL_MS = 3000;
@@ -13,10 +14,16 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, v); } catch { /* private window */ } },
 };
 
-let rows = [];               // {utc, dt, hz, score, text}, newest first
-const seenWindows = new Set();
+let rows = [];               // {wkey, utc, ch, track, src, mode, seq, dt, hz, score, snr, text, own, via}, newest window first
+const seenWindows = new Map();   // wkey (mode:utc:ch) -> its state then ("p" pending, "f" final, and its count)
+const pendingWins = new Set();   // wkeys whose deep pass is still running
+let seq = 0;
+let trackList = [];          // GET /tracks: titles and types
+let ch1Track = 0;            // the track on FT8 channel 1 (its receiver: the tiles, charts, automation)
+const hidden = new Set(JSON.parse(store.get('ft8_hide', '[]')));   // sources not shown (src keys)
 let history = [];            // [utc, decoded, candidates, used, after_ms, dt_ms, drift_ms, quick_ms]
 let rxOn = true;
+let workedCalls = new Set();   // calls in the bridge's QSO log (its last 100)
 let online = true;
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -58,20 +65,72 @@ function kind(text, mycall) {
 
 // ── Polling ───────────────────────────────────────────────────────────────
 
+// ── Sources: a track's FT8 channel, or channel 1 on the audio input ───────
+
+const PALETTE = ['#2a6fdb', '#c2410c', '#15803d', '#9333ea', '#b45309', '#0e7490', '#be185d', '#4d7c0f'];
+// a window's source key: the track it came from, else its channel (no track: the dial, or audio)
+const srcOf = (w) => (w.track ? `t${w.track}` : w.ch === 1 && !w.dial_rf_hz ? 'audio' : `c${w.ch}`);
+function srcName(src) {
+  if (src === 'audio') return 'Audio input';
+  if (src[0] === 'c') return `Channel ${src.slice(1)}`;
+  const t = trackList.find((x) => `t${x.id}` === src);
+  return t ? t.title : `Track ${src.slice(1)}`;
+}
+function srcColor(src) {         // the FT tracks in the bridge's order, then the rest
+  const ft = trackList.filter((t) => t.type === 'ft8' || t.type === 'ft4').map((t) => `t${t.id}`);
+  const i = ft.indexOf(src);
+  if (i >= 0) return PALETTE[i % PALETTE.length];
+  let h = 0;
+  for (const c of src) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return PALETTE[(h + ft.length) % PALETTE.length];
+}
+async function pollTracks() {
+  try {
+    const d = await (await fetch('/tracks', { cache: 'no-store' })).json();
+    trackList = d.tracks || [];
+    ch1Track = d.capacity && d.capacity.ft8 ? d.capacity.ft8.track || 0 : 0;
+    showRxOf();
+    showMessages();
+    if (psk) showPsk();        // the spots' track names
+  } catch { /* next poll */ }
+}
+let lastCh1 = null;              // channel 1's newest window (its dial, track)
+function showRxOf() {
+  const w = lastCh1, src = w ? srcOf(w) : ch1Track ? `t${ch1Track}` : null;
+  const dial = w && w.dial_rf_hz ? ` · ${(w.dial_rf_hz / 1e6).toFixed(3)} MHz` : '';
+  $('rx-of').innerHTML = src ? `FT8 channel 1 receiver: <b style="color:${srcColor(src)}">${esc(srcName(src))}</b>${dial} (the tiles, charts and automation below)`
+    : 'FT8 channel 1 receiver';
+}
+
+// one window's messages into rows: new, or again with the deep pass's (in place of the quick ones)
+function takeWindow(w) {
+  const mode = w.mode || 'ft8', key = `${mode}:${w.utc}:${w.ch || 1}`, state = `${w.pending ? 'p' : 'f'}${w.messages.length}`;
+  if (seenWindows.get(key) === state) return false;
+  seenWindows.set(key, state);
+  if (w.pending) pendingWins.add(key); else pendingWins.delete(key);
+  const src = srcOf(w), ch = w.ch || 1;
+  rows = rows.filter((r) => r.wkey !== key);
+  const fresh = w.messages.map((m) => ({ wkey: key, utc: w.utc, ch, track: w.track || 0, src, mode, seq: seq++, dt: m.dt - 0.5, hz: m.hz,
+                                         score: m.score, snr: m.snr, text: m.text, own: !!w.loop, via: m.via || 'quick' }));
+  rows = fresh.concat(rows);
+  if (typeof ftContactsAdd === 'function') ftContactsAdd(fresh);
+  return true;
+}
+
 async function poll() {
   try {
     const d = await (await fetch('/ft8/decodes', { cache: 'no-store' })).json();
     online = true;
     rxOn = d.on;
     let added = false;
-    for (const w of [...d.recent].reverse()) {   // oldest first, so newer rows end up on top
-      if (seenWindows.has(w.utc)) continue;
-      seenWindows.add(w.utc);
-      const fresh = w.messages.map((m) => ({ utc: w.utc, dt: m.dt - 0.5, hz: m.hz, score: m.score, snr: m.snr, text: m.text, own: !!w.loop }));
-      rows = fresh.concat(rows);
-      added = true;
-    }
+    const wins = (d.recent || []).map((w) => ({ ...w, ch: w.ch || 1 }))
+      .concat((d.channels || []).flatMap((c) => c.recent.map((w) => ({ ...w, ch: w.ch || c.ch }))));
+    for (const w of wins.sort((a, b) => a.utc - b.utc)) added = takeWindow(w) || added;
+    if (d.recent && d.recent[0]) { lastCh1 = { ...d.recent[0], ch: 1 }; showRxOf(); }
+    // newest window first; in a window the channels in order, each in its decode order
+    rows.sort((a, b) => b.utc - a.utc || a.ch - b.ch || a.seq - b.seq);
     if (rows.length > MAX_ROWS) rows.length = MAX_ROWS;
+    for (const k of seenWindows.keys()) if (!rows.some((r) => r.wkey === k) && seenWindows.size > 64) seenWindows.delete(k);
     history = d.history || [];
     showState(d);
     showTiles(d);
@@ -97,14 +156,22 @@ function showTiles(d) {
   $('t-dec').textContent = last ? last.decoded : '–';
   $('t-dec-s').textContent = last ? `decodes, ${last.used} of ${last.candidates} candidates tried` : 'decodes';
   $('t-stn').textContent = d.stations_10min;
-  // the quick decode (ft8_lib, to the automation at once), then the deep decoder's end
-  const after = last ? last.done_at_s - 15 : null;
-  const quick = last ? (last.quick_at_s ?? last.done_at_s) - 15 : null;
+  // the quick decode (ft8_lib, to the automation at once), the deep pass after it, and both
+  const fin = d.recent.find((w) => !w.pending) || last;   // a window whose deep pass is done
+  const after = fin ? fin.done_at_s - 15 : null;
+  const quick = fin ? (fin.quick_at_s ?? fin.done_at_s) - 15 : null;
+  const deep = after !== null && quick !== null && fin.quick_at_s ? after - quick : null;
   const a = $('t-after');
   a.textContent = quick === null ? '–' : `${quick.toFixed(2)} s`;
   a.style.color = quick !== null && quick > BUDGET_S ? 'var(--bad)' : '';
-  $('t-after-s').textContent = after !== null && after - quick > 0.05
-    ? `first decodes; the deep pass's +${after.toFixed(1)} s` : 'after the window, budget 1.5 s';
+  // means over the last 20 windows that had a deep pass
+  const hs = history.slice(-20).filter((h) => h[7] !== undefined && h[4] - h[7] > 50);
+  const mean = (f) => hs.reduce((t, h) => t + f(h), 0) / hs.length / 1000;
+  $('t-after-s').textContent = `after the window, budget ${BUDGET_S} s` + (hs.length ? `; mean ${mean((h) => h[7]).toFixed(2)} s` : '');
+  $('t-deep').textContent = deep === null ? '–' : `${deep.toFixed(1)} s`;
+  $('t-deep-s').textContent = deep === null ? 'no deep pass' : `after the quick decode${hs.length ? `; mean ${mean((h) => h[4] - h[7]).toFixed(1)} s` : ''}`;
+  $('t-total').textContent = after === null ? '–' : `${after.toFixed(1)} s`;
+  $('t-total-s').textContent = `after the window, both passes${hs.length ? `; mean ${mean((h) => h[4]).toFixed(1)} s` : ''}`;
   const dt = $('t-dt');
   dt.textContent = d.mean_dt === null ? '–' : `${signed(d.mean_dt, 2)} s`;
   dt.style.color = d.mean_dt !== null && Math.abs(d.mean_dt) > 0.5 ? 'var(--bad)' : '';
@@ -164,7 +231,7 @@ function tip(e, h) {
   const [utc, dec, cand, used, after, dt, drift, quick = after] = h;
   const t = $('tip');
   t.innerHTML = `<b>${hms(utc * 1000)}</b><br>${dec} decoded · ${used}/${cand} candidates<br>` +
-    `decode +${(quick / 1000).toFixed(2)} s${after - quick > 50 ? `, deep +${(after / 1000).toFixed(1)} s` : ''} · DT ${dec ? signed(dt / 1000, 2) + ' s' : '–'}<br>drift ${drift} ms`;
+    `quick ${(quick / 1000).toFixed(2)} s${after - quick > 50 ? ` · deep ${((after - quick) / 1000).toFixed(1)} s · total ${(after / 1000).toFixed(1)} s` : ''}<br>DT ${dec ? signed(dt / 1000, 2) + ' s' : '–'} · drift ${drift} ms`;
   t.style.display = 'block';
   const x = Math.min(e.clientX + 14, window.innerWidth - t.offsetWidth - 8);
   t.style.left = `${x}px`;
@@ -189,8 +256,13 @@ function drawCharts() {
   chart($('c-after'), {
     lo: 0, hi: Math.ceil(maxAfter), ticks: [0, 1, Math.ceil(maxAfter)].filter((v, i, a) => a.indexOf(v) === i), fmt: (v) => `${v} s`,
     ref: BUDGET_S, draw(g, x, y, bw) {
-      line(g, x, y, bw, (h) => h[4] / 1000, 'var(--mark2)');
-      line(g, x, y, bw, (h) => (h[7] ?? h[4]) / 1000);
+      // a bar per window: the quick decode (solid), the deep pass on top of it (light): the total
+      const w = Math.max(bw - 1, 1);
+      history.forEach((h, i) => {
+        const q = (h[7] ?? h[4]) / 1000, t = h[4] / 1000;
+        if (t > q) el('rect', { x: x(i), y: y(t), width: w, height: y(q) - y(t), fill: 'var(--mark2)', rx: 1 }, g);
+        el('rect', { x: x(i), y: y(q), width: w, height: y(0) - y(q), fill: 'var(--mark)', rx: 1 }, g);
+      });
     },
   });
   chart($('c-dt'), {
@@ -214,32 +286,78 @@ function line(g, x, y, bw, val, stroke = 'var(--mark)') {
 
 // ── Messages and stations ─────────────────────────────────────────────────
 
+const shownRow = (r) => !hidden.has(r.src);
+
+// the filter: a button per source heard (and the tracks on the FT8 channels now), its messages counted
+function showSources() {
+  const counts = new Map();
+  for (const r of rows) counts.set(r.src, (counts.get(r.src) || 0) + 1);
+  for (const t of trackList) if ((t.type === 'ft8' || t.type === 'ft4') && t.decoder && t.decoder.on && t.decoder.engine !== 'browser' && !counts.has(`t${t.id}`)) counts.set(`t${t.id}`, 0);
+  const srcs = [...counts.keys()].sort((a, b) => srcName(a).localeCompare(srcName(b)));
+  const html = srcs.length ? `<span class="k">Show</span>` + srcs.map((s) =>
+    `<button type="button" data-src="${esc(s)}" class="${hidden.has(s) ? 'off' : ''}" style="--c:${srcColor(s)}" title="${hidden.has(s) ? 'Hidden: click to show' : 'Click to hide'}">${esc(srcName(s))}<span class="n">${counts.get(s)}</span></button>`).join('')
+    : '<span class="k">No FT channel decoding yet: an FT8 track with its decoder on the FPGA or the S3 (band page)</span>';
+  if ($('srcs').dataset.h !== html) { $('srcs').innerHTML = html; $('srcs').dataset.h = html; }
+}
+$('srcs').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-src]');
+  if (!b) return;
+  const s = b.dataset.src;
+  if (hidden.has(s)) hidden.delete(s); else hidden.add(s);
+  store.set('ft8_hide', JSON.stringify([...hidden]));
+  showMessages(); showStations();
+});
+
 function showMessages() {
+  showSources();
   const mycall = $('mycall').value.trim().toUpperCase();
   const f = $('filter').value.trim().toUpperCase();
   const cqOnly = $('cq-only').checked;
   const body = $('msgs');
+  const keep = (r) => {
+    if (!shownRow(r)) return false;
+    if (cqOnly && kind(r.text, mycall) !== 'cq') return false;
+    return !f || r.text.toUpperCase().includes(f);
+  };
+  // the window separators: the time, then each source's count in it (of those shown)
+  const per = new Map();
+  for (const r of rows) if (keep(r)) {
+    const k = `${r.mode}:${r.utc}`, m = per.get(k) || new Map();
+    m.set(r.src, (m.get(r.src) || 0) + 1);
+    per.set(k, m);
+  }
   let html = '', prev = null, shown = 0;
   for (const [idx, r] of rows.entries()) {
+    if (!keep(r)) continue;
+    const wk = `${r.mode}:${r.utc}`;
+    if (wk !== prev) {
+      const counts = [...per.get(wk)].map(([s, n]) => `<span class="wc" style="--c:${srcColor(s)}">${esc(srcName(s))} ${n}</span>`).join('');
+      const pend = rows.some((x) => x.mode === r.mode && x.utc === r.utc && pendingWins.has(x.wkey) && shownRow(x));
+      html += `<tr class="winsep"><td colspan="6"><b>${hms(r.utc * 1000)}</b>${r.mode !== 'ft8' ? `<span class="tag">${esc(r.mode.toUpperCase())}</span>` : ''}${counts}${pend ? '<span class="pend">deep pass running…</span>' : ''}</td></tr>`;
+      prev = wk;
+    }
     const k = kind(r.text, mycall);
-    if (cqOnly && k !== 'cq') continue;
-    if (f && !r.text.toUpperCase().includes(f)) continue;
-    const cls = [k, r.own ? 'own' : '', prev !== null && prev !== r.utc ? 'newwin' : ''].filter(Boolean).join(' ');
+    const quick = pendingWins.has(r.wkey);
+    const cls = [k, r.own ? 'own' : '', quick ? 'quick' : ''].filter(Boolean).join(' ');
     const snrCls = r.snr === undefined ? '' : r.snr >= -10 ? ' strong' : r.snr < -18 ? ' weak' : '';
     const dtCls = Math.abs(r.dt) > 0.5 ? ' off' : '';
-    html += `<tr class="${cls}"><td>${hms(r.utc * 1000)}</td><td class="num${snrCls}">${r.snr === undefined ? '' : signed(r.snr, 0)}</td>` +
-      `<td class="num${dtCls}">${signed(r.dt, 1)}</td><td class="num">${Math.round(r.hz)}</td><td class="msg">${r.own ? '<span class="tag" title="The bridge\'s own transmission, decoded from the TX loop">TX</span>' : ''}${k === 'cq' ? '<b class="cqw">CQ</b> ' + colorMessage(r.text.trim().slice(2)) : colorMessage(r.text)}${k === 'cq' && !r.own && sender(r.text) ? ` <button type="button" class="answer" data-i="${idx}" title="Answer this CQ in the next window">↩</button>` : ''}</td></tr>`;
-    prev = r.utc;
+    const how = r.mode === 'ft4' ? (r.via === 'deep' ? 'the FT4 deep pass' : 'ft8_lib FT4 (quick)')
+      : r.ch === 1 ? (r.via === 'deep' ? 'the deep decoder' : 'ft8_lib (quick)') : 'ft8_lib (quick)';
+    const canAnswer = k === 'cq' && !r.own && r.ch === 1 && sender(r.text);   // answers go out on channel 1's dial
+    html += `<tr class="${cls}"><td>${hms(r.utc * 1000)}</td>` +
+      `<td class="trk"><span style="--c:${srcColor(r.src)}" title="${esc(srcName(r.src))} · FT8 channel ${r.ch} · ${how}">${esc(srcName(r.src))}</span></td>` +
+      `<td class="num${snrCls}">${r.snr === undefined ? '' : signed(r.snr, 0)}</td>` +
+      `<td class="num${dtCls}">${signed(r.dt, 1)}</td><td class="num">${Math.round(r.hz)}</td><td class="msg">${r.own ? '<span class="tag" title="The bridge\'s own transmission, decoded from the TX loop">TX</span>' : ''}${k === 'cq' ? '<b class="cqw">CQ</b> ' + colorMessage(r.text.trim().slice(2)) : colorMessage(r.text)}${canAnswer ? ` <button type="button" class="answer" data-i="${idx}" title="Answer this CQ in the next window">↩</button>` : ''}</td></tr>`;
     shown++;
   }
-  body.innerHTML = shown ? html : `<tr><td colspan="5" class="empty">${rows.length ? 'Nothing matches.' : 'Waiting for the next window…'}</td></tr>`;
+  body.innerHTML = shown ? html : `<tr><td colspan="6" class="empty">${rows.length ? 'Nothing matches.' : 'Waiting for the next window…'}</td></tr>`;
 }
 
 function showStations() {
   const now = Date.now() / 1000;
   const by = new Map();
   for (const r of rows) {
-    if (now - r.utc > STATION_S || r.own) continue;
+    if (now - r.utc > STATION_S || r.own || !shownRow(r)) continue;
     const c = sender(r.text);
     if (!c) continue;
     const s = by.get(c) || { call: c, n: 0, last: 0, grid: '', cq: false, snr: null };
@@ -254,11 +372,103 @@ function showStations() {
   $('stations').innerHTML = list.length
     ? list.map((s) => {
       const snrCls = s.snr === null ? '' : s.snr >= -10 ? ' strong' : s.snr < -18 ? ' weak' : '';
-      return `<tr><td class="msg"><span style="color:${callColor(s.call)}">${esc(s.call)}</span>${s.cq ? ' <span class="cqmark" title="Called CQ">CQ</span>' : ''}</td>` +
+      const p = pskCalls.get(s.call);
+      const pm = p ? ` <span class="pskmark" title="${p.sent ? `Spotted to PSK Reporter at ${hm(p.sent * 1000)}` : 'Queued for PSK Reporter'}">PSK</span>` : '';
+      return `<tr><td class="msg"><span style="color:${callColor(s.call)}">${esc(s.call)}</span>${s.cq ? ' <span class="cqmark" title="Called CQ">CQ</span>' : ''}${pm}</td>` +
         `<td class="grid">${esc(s.grid)}</td><td class="num${snrCls}">${s.snr === null ? '' : signed(s.snr, 0)}</td><td class="num">${s.n}</td><td class="num">${hm(s.last * 1000)}</td></tr>`;
     }).join('')
     : '<tr><td colspan="5" class="empty">None yet.</td></tr>';
 }
+
+// ── PSK Reporter (GET/POST /ft8/psk) ──────────────────────────────────────
+
+let psk = null;                  // GET /ft8/psk
+const pskCalls = new Map();      // call -> {sent (s, 0 queued), rf_hz}: marks the stations list
+
+function ago(s) {
+  const m = Math.round(s / 60);
+  return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : `${Math.floor(m / 60)} h ${m % 60} min ago`;
+}
+
+function showPsk() {
+  const d = psk;
+  if (!d) return;
+  const ready = d.call && d.grid;
+  const btn = $('psk-on');
+  btn.textContent = d.on ? 'Reporting: on' : 'Reporting: off';
+  btn.classList.toggle('on', d.on);
+  $('psk-as').innerHTML = ready ? `as <b>${esc(d.call)}</b> ${esc(d.grid)}${d.antenna ? ` · ${esc(d.antenna)}` : ''}`
+    : '<span class="bad">No station call and grid: nothing is sent until they are saved under <a href="#st-call">Transmit</a>.</span>';
+  if (document.activeElement !== $('psk-ant') && !$('psk-ant').dataset.dirty) $('psk-ant').value = d.antenna || '';
+  if (d.call) $('psk-map').href = `https://pskreporter.info/pskmap.html?preset&callsign=${encodeURIComponent(d.call)}&txrx=rx&mode=FT8&timerange=3600`;
+  const st = [];
+  st.push(`Queued <b>${d.queued}</b>`);
+  st.push(`Sent <b>${d.spots}</b> spots in <b>${d.packets}</b> packets`);
+  if (d.by_ch && (d.by_ch[1] || d.by_ch[2])) st.push(`by channel <b>${d.by_ch.join(' / ')}</b>`);
+  if (d.last_sent) st.push(`Last packet <b>${hm(d.last_sent * 1000)}</b> (${ago(d.now - d.last_sent)})`);
+  if (d.on && d.next_at) st.push(d.next_at > d.now ? `Next <b>≈ ${hm(d.next_at * 1000)}</b>${d.queued ? '' : ' if anything is queued'}` : 'Next <b>soon</b>');
+  if (d.last_error) st.push(`<span class="bad">Last error: ${esc(d.last_error)}</span>`);
+  if (!d.on) st.push('Off: nothing is queued or sent');
+  $('psk-stats').innerHTML = st.map((x) => `<span>${x}</span>`).join('');
+  pskCalls.clear();
+  for (const r of d.recent || []) if (!pskCalls.has(r.call)) pskCalls.set(r.call, r);
+  const list = d.recent || [];
+  $('psk-spots').innerHTML = list.length ? list.map((r) => {
+    const src = r.track ? `t${r.track}` : `c${r.ch}`;
+    const snrCls = r.snr >= -10 ? ' strong' : r.snr < -18 ? ' weak' : '';
+    return `<tr data-call="${esc(r.call)}" title="Show its messages"><td>${hm(r.utc_s * 1000)}</td>` +
+      `<td class="trk"><span style="--c:${srcColor(src)}" title="FT8 channel ${r.ch}">${esc(srcName(src))}</span></td>` +
+      `<td class="msg"><span style="color:${callColor(r.call)}">${esc(r.call)}</span>${r.mode && r.mode !== 'FT8' ? `<span class="tag">${esc(r.mode)}</span>` : ''}</td><td class="grid">${esc(r.grid)}</td>` +
+      `<td class="num">${(r.rf_hz / 1e6).toFixed(6)}</td><td class="num${snrCls}">${signed(r.snr, 0)}</td>` +
+      (r.sent ? `<td>${hm(r.sent * 1000)}</td>` : '<td class="qd">queued</td>') + '</tr>';
+  }).join('') : `<tr><td colspan="7" class="empty">${d.on ? 'No spots yet: the next decoded windows bring them.' : 'Reporting is off.'}</td></tr>`;
+  showStations();
+  if (typeof ftContactsShow === 'function') ftContactsShow();
+}
+
+async function pollPsk() {
+  try { psk = await (await fetch('/ft8/psk', { cache: 'no-store' })).json(); showPsk(); } catch { /* the next poll */ }
+}
+async function postPsk(body) {
+  const r = await fetch('/ft8/psk', { method: 'POST', body: JSON.stringify(body) });
+  const d = await r.json().catch(async () => ({ error: await r.text().catch(() => '') }));
+  if (!r.ok) throw new Error(d.error || `${r.status}`);
+  return d;
+}
+$('psk-on').addEventListener('click', async () => {
+  if (!psk) return;
+  if (!psk.on && !(psk.call && psk.grid)) { $('psk-status').innerHTML = '<span class="bad">Save the station call and grid under Transmit first.</span>'; return; }
+  try {
+    psk = await postPsk({ on: !psk.on });
+    $('psk-status').textContent = psk.on ? 'On: the first packet goes about a minute after spots start coming, then one every 5 minutes.' : 'Off: the queue is dropped.';
+    showPsk();
+  } catch (e) { $('psk-status').innerHTML = `<span class="bad">${esc(e.message)}</span>`; }
+});
+$('psk-ant').addEventListener('input', () => { $('psk-ant').dataset.dirty = '1'; });
+$('psk-ant-save').addEventListener('click', async () => {
+  try {
+    psk = await postPsk({ antenna: $('psk-ant').value.trim() });
+    delete $('psk-ant').dataset.dirty;
+    $('psk-status').textContent = psk.antenna ? `Antenna saved: ${psk.antenna}` : 'No antenna sent.';
+    showPsk();
+  } catch (e) { $('psk-status').innerHTML = `<span class="bad">${esc(e.message)}</span>`; }
+});
+$('psk-test').addEventListener('click', async () => {
+  $('psk-status').textContent = 'Sending to the test listener…';
+  try {
+    const d = await postPsk({ test: true });
+    $('psk-status').innerHTML = d.test_sent
+      ? `Test packet sent: ${d.spots} spots, ${d.bytes} bytes. PSK Reporter shows what it parsed on <a href="https://pskreporter.info/cgi-bin/psk-analysis.pl" target="_blank" rel="noopener">its analysis page ↗</a> (not stored, not on the map).`
+      : `<span class="bad">Not sent: ${esc(d.error || 'failed')}</span>`;
+  } catch (e) { $('psk-status').innerHTML = `<span class="bad">Not sent: ${esc(e.message)}</span>`; }
+});
+$('psk-spots').addEventListener('click', (e) => {
+  const tr = e.target.closest('tr[data-call]');
+  if (!tr) return;
+  $('filter').value = tr.dataset.call;
+  showMessages();
+  $('msgs').closest('.card').scrollIntoView({ behavior: 'smooth', block: 'start' });
+});
 
 // ── Transmit (GET/POST /ft8/tx, /ft8/station) ─────────────────────────────
 
@@ -304,6 +514,7 @@ $('st-save').addEventListener('click', async () => {
   const d = await r.json();
   $('tx-status').innerHTML = r.ok ? `Station saved: <b>${esc(d.call)}</b> ${esc(d.grid)}` : `<span class="bad">${esc(d.error || 'not saved')}</span>`;
   if (r.ok && !$('mycall').value) { $('mycall').value = d.call; store.set('ft8_mycall', d.call); }
+  if (r.ok) pollPsk();
 });
 $('tx-cq').addEventListener('click', () => {
   $('tx-msg').value = `CQ ${$('st-call').value.trim().toUpperCase()} ${$('st-grid').value.trim().toUpperCase().slice(0, 4)}`.trim();
@@ -452,6 +663,7 @@ async function pollLog() {
   try {
     const d = await (await fetch('/ft8/log?last=100', { cache: 'no-store' })).json();
     $('log-count').textContent = `${d.count} QSOs in the bridge's log (room for ${d.capacity}).`;
+    workedCalls = new Set(d.records.map((r) => adif(r, 'CALL')).filter(Boolean));
     const rows = [...d.records].reverse().map((r) => {
       const date = adif(r, 'QSO_DATE'), time = adif(r, 'TIME_OFF');
       return `<tr><td class="num">${esc(`${date.slice(6, 8)}/${date.slice(4, 6)} ${time.slice(0, 2)}:${time.slice(2, 4)}`)}</td>` +
@@ -523,7 +735,7 @@ $('mycall').value = store.get('ft8_mycall', '');
 $('mycall').addEventListener('input', () => { store.set('ft8_mycall', $('mycall').value.trim().toUpperCase()); showMessages(); });
 $('filter').addEventListener('input', showMessages);
 $('cq-only').addEventListener('change', showMessages);
-$('clear-btn').addEventListener('click', () => { rows = []; showMessages(); showStations(); });
+$('clear-btn').addEventListener('click', () => { rows = []; pendingWins.clear(); showMessages(); showStations(); });
 window.addEventListener('resize', drawCharts);
 
 tick();
@@ -541,5 +753,9 @@ pollAuto();
 setInterval(pollAuto, 2000);
 pollLog();
 setInterval(pollLog, 30000);
+pollTracks();
+setInterval(pollTracks, 10000);
+pollPsk();
+setInterval(pollPsk, 10000);
 showMessages();
 showStations();

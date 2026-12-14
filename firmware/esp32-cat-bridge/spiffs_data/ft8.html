@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>FT8 receiver</title>
+<title>FT decodes</title>
 <link rel="icon" href="data:,">
 <style>
 :root {
@@ -48,9 +48,7 @@
 * { box-sizing: border-box; }
 body {
   margin: 0;
-  padding: 16px;
-  max-width: 1400px;
-  margin-inline: auto;
+  padding: 12px 16px;
   font: 14px/1.4 system-ui, -apple-system, sans-serif;
   color: var(--fg);
   background: var(--bg);
@@ -68,7 +66,7 @@ h2 { font-size: 13px; margin: 0 0 8px; color: var(--fg2); font-weight: 600; text
 .window { flex: 0 0 120px; height: 6px; border-radius: 3px; background: var(--grid); overflow: hidden; }
 .window > div { height: 100%; width: 0; background: var(--mark); }
 .spacer { flex: 1; }
-button, input[type=text] {
+button, input[type=text], select {
   font: inherit; color: var(--fg); background: var(--card); border: 1px solid var(--border);
   border-radius: 6px; padding: 4px 10px;
 }
@@ -105,7 +103,23 @@ tr.cq td.msg { font-weight: 600; }
 tr.tome td { background: var(--tome-bg); }
 tr.tome td.msg { color: var(--tome); font-weight: 650; }
 tr.end td.msg { opacity: 0.6; }
-tr.newwin td { border-top: 1px solid var(--border); }
+tr.winsep td { background: var(--bg); color: var(--fg2); font-size: 12px; padding: 5px 6px 3px; border-top: 2px solid var(--border); border-bottom: 1px solid var(--border); white-space: normal; }
+tr.winsep:hover td { background: var(--bg); }
+tr.winsep b { color: var(--fg); font-variant-numeric: tabular-nums; margin-right: 6px; }
+tr.winsep .wc { margin-right: 10px; }
+tr.winsep .wc::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 4px; background: var(--c); }
+tr.winsep .pend { color: var(--warn); }
+tr.quick td.msg { opacity: .75; }
+td.trk { padding-right: 2px; }
+.trk span { display: inline-block; max-width: 9em; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; font-size: 11px; font-weight: 650; padding: 0 6px; border-radius: 4px; color: var(--c); border: 1px solid var(--c); }
+.srcs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; align-items: center; }
+.srcs .k { font-size: 12px; color: var(--fg2); margin-right: 2px; }
+.srcs button { font-size: 12px; padding: 1px 8px 1px 6px; border-radius: 999px; border-color: var(--c); color: var(--fg); }
+.srcs button::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; background: var(--c); }
+.srcs button .n { color: var(--muted); margin-left: 4px; font-variant-numeric: tabular-nums; }
+.srcs button.off { opacity: .45; border-style: dashed; }
+.srcs button.off::before { background: transparent; border: 1px solid var(--c); width: 6px; height: 6px; }
+.rxof { font-size: 12px; color: var(--fg2); margin: -6px 0 8px; }
 tr.own td.msg { font-style: italic; }
 button.answer { font-size: 12px; line-height: 1; padding: 1px 6px; margin-left: 6px; color: var(--cq); border-color: var(--cq); background: transparent; }
 button.answer:hover { background: var(--cq); color: var(--card); }
@@ -122,6 +136,13 @@ button.answer:hover { background: var(--cq); color: var(--card); }
 .tx .status b { color: var(--fg); }
 .tx .status .bad { color: var(--bad); }
 .tx .status .good { color: var(--good); }
+.pstats { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--fg2); margin-bottom: 6px; }
+.pstats b { color: var(--fg); font-variant-numeric: tabular-nums; }
+.pstats .bad { color: var(--bad); }
+#psk-on.on { background: var(--good); border-color: var(--good); color: #fff; }
+#psk-spots tr { cursor: pointer; }
+td.qd { color: var(--muted); font-style: italic; }
+.pskmark { font-size: 10px; font-weight: 700; color: var(--mark); border: 1px solid currentColor; border-radius: 3px; padding: 0 3px; margin-left: 4px; }
 .legend { display: flex; gap: 12px; font-size: 12px; color: var(--fg2); margin-top: 6px; flex-wrap: wrap; }
 .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; background: var(--c); }
 .empty { color: var(--muted); padding: 12px 6px; }
@@ -131,37 +152,162 @@ button.answer:hover { background: var(--cq); color: var(--card); }
   box-shadow: 0 4px 14px rgba(0,0,0,.15); white-space: nowrap; display: none;
 }
 .tip b { font-variant-numeric: tabular-nums; }
+/* the panels: a full-width top and bottom, three columns between (panels.js moves them) */
+.zones { display: flex; flex-direction: column; gap: 10px; }
+.zone { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.zone:empty { display: none; }
+body.pdragging .zone:empty { display: flex; }
+.zcols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; align-items: start; }
+@media (max-width: 1500px) { .zcols { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 900px) { .zcols { grid-template-columns: 1fr; } }
+.zone > .card { margin: 0; }
+.zone .tiles, .zone .charts { margin-bottom: 0; }
+.tile.card { padding: 8px 10px; }
+.hsub { text-transform: none; font-weight: 500; letter-spacing: 0; color: var(--muted); }
+.main .scroll, #p-msgs .scroll { max-height: 70vh; }
+/* the map */
+.mapbar { margin-bottom: 6px; }
+.mapbox { position: relative; height: 52vh; min-height: 200px; border-radius: 6px; overflow: hidden; border: 1px solid var(--border); background: #aad3df; }
+@media (prefers-color-scheme: dark) { .mapbox { background: #1b2a33; } }
+.mapfill { position: absolute; inset: 0; width: 100%; height: 100%; }
+.mapnote { position: absolute; left: 8px; bottom: 8px; z-index: 500; font-size: 12px; background: var(--card); color: var(--fg2); border: 1px solid var(--border); border-radius: 6px; padding: 3px 8px; }
+.mresize { height: 8px; margin: 2px 0 -6px; cursor: ns-resize; border-radius: 4px; }
+.mresize:hover { background: var(--grid); }
+@media (prefers-color-scheme: dark) { #map-online .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.6); } }
+#map-online { font: inherit; }
+.leaflet-container .mlabel { background: transparent; border: none; box-shadow: none; padding: 0 0 0 2px; font: 600 11px/1 system-ui, sans-serif; color: #111; text-shadow: 0 0 3px #fff, 0 0 3px #fff; }
+@media (prefers-color-scheme: dark) { .leaflet-container .mlabel { color: #f2f4f7; text-shadow: 0 0 3px #000, 0 0 3px #000; } }
+.leaflet-container .mlabel::before { display: none; }
+.leaflet-tooltip.mtip { font: 12px/1.35 system-ui, sans-serif; }
+.legend .dot::before { border-radius: 50%; }
+/* contact cards */
+.ccards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; max-height: 70vh; overflow: auto; align-content: start; padding: 1px; }
+.cc { border: 1px solid var(--border); border-left: 4px solid var(--c); border-radius: 6px; padding: 6px 8px; cursor: pointer; background: var(--card); min-width: 0; font-size: 12px; color: var(--fg2); }
+.cc:hover { border-color: var(--c); }
+.cc.sel { box-shadow: 0 0 0 2px var(--c); grid-column: 1 / -1; }
+.cc-h { display: flex; align-items: center; gap: 5px; margin-bottom: 2px; }
+.cc-call { font: 650 14px ui-monospace, SFMono-Regular, Menlo, monospace; }
+.cc-age { margin-left: auto; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cc-l { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.cc-l b { color: var(--fg); font-weight: 600; }
+.cc-m { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+.cc .trk span { margin: 3px 3px 0 0; }
+.cc table { margin-top: 6px; }
+.cc td { padding: 1px 6px 1px 0; border: none; }
+.cc .cc-act { margin-top: 6px; display: flex; gap: 6px; }
+.cc .cc-act button { font-size: 12px; padding: 1px 8px; }
+.wkd { font-size: 10px; font-weight: 700; color: var(--good); border: 1px solid currentColor; border-radius: 3px; padding: 0 3px; }
 .foot { margin-top: 12px; font-size: 12px; color: var(--muted); }
 </style>
 </head>
 <body>
 <header>
-  <h1>FT8 receiver</h1>
+  <h1>FT decodes</h1>
   <span id="state" class="badge">…</span>
   <span id="clock" class="clock">--:--:--</span>
   <div class="window" title="The current 15 s window"><div id="winbar"></div></div>
   <span class="spacer"></span>
   <button id="rx-toggle" type="button">…</button>
   <button id="tz-btn" type="button" title="Use this browser's time zone for the times on the bridge's LCD">LCD time zone</button>
+  <button type="button" data-layout-reset>Reset layout</button>
+  <a href="/band">Band</a>
   <a href="/">Bridge</a>
 </header>
 
-<section class="tiles">
+<div class="zones" data-panels="ft8">
+<div class="zone zfull" data-zone="top">
+<section class="card" id="p-rx" data-panel>
+  <h2>Receiver</h2>
+  <div class="rxof" id="rx-of">FT8 channel 1</div>
+  <div class="tiles">
   <div class="card tile"><div class="k">Last window</div><div class="v" id="t-dec">–</div><div class="s" id="t-dec-s">decodes</div></div>
   <div class="card tile"><div class="k">Stations, 10 min</div><div class="v" id="t-stn">–</div><div class="s">distinct senders</div></div>
-  <div class="card tile"><div class="k">Decode time</div><div class="v" id="t-after">–</div><div class="s" id="t-after-s">after the window, budget 1.5 s</div></div>
+  <div class="card tile"><div class="k">Quick decode</div><div class="v" id="t-after">–</div><div class="s" id="t-after-s">after the window, budget 1.5 s</div></div>
+  <div class="card tile"><div class="k">Deep pass</div><div class="v" id="t-deep">–</div><div class="s" id="t-deep-s">after the quick decode</div></div>
+  <div class="card tile"><div class="k">Total decode</div><div class="v" id="t-total">–</div><div class="s" id="t-total-s">after the window, both passes</div></div>
   <div class="card tile"><div class="k">Mean DT</div><div class="v" id="t-dt">–</div><div class="s">last 8 windows, less 0.5 s</div></div>
   <div class="card tile"><div class="k">Windows</div><div class="v" id="t-win">–</div><div class="s" id="t-win-s">since start</div></div>
   <div class="card tile"><div class="k">Audio clock</div><div class="v" id="t-drift">–</div><div class="s">drift against NTP, per window</div></div>
+</div>
 </section>
 
-<section class="charts">
-  <div class="card chart"><h2>Decodes per window</h2><div class="sub">Solid: decoded. Light: candidates tried (best 60 of those found).</div><svg id="c-dec"></svg></div>
-  <div class="card chart"><h2>Decode time</h2><div class="sub">Seconds after each window ended. Solid: the quick decode, which the automation answers from. Light: the deep pass's end. Dashed: the 1.5 s budget.</div><svg id="c-after"></svg></div>
-  <div class="card chart"><h2>Mean DT</h2><div class="sub">Seconds, less the nominal 0.5 s. The band: ±0.5 s.</div><svg id="c-dt"></svg></div>
+<section class="card" id="p-map" data-panel>
+  <h2>Map <span class="hsub" id="map-count"></span></h2>
+  <div class="tools mapbar">
+    <label>Heard in <select id="map-span"><option value="900">15 min</option><option value="3600" selected>1 hour</option><option value="21600">6 hours</option><option value="86400">24 hours</option></select></label>
+    <label>Colour <select id="map-color"><option value="track">by track</option><option value="snr">by SNR</option><option value="age">by age</option></select></label>
+    <label>Paths <select id="map-paths"><option value="sel">selected</option><option value="all">all</option><option value="none">none</option></select></label>
+    <label><input type="checkbox" id="map-labels" checked> Calls</label>
+    <label><input type="checkbox" id="map-night" checked> Night</label>
+    <label title="Online: OpenStreetMap tiles (this browser needs the internet). Offline: the bridge's own outline map.">Map <select id="map-src"><option value="online">Online (OpenStreetMap)</option><option value="offline">Offline outline</option></select></label>
+    <span class="legend" id="map-legend"></span>
+  </div>
+  <div class="mapbox" id="mapbox"><div id="map-online" class="mapfill"></div><canvas id="map-offline" class="mapfill" hidden></canvas><div class="mapnote" id="map-note" hidden></div></div>
+  <div class="mresize" id="map-resize" title="Drag to resize the map"></div>
+</section>
+</div>
+<div class="zcols">
+<div class="zone" data-zone="c1">
+<section class="card" id="p-msgs" data-panel>
+    <h2>Messages</h2>
+    <div class="srcs" id="srcs"></div>
+    <div class="tools">
+      <label>My call <input type="text" id="mycall" placeholder="e.g. PU7FTW" autocomplete="off" spellcheck="false"></label>
+      <label>Filter <input type="text" id="filter" placeholder="call, grid, text" autocomplete="off" spellcheck="false"></label>
+      <label><input type="checkbox" id="cq-only"> CQ only</label>
+      <button id="clear-btn" type="button">Clear</button>
+    </div>
+    <div class="scroll"><table>
+      <thead><tr><th>Time</th><th title="The track (FT8 channel) it was heard on">Track</th><th class="num" title="Estimated, dB in 2500 Hz">SNR</th><th class="num">DT</th><th class="num">Hz</th><th>Message</th></tr></thead>
+      <tbody id="msgs"></tbody>
+    </table></div>
+    <div class="legend">
+      <span style="--c: var(--cq)">CQ</span>
+      <span style="--c: var(--tome)">To my call</span>
+      <span style="--c: var(--muted)">RR73 / 73</span>
+      <span style="--c: var(--warn)">Pale: the quick decode, the deep pass still running</span>
+    </div>
+  </section>
+</div>
+<div class="zone" data-zone="c2">
+<section class="card" id="p-contacts" data-panel>
+  <h2>Contacts <span class="hsub" id="ct-count"></span></h2>
+  <div class="tools">
+    <label>Sort <select id="ct-sort"><option value="last">last heard</option><option value="far">farthest</option><option value="near">nearest</option><option value="snr">best SNR</option><option value="msgs">most messages</option><option value="call">call</option></select></label>
+    <label>Find <input type="text" id="ct-find" placeholder="call, grid, country" autocomplete="off" spellcheck="false"></label>
+    <label><input type="checkbox" id="ct-cq"> CQ only</label>
+    <button type="button" id="ct-clear" title="Forget the contacts kept in this browser">Clear</button>
+  </div>
+  <div class="ccards" id="ct-cards"></div>
 </section>
 
-<section class="card tx">
+<section class="card" id="p-stations" data-panel>
+    <h2>Stations, last 10 minutes</h2>
+    <div class="scroll"><table>
+      <thead><tr><th>Call</th><th>Grid</th><th class="num" title="Best SNR heard">SNR</th><th class="num" title="Messages heard">Msgs</th><th class="num">Last</th></tr></thead>
+      <tbody id="stations"></tbody>
+    </table></div>
+  </section>
+</div>
+<div class="zone" data-zone="c3">
+<section class="card tx" id="psk" data-panel>
+  <h2>PSK Reporter <a id="psk-map" href="https://pskreporter.info/pskmap.html" target="_blank" rel="noopener" class="hlink">Map of my spots ↗</a></h2>
+  <div class="row">
+    <button id="psk-on" type="button" title="Upload the stations every FT8 channel here decodes (channel 1, and channels 2-3 on the FPGA) to PSK Reporter">…</button>
+    <span id="psk-as" class="status"></span>
+    <label title="Sent with the reports (antennaInformation), e.g. EFHW 10 m up. Empty: none">Antenna <input type="text" id="psk-ant" maxlength="40" autocomplete="off" spellcheck="false" style="width:14em"></label>
+    <button id="psk-ant-save" type="button">Save</button>
+    <button id="psk-test" type="button" title="The queue as it is, to PSK Reporter's test listener: parsed and shown on its analysis page, not stored">Test send</button>
+  </div>
+  <div class="pstats" id="psk-stats"></div>
+  <div class="status" id="psk-status">One packet every 5 minutes; a station once per band per 5 minutes; never the bridge's own TX or a deep-pass hint match. Keep the web app's PSK Reporter off for the same call.</div>
+  <div class="scroll" style="max-height:26vh"><table>
+    <thead><tr><th>Heard</th><th>Track</th><th>Call</th><th>Grid</th><th class="num">MHz</th><th class="num">SNR</th><th>Sent</th></tr></thead>
+    <tbody id="psk-spots"></tbody>
+  </table></div>
+</section>
+
+<section class="card tx" id="p-radio" data-panel>
   <h2>Radio</h2>
   <div class="row">
     <span class="clock" id="rd-dial">–</span>
@@ -177,11 +323,11 @@ button.answer:hover { background: var(--cq); color: var(--card); }
   <div class="status" id="rd-status">The radio's dial, over CAT. A new band needs a TUNE and the TX level set (web app) before transmitting on air.</div>
 </section>
 
-<section class="card tx">
+<section class="card tx" id="p-tx" data-panel>
   <h2>Transmit, one message by hand</h2>
   <div class="row">
     <label>Station <input type="text" id="st-call" placeholder="call" autocomplete="off" spellcheck="false"></label>
-    <label>Grid <input type="text" id="st-grid" placeholder="HI22" autocomplete="off" spellcheck="false" style="width:5em"></label>
+    <label title="The locator, 4 or 6 characters: messages carry the first 4, PSK Reporter gets all 6">Grid <input type="text" id="st-grid" placeholder="HI22ab" maxlength="6" autocomplete="off" spellcheck="false" style="width:6em"></label>
     <button id="st-save" type="button">Save station</button>
   </div>
   <div class="row">
@@ -196,7 +342,7 @@ button.answer:hover { background: var(--cq); color: var(--card); }
   <div class="status" id="tx-status">Idle.</div>
 </section>
 
-<section class="card tx">
+<section class="card tx" id="p-auto" data-panel>
   <h2>Automatic QSOs</h2>
   <div class="row">
     <label title="The bridge calls CQ and works the stations that answer it; it never answers a CQ by itself">CQ every <input type="number" id="au-every" min="0" max="60" step="1" value="10"> min</label>
@@ -215,47 +361,34 @@ button.answer:hover { background: var(--cq); color: var(--card); }
   <div class="status" id="au-status">Off.</div>
 </section>
 
-<section class="main">
-  <div class="card">
-    <h2>Messages</h2>
-    <div class="tools">
-      <label>My call <input type="text" id="mycall" placeholder="e.g. PU7FTW" autocomplete="off" spellcheck="false"></label>
-      <label>Filter <input type="text" id="filter" placeholder="call, grid, text" autocomplete="off" spellcheck="false"></label>
-      <label><input type="checkbox" id="cq-only"> CQ only</label>
-      <button id="clear-btn" type="button">Clear</button>
-    </div>
-    <div class="scroll"><table>
-      <thead><tr><th>Time</th><th class="num" title="Estimated, dB in 2500 Hz">SNR</th><th class="num">DT</th><th class="num">Hz</th><th>Message</th></tr></thead>
-      <tbody id="msgs"></tbody>
-    </table></div>
-    <div class="legend">
-      <span style="--c: var(--cq)">CQ</span>
-      <span style="--c: var(--tome)">To my call</span>
-      <span style="--c: var(--muted)">RR73 / 73</span>
-    </div>
-  </div>
-  <div>
-  <div class="card" style="margin-bottom:10px">
-    <h2>Log <a href="/ft8/log.adi" style="float:right;text-transform:none;font-weight:500">ADIF</a></h2>
+<section class="card" id="p-log" data-panel>
+    <h2>Log <a href="/ft8/log.adi" class="hlink">ADIF</a></h2>
     <div class="scroll" style="max-height:30vh"><table>
       <thead><tr><th>UTC</th><th>Call</th><th>Grid</th><th class="num">Sent</th><th class="num">Rcvd</th><th>Band</th></tr></thead>
       <tbody id="log"></tbody>
     </table></div>
     <div class="status" id="log-count"></div>
-  </div>
-  <div class="card">
-    <h2>Stations, last 10 minutes</h2>
-    <div class="scroll"><table>
-      <thead><tr><th>Call</th><th>Grid</th><th class="num" title="Best SNR heard">SNR</th><th class="num" title="Messages heard">Msgs</th><th class="num">Last</th></tr></thead>
-      <tbody id="stations"></tbody>
-    </table></div>
-  </div>
-  </div>
-</section>
+  </section>
 
-<p class="foot">Decoded by the bridge itself (ft8_lib), every window of its <code>/audio</code> source. Times in this browser's time zone. Messages collect while this page is open.</p>
+<section class="card" id="p-charts" data-panel>
+  <h2>Charts</h2>
+  <div class="charts">
+  <div class="card chart"><h2>Decodes per window</h2><div class="sub">Solid: decoded. Light: candidates tried (best 60 of those found).</div><svg id="c-dec"></svg></div>
+  <div class="card chart"><h2>Decode time</h2><div class="sub">Seconds after each window ended. Solid: the quick decode, which the automation answers from. Light on top: the deep pass; the bar's top is the total. Dashed: the 1.5 s budget.</div><svg id="c-after"></svg></div>
+  <div class="card chart"><h2>Mean DT</h2><div class="sub">Seconds, less the nominal 0.5 s. The band: ±0.5 s.</div><svg id="c-dt"></svg></div>
+</div>
+</section>
+</div>
+</div>
+<div class="zone zfull" data-zone="bottom"></div>
+</div>
+
+<p class="foot">PSK Reporter: the bridge uploads itself (UDP), from the call and grid under Transmit, while it runs, with this page closed too. Every FT8 channel the bridge decodes itself: channel 1 (its track's decoder on the FPGA or the S3) by ft8_lib's quick decode, then the deep decoder; channels 2 and 3 by the quick decode. Tracks set to the browser decoder are not here: the band page decodes those. The tiles, charts, automation and answers are channel 1's. Times in this browser's time zone. Messages collect while this page is open; the contacts are kept in this browser for 24 hours. Online map: OpenStreetMap tiles and Leaflet, loaded by this browser from the internet; Offline: Natural Earth outlines from the bridge. Panels: drag ⠿ to move one (to another column too), ⇔ for a full row, ▾ to collapse; kept in this browser.</p>
 <div id="tip" class="tip"></div>
 <script src="/callcolor.js"></script>
+<script src="/panels.js"></script>
+<script src="/geo.js"></script>
 <script src="/ft8.js"></script>
+<script src="/ftmap.js"></script>
 </body>
 </html>

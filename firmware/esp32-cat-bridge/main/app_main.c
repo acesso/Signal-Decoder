@@ -127,6 +127,12 @@ void app_main(void) {
     if (running && esp_ota_get_state_partition(running, &ota_state) == ESP_OK &&
         ota_state == ESP_OTA_IMG_PENDING_VERIFY) {
         esp_err_t mark_err = esp_ota_mark_app_valid_cancel_rollback();
+        // the end of bringup has next to no internal RAM (its otadata mmap failed with ESP_ERR_NO_MEM
+        // on 2026-12-12, leaving the image to roll back on the next reset): again as it frees up
+        for (int i = 0; i < 30 && mark_err == ESP_ERR_NO_MEM; i++) {
+            vTaskDelay(pdMS_TO_TICKS(1000));
+            mark_err = esp_ota_mark_app_valid_cancel_rollback();
+        }
         if (mark_err == ESP_OK) {
             ESP_LOGW(TAG, "OTA image on '%s' marked valid — rollback cancelled", running->label);
         } else {

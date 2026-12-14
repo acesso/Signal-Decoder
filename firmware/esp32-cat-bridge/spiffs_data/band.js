@@ -30,6 +30,7 @@ const KINDS_MORE = {                            // track types the map does not 
   psk:     { c: '#7fe0b0', n: 'PSK' },
   sstv:    { c: '#ffb3a7', n: 'SSTV' },
   unknown: { c: '#9aa1ad', n: 'Unknown' },
+  am:      { c: '#d9a86c', n: 'AM' },          // spots only: listened to, never tracked
 };
 const kindOf = k => KINDS[k] || KINDS_MORE[k] || { c: '#9aa1ad', n: k };
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
@@ -547,7 +548,8 @@ function select(s) {
   if (sel) pollTrack();
 }
 // a spot's types (the chips on its panel) and their widths, Hz: SSB by default
-const SPOT_KINDS = { ssb: 3000, cw: 500, rtty: 500, psk: 200, ft8: 3000, ft4: 3000, data: 3000 };
+const SPOT_KINDS = { ssb: 3000, cw: 500, rtty: 500, psk: 200, ft8: 3000, ft4: 3000, data: 3000, am: 10000 };
+const isAm = m => m === 'am';                               // heard around its carrier, through the S3 at 24 kHz
 const bandSide = rf => rf < 10e6 ? 'lsb' : 'usb';           // SSB: LSB below 10 MHz, USB above
 function selInfo() {
   if (!sel) return null;
@@ -673,9 +675,10 @@ function drawTrack(k) {
     if (el.dataset.slot === 'spot' && el.dataset.k === String(far)) { listenLabel(); return; }   // already offered: rebuilding it every second eats clicks
     el.dataset.slot = 'spot'; el.dataset.k = far;
     el.innerHTML = far ? '<div class="sub">Too near the span\'s edge to listen or track (±46 kHz from the VFO).</div>' :
+      isAm(k.kind) ? '<div class="sub">AM is for listening only (♪ Listen above): no tracks or decoders for it. Put the spot on its carrier, the bright line in its middle.</div>' :
       `<div class="row-btns"><button class="primary" id="p-trk">Track it</button></div>
       <div class="sub">♪ Listen above has a peek first. Track it makes it one of your tracks (left): it can be decoded and recorded.</div>`;
-    if (!far) $('p-trk').onclick = () => { const x = selInfo(); if (x) trackCreate({ ...x, drawn: isFt(x) }); };
+    if ($('p-trk')) $('p-trk').onclick = () => { const x = selInfo(); if (x) trackCreate({ ...x, drawn: isFt(x) }); };   // none when far, or for AM
     listenLabel();                                           // the ♪ Listen chip's label
     return;
   }
@@ -733,7 +736,7 @@ function s3Listen(el, k, why) {
   if (!reach) { el.innerHTML = `<div class="sub">${esc(why)} Out of reach to listen (±46 kHz of the VFO).</div>`; return; }
   el.innerHTML = `<div class="sub">${esc(why)} Listening goes through the S3 (one signal at a time).</div>
     <div class="row-btns"><button id="p-listen"></button>
-      <select id="p-mode" title="How to hear it"><option value="usb">USB</option><option value="lsb">LSB</option><option value="cw">CW</option></select>
+      <select id="p-mode" title="How to hear it"><option value="usb">USB</option><option value="lsb">LSB</option><option value="cw">CW</option>${k.track ? '' : '<option value="am">AM</option>'}</select>
       <input type="range" id="p-vol" min="0" max="100" title="Volume"></div>`;
   $('p-mode').value = listen && listen.slot === 's3' ? listen.mode : listenModeOf(k);
   $('p-mode').onchange = () => { listenKeep(k, $('p-mode').value); if (listen && listen.slot === 's3') listenStart('s3', k, $('p-mode').value); };
@@ -942,11 +945,13 @@ async function pollTrack() {
 // ── listening: a slot's I/Q (/fpga-track/iq) demodulated here and played through WebAudio ──
 // The carrier (the RF heard as 0 Hz) goes to 0 Hz, a complex band-pass keeps one sideband (or a
 // 500 Hz window around a CW tone at 700 Hz), its real part is the audio; then an AGC, and up to
-// 12 kHz for the audio buffers (the browser takes it to its own rate).
+// 12 kHz for the audio buffers (the browser takes it to its own rate). AM (spots and map signals
+// only, through the S3's passband at 24 kHz): a ±5 kHz low-pass around the carrier, then the
+// envelope less the carrier.
 const OUT_RATE = 12000, NTAP = 255;
-const BANDS = { usb: [250, 2900], lsb: [250, 2900], cw: [450, 950] };
+const BANDS = { usb: [250, 2900], lsb: [250, 2900], cw: [450, 950], am: [-5000, 5000] };
 let listen = null, listenErr = '', vol = 0.6;
-const modeFor = k => k.kind === 'ssb' ? (k.side || bandSide((k.lo + k.hi) / 2)) : (k.kind === 'cw' || k.kind === 'carrier') ? 'cw' : 'usb';
+const modeFor = k => isAm(k.kind) ? 'am' : k.kind === 'ssb' ? (k.side || bandSide((k.lo + k.hi) / 2)) : (k.kind === 'cw' || k.kind === 'carrier') ? 'cw' : 'usb';
 const listenModeOf = k => k.track && (trackById(k.track.id) || k.track).listen || modeFor(k);   // a track's own, else by its type
 function listenKeep(k, mode) {                     // a track remembers how it is heard (on the bridge)
   const t = k && k.track && trackById(k.track.id);
@@ -955,6 +960,7 @@ function listenKeep(k, mode) {                     // a track remembers how it i
 const spotHeard = () => !!(listen && listen.slot === 's3' && sel && sel.spot && listen.sel && listen.sel.spot === sel.spot);
 function carrierFor(k, mode, s) {
   const mid = (k.lo + k.hi) / 2;
+  if (isAm(mode)) return mid;                                              // the carrier
   if (mode === 'cw') return (s && s.peak_rf_hz ? s.peak_rf_hz : mid) - 700;
   if (k.kind === 'ssb' && !k.spot) return mode === 'lsb' ? k.hi + 300 : k.lo - 300;   // the voice starts ~300 Hz off the carrier
   if (isFt(k)) return mode === 'lsb' ? k.hi : k.lo;                       // the sub-band's dial
@@ -982,10 +988,11 @@ function upTaps(L) {                           // up by L: a windowed sinc, 8 in
   }
   return ph;
 }
-const S3_RATE = 12000, S3_GAIN_DB = 24;          // a quiet band reads a few LSB at 0 dB (the AGC does the rest)
+const S3_RATE = 12000, S3_AM_RATE = 24000, S3_GAIN_DB = 24;          // a quiet band reads a few LSB at 0 dB (the AGC does the rest)
+let s3Gain = S3_GAIN_DB;                         // the passband's gain now: down when a strong signal clips it, up when quiet
 async function listenStart(slot, k, mode) {
   if (listen) listenStop(slot === 's3');   // S3 to S3: its passband stays up (no gain-0 racing the new centre)
-  const s = slot === 's3' ? { rate: S3_RATE } : track && track.slots.find(x => x.slot === slot);
+  const s = slot === 's3' ? { rate: isAm(mode) ? S3_AM_RATE : S3_RATE } : track && track.slots.find(x => x.slot === slot);
   if (!s) return;
   const ctx = new (window.AudioContext || window.webkitAudioContext)();
   const out = ctx.createGain();
@@ -998,14 +1005,15 @@ async function listenStart(slot, k, mode) {
              sel: k.track ? { track: k.track.id } : sel,
              taps: listenTaps(s.rate, mode), up: upTaps(L),
              hr: new Float32Array(NTAP), hi: new Float32Array(NTAP), hp: 0,   // the band-pass's history
-             ua: new Float32Array(16), phase: 0, env: 1e-4, next: null, playAt: 0, gen: 0 };
+             ua: new Float32Array(16), phase: 0, env: 1e-4, next: null, playAt: 0, gen: 0,
+             car: 0, fill: NTAP, quiet: 0 };              // AM: its carrier's level; the band-pass's start, muted
   listenLabel(); renderCards();                              // the cards' ♪ / ■ at once
   if (slot === 's3') listenS3(listen, Math.round((k.lo + k.hi) / 2 - vfo));
   else listenPoll(listen);
 }
 // the S3's passband: its centre set on the signal, then its frames as they come
 async function listenS3(l, off) {
-  if (!await post('/iq-config', { center_hz: off, pb_rate: S3_RATE, pb_gain_db: S3_GAIN_DB }) || l !== listen) {
+  if (!await post('/iq-config', { center_hz: off, pb_rate: l.rate, pb_gain_db: s3Gain }) || l !== listen) {
     if (l === listen) { listenStop(); listenErr = 'The S3 did not take the listening frequency'; listenLabel(); }
     return;
   }
@@ -1018,9 +1026,31 @@ async function listenS3(l, off) {
     if (dv.getUint32(0, true) !== 0x31505149) return;            // "IQP1"
     const fs = dv.getUint32(8, true), hz = dv.getInt32(12, true);
     if (fs !== l.rate || (e.data.byteLength - 16) % 4) return;
-    listenPlay(l, new Int16Array(e.data, 16, (e.data.byteLength - 16) / 2), hz, 0);
+    const iq = new Int16Array(e.data, 16, (e.data.byteLength - 16) / 2);
+    s3Level(l, iq);
+    listenPlay(l, iq, hz, 0);
   };
   ws.onclose = () => { if (l === listen) setTimeout(() => { if (l === listen) listenS3(l, off); }, 1000); };   // the bridge restarted: again
+}
+// The S3's passband gain, kept out of clipping: a strong carrier at a fixed +24 dB is cut flat (its AM
+// gone, an SSB voice distorted). Its peaks are looked at every 0.5 s: clipped, 12 dB down at once;
+// 3 s under -18 dBFS, 6 dB up (0 to 42 dB). The window after a change is skipped (frames on the way).
+function s3Level(l, iq) {
+  let pk = l.pk || 0;
+  for (let i = 0; i < iq.length; i++) { const v = iq[i] < 0 ? -iq[i] : iq[i]; if (v > pk) pk = v; }
+  l.pk = pk;
+  const now = performance.now();
+  if (!l.lvAt) l.lvAt = now;
+  if (l.lvBusy || now - l.lvAt < 500) return;
+  l.lvAt = now; l.pk = 0;
+  if (l.lvSkip) { l.lvSkip = false; return; }
+  let g = s3Gain;
+  if (pk >= 32000) { g = Math.max(0, s3Gain - 12); l.quiet = 0; }
+  else if (pk < 4000) { if (++l.quiet >= 6) { g = Math.min(42, s3Gain + 6); l.quiet = 0; } }
+  else l.quiet = 0;
+  if (g === s3Gain) return;
+  l.lvBusy = true;
+  post('/iq-config', { pb_gain_db: g }).catch(() => false).then(ok => { if (ok && l === listen) s3Gain = g; l.lvBusy = false; l.lvSkip = true; });
 }
 function listenStop(keepPb) {
   if (!listen) return;
@@ -1049,7 +1079,7 @@ function listenLabel() {
   h.dataset.key = key;
   if (!listen) { h.innerHTML = listenErr ? `<span class="sub">${esc(listenErr)}</span>` : ''; return; }
   h.innerHTML = `<span class="mark lis">♪</span><button class="lt" title="Open it">${esc(listen.title)} · ${fmtRf(listen.what)}</button>` +
-    ['usb', 'lsb', 'cw'].map(m => `<button class="mark lm${m === listen.mode ? ' on' : ''}" data-m="${m}" title="Hear it as ${m.toUpperCase()}">${m.toUpperCase()}</button>`).join('') +
+    (listen.slot === 's3' && !listen.k.track ? ['usb', 'lsb', 'cw', 'am'] : ['usb', 'lsb', 'cw']).map(m => `<button class="mark lm${m === listen.mode ? ' on' : ''}" data-m="${m}" title="Hear it as ${m.toUpperCase()}">${m.toUpperCase()}</button>`).join('') +
     '<button class="ls" title="Stop listening">■</button>';
 }
 async function listenPoll(l) {
@@ -1072,6 +1102,7 @@ function listenPlay(l, iq, hz, dc) {
   const n = iq.length / 2, R = l.rate, L = l.L, { re: tr, im: ti } = l.taps;
   const dph = 2 * Math.PI * (vfo + hz - l.rf) / R;            // the carrier to 0 Hz (the slot's centre may have moved)
   const dec = Math.exp(-1 / (R * 0.8));                        // the AGC's release, ~0.8 s
+  const am = isAm(l.mode), kc = 1 - Math.exp(-1 / (R * 0.1));   // AM: the carrier's level over ~0.1 s
   const audio = new Float32Array(n * L);
   for (let i = 0; i < n; i++) {
     const x = (iq[2 * i] + dc) / 32768, y = (iq[2 * i + 1] + dc) / 32768;
@@ -1079,11 +1110,17 @@ function listenPlay(l, iq, hz, dc) {
     l.phase += dph; if (l.phase > Math.PI) l.phase -= 2 * Math.PI; else if (l.phase < -Math.PI) l.phase += 2 * Math.PI;
     l.hp = (l.hp + 1) % NTAP;
     l.hr[l.hp] = x * c - y * sn; l.hi[l.hp] = x * sn + y * c;
-    let a = 0;                                                  // Re(Σ h · x), newest sample against tap 0
-    for (let t = 0, p = l.hp; t < NTAP; t++, p = p ? p - 1 : NTAP - 1) a += tr[t] * l.hr[p] - ti[t] * l.hi[p];
-    const m = Math.abs(a);
+    let a = 0, b = 0, w;                                        // Re(Σ h · x), newest sample against tap 0
+    if (!am) { for (let t = 0, p = l.hp; t < NTAP; t++, p = p ? p - 1 : NTAP - 1) a += tr[t] * l.hr[p] - ti[t] * l.hi[p]; w = a; }
+    else {                                                      // AM, real taps: both parts, the envelope less the carrier
+      for (let t = 0, p = l.hp; t < NTAP; t++, p = p ? p - 1 : NTAP - 1) { a += tr[t] * l.hr[p]; b += tr[t] * l.hi[p]; }
+      const e = Math.hypot(a, b);
+      if (l.fill) { l.fill--; w = 0; l.car = e; }               // half-filled: no clicks into the AGC
+      else { l.car += (e - l.car) * kc; w = e - l.car; }
+    }
+    const m = Math.abs(w);
     l.env = m > l.env ? m : l.env * dec;
-    const v = a * 0.25 / Math.max(l.env, 2e-6);
+    const v = w * 0.25 / Math.max(l.env, 2e-6);
     l.ua.copyWithin(0, 1); l.ua[15] = v;
     if (L === 1) audio[i] = l.ua[8];
     else for (let p = 0; p < L; p++) { const k = l.up[p]; let o = 0; for (let j = 0; j < 16; j++) o += k[j] * l.ua[j]; audio[i * L + p] = o; }
@@ -1091,11 +1128,12 @@ function listenPlay(l, iq, hz, dc) {
   const ctx = l.ctx, now = ctx.currentTime;
   if (l.playAt < now + 0.05) l.playAt = now + 0.3;               // a gap (or the start): 0.3 s ahead
   if (l.playAt > now + 1.5) return;                             // too far ahead (the clocks differ): this one goes
-  const b = ctx.createBuffer(1, audio.length, OUT_RATE);
-  b.copyToChannel(audio, 0);
+  const ar = R * L;                                             // 12 kHz, or the S3's 24 kHz for AM
+  const ab = ctx.createBuffer(1, audio.length, ar);
+  ab.copyToChannel(audio, 0);
   const src = ctx.createBufferSource();
-  src.buffer = b; src.connect(l.out); src.start(l.playAt);
-  l.playAt += audio.length / OUT_RATE;
+  src.buffer = ab; src.connect(l.out); src.start(l.playAt);
+  l.playAt += audio.length / ar;
 }
 
 // ── the clock ──

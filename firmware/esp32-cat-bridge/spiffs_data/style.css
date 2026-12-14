@@ -19,9 +19,7 @@
 * { box-sizing: border-box; }
 body {
   margin: 0;
-  padding: 1.25rem;
-  max-width: 140rem;
-  margin-inline: auto;
+  padding: 1rem 1.25rem;
   font-family: system-ui, -apple-system, sans-serif;
   color: var(--fg);
   background: var(--bg);
@@ -60,8 +58,10 @@ h2 { font-size: 1rem; margin: 0 0 0.75rem; }
     gap: 0 1rem;
     align-items: start;
   }
-  .col-main > .card-wide, .col-main > #cat-card { grid-column: 1 / -1; }
+  .col-main > .pwide { grid-column: 1 / -1; }
 }
+
+h1 .layout-reset { font-size: 0.75rem; font-weight: 400; padding: 0.15rem 0.6rem; margin-left: 0.5rem; vertical-align: middle; }
 
 /* Hover explanations */
 .info { color: var(--muted, #8b949e); font-size: 1em; cursor: pointer; }

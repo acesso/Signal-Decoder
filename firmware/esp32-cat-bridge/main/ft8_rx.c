@@ -19,6 +19,8 @@
 #include "freertos/task.h"
 #include "fpga_ft8.h"
 #include "fpga_demod.h"
+#include "fpga_track.h"
+#include "ft4_rx.h"
 #include "ft8_deep.h"
 
 #include <common/monitor.h>
@@ -28,6 +30,7 @@
 
 #include "audio_monitor.h"
 #include "bridge_settings.h"
+#include "psk_report.h"
 #include "time_sync.h"
 #include "ws_server.h"
 
@@ -66,8 +69,11 @@ typedef struct {
     float dt, hz;
     int16_t score;
     int8_t snr;            // estimated, dB in 2500 Hz (see snr_of)
+    uint8_t via;           // which decode found it: VIA_QUICK (ft8_lib) or VIA_DEEP (ft8_deep)
+    uint8_t hint;          // the deep decoder's hint match: an expected message, not decoded on its own
     char text[36];
 } bench_msg_t;
+enum { VIA_QUICK, VIA_DEEP };
 
 typedef struct {
     int64_t window_utc_s;  // window start (live), 0 for a WAV
@@ -90,6 +96,9 @@ typedef struct {
 typedef struct {
     bench_window_t w;
     int n;
+    uint16_t track;        // the track on the FT8 channel then (tracks.h; 0: none, or the audio source)
+    uint32_t dial;         // RF Hz: audio 0 of its messages (0: the audio source, the VFO's)
+    bool pending;          // the quick decode's messages, the deep decoder's still to come
     bench_msg_t msgs[MAX_MESSAGES];
 } rx_window_t;
 
@@ -98,6 +107,7 @@ typedef struct {
 typedef struct {
     int64_t utc_s;
     uint32_t dial;         // RF Hz: audio 0 of its messages
+    uint16_t track;        // the track on the channel then (0: none)
     int candidates, n;
     bench_msg_t msgs[MAX_MESSAGES];
 } xwin_t;
@@ -137,6 +147,14 @@ typedef struct {
 static rx_mem_t *s_mem;
 
 static SemaphoreHandle_t s_lock;  // guards everything below that the HTTP side or the LCD reads
+// The deep pass's PSRAM (~0.9 MB at its peak, with ~1.1 MB free): this receiver's or the FT4 one's
+// (ft4_rx.c, ~0.7 MB), one at a time. A binary semaphore, not a mutex: a mutex held through the whole
+// deep pass kept a priority it inherited meanwhile (FreeRTOS gives it back only with no mutex held),
+// and at fpga_ft8's 4 the pass starved iq_dsp and IDLE1 into the task watchdog
+static StaticSemaphore_t s_big_buf;
+static SemaphoreHandle_t s_big;
+void ft8_rx_big_take(void) { if (s_big) xSemaphoreTake(s_big, portMAX_DELAY); }
+void ft8_rx_big_give(void) { if (s_big) xSemaphoreGive(s_big); }
 // the benchmark
 static bench_state_t s_state;
 static char s_error[64];
@@ -398,6 +416,8 @@ static int decode_window(monitor_t *mon, bench_window_t *w) {
         if (dup) continue;
         seen[num_seen] = msg;
         bench_msg_t *m = &msgs[num_seen++];
+        m->via = VIA_QUICK;
+        m->hint = 0;
         ftx_message_offsets_t offsets;
         char text[FTX_MAX_MESSAGE_LENGTH];
         if (ftx_message_decode(&msg, &s_hash_if, text, &offsets) != FTX_MESSAGE_RC_OK) strcpy(text, "?");
@@ -447,6 +467,7 @@ static void notify_window(const bench_window_t *w, int n_msgs) {
         cb->msgs[i].dt = m->dt - 0.5f;
         cb->msgs[i].hz = m->hz;
         cb->msgs[i].snr = m->snr;
+        cb->msgs[i].hint = m->hint;
     }
     call_window_cbs(cb);
 }
@@ -468,6 +489,7 @@ static void notify_late(const bench_window_t *w, int n, const bench_msg_t *quick
         cb->msgs[cb->n].dt = m->dt - 0.5f;
         cb->msgs[cb->n].hz = m->hz;
         cb->msgs[cb->n].snr = m->snr;
+        cb->msgs[cb->n].hint = m->hint;
         cb->n++;
     }
     if (cb->n) call_window_cbs(cb);
@@ -569,7 +591,9 @@ static int decode_deep(monitor_t *mon, bench_window_t *w, int64_t win_ms) {
     bool two = s_cores > 1 && s_helper;
     ft8d_spawn = two ? deep_spawn : NULL;
     ft8d_join = two ? deep_join : NULL;
+    ft8_rx_big_take();
     int n = ft8d_decode_iq(&mon->wf, &iq, &cfg, s_deep_res, MAX_MESSAGES, &st);
+    ft8_rx_big_give();
     bench_msg_t *msgs = s_mem->new_msgs;
     int num = 0;
     w->dt_sum = 0;
@@ -579,6 +603,8 @@ static int decode_deep(monitor_t *mon, bench_window_t *w, int64_t win_ms) {
         char text[FTX_MAX_MESSAGE_LENGTH];
         if (ftx_message_decode(&r->msg, &s_hash_if, text, &offsets) != FTX_MESSAGE_RC_OK) continue;
         bench_msg_t *m = &msgs[num++];
+        m->via = VIA_DEEP;
+        m->hint = r->how == FT8D_HINT;
         strncpy(m->text, text, sizeof(m->text) - 1);
         m->text[sizeof(m->text) - 1] = '\0';
         m->hz = r->hz;
@@ -606,6 +632,8 @@ static int decode_deep(monitor_t *mon, bench_window_t *w, int64_t win_ms) {
     return num;
 }
 
+static void rx_publish_quick(const bench_window_t *w, int nq);
+
 static int decode_sources(monitor_t *mon, bench_window_t *w, int64_t win_ms, float end_s, bool rx) {
     int src = rx ? s_src : SRC_AUDIO;
     if (src == SRC_AUDIO || !s_mon_f || !fpga_ft8_active()) return decode_window(mon, w);
@@ -625,7 +653,7 @@ static int decode_sources(monitor_t *mon, bench_window_t *w, int64_t win_ms, flo
         // then the deep decoder adds what it finds, a few seconds later
         int nq = decode_window(s_mon_f, w);
         w->quick_at_s = (float)(utc_ms() - win_ms) / 1000.0f;
-        if (rx) { notify_window(w, nq); s_notified = true; }
+        if (rx) { notify_window(w, nq); s_notified = true; rx_publish_quick(w, nq); }
         bench_msg_t *quick = heap_caps_malloc((nq ? nq : 1) * sizeof(bench_msg_t), MALLOC_CAP_SPIRAM);
         if (!quick) return nq;
         memcpy(quick, s_mem->new_msgs, nq * sizeof(bench_msg_t));
@@ -733,14 +761,44 @@ static int heard_count(int64_t now_s) {
     return n;
 }
 
-static void rx_publish(const bench_window_t *w, int n_msgs) {
+// the window's FT8 channel 1: its track and dial now (the audio source: neither)
+static void rx_source(rx_window_t *r) {
+    uint16_t ch[4] = { 0 };
+    bool fpga = s_src != SRC_AUDIO && fpga_ft8_active();
+    r->track = fpga && fpga_track_ft8_channels(ch, 4) > 0 ? ch[0] : 0;
+    r->dial = fpga ? fpga_ft8_dial_rf_hz() : 0;
+}
+
+// the quick decode's messages (s_mem->new_msgs), out to GET /ft8/decodes before the deep decoder's
+// (rx_publish puts the whole window in their place a few seconds later); no figures, no stations yet
+static void rx_publish_quick(const bench_window_t *w, int nq) {
     xSemaphoreTake(s_lock, portMAX_DELAY);
     s_rx_head = (s_rx_head + 1) % RX_KEEP;
+    if (s_rx_count < RX_KEEP) s_rx_count++;
+    rx_window_t *r = &s_mem->rx[s_rx_head];
+    r->w = *w;
+    r->w.decoded = nq;
+    r->w.done_at_s = w->quick_at_s;
+    r->n = nq;
+    r->pending = true;
+    rx_source(r);
+    memcpy(r->msgs, s_mem->new_msgs, nq * sizeof(r->msgs[0]));
+    xSemaphoreGive(s_lock);
+}
+
+static void rx_publish(const bench_window_t *w, int n_msgs) {
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    // the quick decode's entry for this window (rx_publish_quick): the whole window in its place
+    if (!(s_rx_count && s_mem->rx[s_rx_head].pending && s_mem->rx[s_rx_head].w.window_utc_s == w->window_utc_s)) {
+        s_rx_head = (s_rx_head + 1) % RX_KEEP;
+        if (s_rx_count < RX_KEEP) s_rx_count++;
+    }
     rx_window_t *r = &s_mem->rx[s_rx_head];
     r->w = *w;
     r->n = n_msgs;
+    r->pending = false;
+    rx_source(r);
     memcpy(r->msgs, s_mem->new_msgs, n_msgs * sizeof(r->msgs[0]));
-    if (s_rx_count < RX_KEEP) s_rx_count++;
     if (s_hist_n == FT8_RX_HIST) memmove(s_mem->hist, s_mem->hist + 1, (FT8_RX_HIST - 1) * sizeof(s_mem->hist[0]));
     else s_hist_n++;
     typeof(s_mem->hist[0]) *h = &s_mem->hist[s_hist_n - 1];
@@ -766,7 +824,9 @@ static void decode_extra(int64_t win_ms) {
     if (nch < 2 || !s_mon_f || s_src == SRC_AUDIO) return;
     for (int ch = 1; ch < nch && ch <= XCH_MAX; ch++) {
         uint32_t dial = fpga_ft8_channel_dial(ch);
-        if (!dial) continue;
+        if (!dial || fpga_track_ft4_track(ch)) continue;    // off, or FT4's (ft4_rx.c)
+        uint16_t trk[4] = { 0 };
+        fpga_track_ft8_channels(trk, 4);
         int rows_wanted = (int)(s_rx_end_s / 0.08f);
         if (rows_wanted > 2 * s_mon_f->wf.max_blocks) rows_wanted = 2 * s_mon_f->wf.max_blocks;
         monitor_reset(s_mon_f);
@@ -785,11 +845,14 @@ static void decode_extra(int64_t win_ms) {
         xwin_t *x = &s_mem->xw[c][s_xhead[c]];
         x->utc_s = win_ms / 1000;
         x->dial = dial;
+        x->track = ch < 4 ? trk[ch] : 0;
         x->candidates = w.candidates;
         x->n = n;
         memcpy(x->msgs, s_mem->new_msgs, n * sizeof(x->msgs[0]));
         if (s_xcount[c] < RX_KEEP) s_xcount[c]++;
         xSemaphoreGive(s_lock);
+        for (int i = 0; i < n; i++)   // the quick decode only: no hint matches here
+            psk_report_offer(ch, s_mem->new_msgs[i].text, s_mem->new_msgs[i].hz, s_mem->new_msgs[i].snr, win_ms / 1000);
         ESP_LOGI(TAG, "FT8 channel %d %lld: %d of %d candidates, %.0f ms", ch + 1, (long long)(win_ms / 1000), n,
                  w.candidates, w.find_ms + w.ldpc_ms);
     }
@@ -1095,8 +1158,8 @@ static size_t json_messages(char *b, size_t o, size_t cap, const bench_msg_t *ms
     for (int i = 0; i < n && o < cap; i++) {
         char text[80];
         json_text(text, sizeof(text), msgs[i].text);
-        o += snprintf(b + o, cap - o, "%s{\"dt\":%.2f,\"hz\":%.0f,\"score\":%d,\"snr\":%d,\"text\":\"%s\"}", i ? "," : "",
-                      msgs[i].dt, msgs[i].hz, msgs[i].score, msgs[i].snr, text);
+        o += snprintf(b + o, cap - o, "%s{\"dt\":%.2f,\"hz\":%.0f,\"score\":%d,\"snr\":%d,\"via\":\"%s\",\"text\":\"%s\"}", i ? "," : "",
+                      msgs[i].dt, msgs[i].hz, msgs[i].score, msgs[i].snr, msgs[i].via == VIA_DEEP ? "deep" : "quick", text);
     }
     return o;
 }
@@ -1158,9 +1221,11 @@ static esp_err_t rx_get(httpd_req_t *req) {
         const bench_window_t *w = &r->w;
         o += snprintf(b + o, cap - o,
             "%s{\"utc\":%lld,\"candidates\":%d,\"used\":%d,\"decoded\":%d,\"find_ms\":%.0f,\"ldpc_ms\":%.0f,"
-            "\"done_at_s\":%.2f,\"quick_at_s\":%.2f,\"dropped\":%u,\"drift_ms\":%d,\"loop\":%s,\"messages\":[",
+            "\"done_at_s\":%.2f,\"quick_at_s\":%.2f,\"dropped\":%u,\"drift_ms\":%d,\"loop\":%s,"
+            "\"mode\":\"ft8\",\"ch\":1,\"track\":%u,\"dial_rf_hz\":%lu,\"pending\":%s,\"messages\":[",
             k ? "," : "", (long long)w->window_utc_s, w->candidates, w->used, w->decoded, w->find_ms, w->ldpc_ms,
-            w->done_at_s, w->quick_at_s > 0 ? w->quick_at_s : w->done_at_s, w->dropped, w->drift_ms, w->loop ? "true" : "false");
+            w->done_at_s, w->quick_at_s > 0 ? w->quick_at_s : w->done_at_s, w->dropped, w->drift_ms, w->loop ? "true" : "false",
+            r->track, (unsigned long)r->dial, r->pending ? "true" : "false");
         o = json_messages(b, o, cap, r->msgs, r->n);
         if (o < cap) o += snprintf(b + o, cap - o, "]}");
     }
@@ -1168,19 +1233,21 @@ static esp_err_t rx_get(httpd_req_t *req) {
     // [utc, decoded, candidates, used, after_ms, dt_ms, drift_ms, quick_ms]
     // the other FT8 channels (design 0.27): "ch" as the tracks' states number them (2, 3)
     if (o < cap) o += snprintf(b + o, cap - o, "],\"channels\":[");
-    for (int c = 0, first = 1; c < XCH_MAX && o < cap; c++) {
+    int first = 1;
+    for (int c = 0; c < XCH_MAX && o < cap; c++) {
         if (!s_xcount[c]) continue;
         o += snprintf(b + o, cap - o, "%s{\"ch\":%d,\"recent\":[", first ? "" : ",", c + 2);
         first = 0;
         for (int k = 0; k < s_xcount[c] && o < cap; k++) {
             const xwin_t *x = &s_mem->xw[c][(s_xhead[c] - k + RX_KEEP) % RX_KEEP];
-            o += snprintf(b + o, cap - o, "%s{\"utc\":%lld,\"dial_rf_hz\":%lu,\"candidates\":%d,\"decoded\":%d,\"messages\":[",
-                          k ? "," : "", (long long)x->utc_s, (unsigned long)x->dial, x->candidates, x->n);
+            o += snprintf(b + o, cap - o, "%s{\"utc\":%lld,\"mode\":\"ft8\",\"ch\":%d,\"track\":%u,\"dial_rf_hz\":%lu,\"candidates\":%d,\"decoded\":%d,\"messages\":[",
+                          k ? "," : "", (long long)x->utc_s, c + 2, x->track, (unsigned long)x->dial, x->candidates, x->n);
             o = json_messages(b, o, cap, x->msgs, x->n);
             if (o < cap) o += snprintf(b + o, cap - o, "]}");
         }
         if (o < cap) o += snprintf(b + o, cap - o, "]}");
     }
+    o = ft4_rx_channels_json(b, o, cap, &first);         // the FT4 channels' slots ("mode":"ft4")
     if (o < cap) o += snprintf(b + o, cap - o, "],\"history\":[");
     for (int i = 0; i < s_hist_n && o < cap; i++) {
         const typeof(s_mem->hist[0]) *h = &s_mem->hist[i];
@@ -1374,6 +1441,8 @@ static esp_err_t bench_post(httpd_req_t *req) {
 
 void ft8_rx_start(void) {
     s_lock = xSemaphoreCreateMutex();
+    s_big = xSemaphoreCreateBinaryStatic(&s_big_buf);
+    xSemaphoreGive(s_big);
     s_mem = heap_caps_calloc(1, sizeof(*s_mem), MALLOC_CAP_SPIRAM);
     dec_design();
     size_t sb_bytes = LIVE_BUFFER_S * RATE_HZ * sizeof(int16_t);

@@ -12,7 +12,7 @@ if(IDF_TARGET STREQUAL "esp32s3")
         "${ft8lib}/ft8/constants.c" "${ft8lib}/ft8/crc.c" "${ft8lib}/ft8/decode.c" "${ft8lib}/ft8/encode.c"
         "${ft8lib}/ft8/ldpc.c" "${ft8lib}/ft8/message.c" "${ft8lib}/ft8/text.c" "${ft8lib}/common/monitor.c"
         "${ft8lib}/fft/kiss_fft.c" "${ft8lib}/fft/kiss_fftr.c" "ft8_deep.c")
-    list(APPEND board_srcs "ft8_rx.c" "ft8_tx.c" "ft8_seq.c" "ft8_auto.c" "qso_log.c" "band_sched.c" "psk_report.c" "tx_control.c" "log_ring.c" "fpga_link.c" "fpga_ft8.c" "fpga_view.c" "fpga_monitor.c" "fpga_track.c" "track_dec.c" "sdec.c" "fpga_ldpc.c" "fpga_demod.c" "band_plan.c" ${ft8lib_srcs})
+    list(APPEND board_srcs "ft8_rx.c" "ft8_tx.c" "ft8_seq.c" "ft8_auto.c" "qso_log.c" "band_sched.c" "psk_report.c" "tx_control.c" "log_ring.c" "fpga_link.c" "fpga_ft8.c" "fpga_view.c" "fpga_monitor.c" "fpga_track.c" "track_dec.c" "sdec.c" "fpga_ldpc.c" "fpga_demod.c" "ft4_deep.c" "ft4_rx.c" "band_plan.c" ${ft8lib_srcs})
     set(board_includes "${ft8lib}")
 else()
     set(board_srcs "audio_monitor.c")
@@ -71,6 +71,8 @@ if(IDF_TARGET STREQUAL "esp32s3")
     set_source_files_properties(${ft8lib_srcs} PROPERTIES COMPILE_OPTIONS
         "-O2;-include;${CMAKE_CURRENT_SOURCE_DIR}/ft8_psram.h;-w")
     set_source_files_properties("ft8_rx.c" "ft8_tx.c" "sdec.c" PROPERTIES COMPILE_OPTIONS "-O2")
+    # the FT4 decoder (ft4_rx.c): ft8_lib's allocation rule (its buffers in PSRAM), our warnings kept
+    set_source_files_properties("ft4_deep.c" PROPERTIES COMPILE_OPTIONS "-O2;-include;${CMAKE_CURRENT_SOURCE_DIR}/ft8_psram.h")
 endif()
 
 # Bakes spiffs_data/ (the standalone control page's HTML/CSS/JS) into a

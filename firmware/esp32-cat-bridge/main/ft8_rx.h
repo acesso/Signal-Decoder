@@ -77,6 +77,10 @@ bool ft8_rx_source_fpga(void);
 bool ft8_rx_is_on(void);
 /** On, from the FPGA's FT8 channel; saved (a track's FT8 decoder on the S3 or the FPGA, tracks.h). */
 void ft8_rx_use_fpga(void);
+/** The deep passes' PSRAM: held by the FT8 deep pass while it runs, and by the FT4 receiver
+ *  (ft4_rx.c) for a slot's decode: the two do not fit at once. */
+void ft8_rx_big_take(void);
+void ft8_rx_big_give(void);
 
 /** Where the receiver decodes each window, 12.5-15 s in: 15 by default; the
  *  automation sets 14 so a reply can start in the next window. */
@@ -90,7 +94,8 @@ typedef struct {
     bool late;              // the deep decoder's additions (about 25 s into the cycle), after the window went once:
                             // too late for the slot that began, only for spots and the next window's decision
     int n;
-    struct { char text[36]; float dt, hz; int snr; } msgs[FT8_RX_CB_MSGS];  // best first; dt less 0.5 s
+    struct { char text[36]; float dt, hz; int snr; bool hint; } msgs[FT8_RX_CB_MSGS];  // best first; dt less 0.5 s;
+                                                                                // hint: the deep decoder matched an expected message
 } ft8_rx_window_t;
 typedef void (*ft8_rx_window_cb_t)(const ft8_rx_window_t *w);
 

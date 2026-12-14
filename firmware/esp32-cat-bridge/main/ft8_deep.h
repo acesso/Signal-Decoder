@@ -158,6 +158,16 @@ int ft8d_decode(ftx_waterfall_t *wf, const ft8d_cfg_t *cfg, ft8d_result_t *out, 
  *  (s from the window start, searched +-125 ms, +-2.5 Hz). */
 bool ft8d_probe_iq(const ft8d_iq_t *iq, const ft8d_cfg_t *cfg, float hz, float t0, ft8d_result_t *res);
 
+/** The error correction for the other decoders on the same (174,91) code (ft4_deep.c): callable from
+ *  another task while this one decodes. ft8d_ldpc_init once first (its tables). LLRs positive for a 1,
+ *  normalized as here (ft8d_llr_normalize). A message whose CRC holds, its payload as decoded (FT4's
+ *  still scrambled): belief propagation (on the FPGA's engine when it is in use), or OSD (order depth,
+ *  a codeword within max_dist, the sum of the |LLR| it disagrees with). */
+void ft8d_ldpc_init(void);
+void ft8d_llr_normalize(float *llr);
+bool ft8d_ldpc_bp(const float *llr, int iters, ftx_message_t *msg);
+bool ft8d_ldpc_osd(const float *llr, int depth, float max_dist, ftx_message_t *msg, float *dist);
+
 /** Candidates the way WSJT-X's sync8 finds them, on ft8_lib's waterfall:
  *  per frequency, the best time by Costas power over the other tones,
  *  normalized by the band's 40th percentile; best first. */

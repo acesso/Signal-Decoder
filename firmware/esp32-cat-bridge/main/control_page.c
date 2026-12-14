@@ -50,6 +50,11 @@ static esp_err_t app_js_handler(httpd_req_t *req) {
     return send_file(req, "/spiffs/app.js", "application/javascript");
 }
 
+// Collapsible, movable panels: every page (the control page, /band, /ft8)
+static esp_err_t panels_js_handler(httpd_req_t *req) {
+    return send_file(req, "/spiffs/panels.js", "application/javascript");
+}
+
 #if CONFIG_BRIDGE_BOARD_S3
 // The FT8 receiver's page (ft8_rx.h).
 static esp_err_t ft8_page_handler(httpd_req_t *req) {
@@ -79,6 +84,8 @@ static const static_file_t BAND_FILES[] = {
     { "/spiffs/ftworker.js", "application/javascript" },
     { "/spiffs/ft8lib.js", "application/javascript" },
     { "/spiffs/ft8lib.wasm", "application/wasm" },
+    { "/spiffs/geo.js", "application/javascript" },         // the FT8 page's map: outlines, prefixes
+    { "/spiffs/ftmap.js", "application/javascript" },       // the FT8 page's map and contacts
 };
 static esp_err_t static_file_handler(httpd_req_t *req) {
     const static_file_t *f = req->user_ctx;
@@ -148,6 +155,8 @@ void control_page_start(void) {
     ESP_ERROR_CHECK(httpd_register_uri_handler(server, &index_uri));
     ESP_ERROR_CHECK(httpd_register_uri_handler(server, &style_uri));
     ESP_ERROR_CHECK(httpd_register_uri_handler(server, &app_js_uri));
+    httpd_uri_t panels_uri = { .uri = "/panels.js", .method = HTTP_GET, .handler = panels_js_handler };
+    ESP_ERROR_CHECK(httpd_register_uri_handler(server, &panels_uri));
 #if CONFIG_BRIDGE_BOARD_S3
     httpd_uri_t ft8_uri = { .uri = "/ft8", .method = HTTP_GET, .handler = ft8_page_handler };
     httpd_uri_t ft8_js_uri = { .uri = "/ft8.js", .method = HTTP_GET, .handler = ft8_js_handler };
