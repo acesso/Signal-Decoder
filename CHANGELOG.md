@@ -12,6 +12,25 @@ them into a version section when cutting a release.
 
 ## [Unreleased]
 
+### Changed
+
+- Bridge (S3): each `/iq-passband` client has its own passband (two at most),
+  with its own centre, rate and gain, set by a text message on its socket.
+  Two `/band` pages listen to two signals; before, the S3 had one passband
+  and the last page to pick a signal moved everyone's (and a page on SSB
+  silenced one on AM). `/band` no longer posts `/iq-config` to listen, keeps
+  one socket from signal to signal, and says so when both places are taken.
+  Clients that set nothing (the web app) follow `/iq-config` as before. A
+  passband without a client costs nothing (DSP load 22 % idle, was 31 %);
+  two cost 44 %, the second's filter in PSRAM.
+
+### Fixed
+
+- Bridge (S3): firmware and page uploads (`/ota`, `/ota-storage`) failed
+  with "failed to allocate receive buffer" when many pages were open: their
+  4 KB buffer came from internal RAM, whose largest block was then 4096
+  bytes. It comes from PSRAM now.
+
 ## [0.33.0] - 2026-12-13
 
 The ft8 design 0.29 runs the deep decoder's demodulator on the FPGA, from a

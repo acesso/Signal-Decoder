@@ -6,7 +6,8 @@
 //   /fpga-ft8, /ft8/decodes  FT8 messages (every FT8 channel's), matched to FT8 signals by frequency
 //   /fpga-track          the tracking slots (FPGA 0.18): follow one signal
 //   /fpga-track/iq       a slot's I/Q, demodulated here to listen (USB, LSB, CW)
-//   /iq-passband (ws)    without a slot: the S3's own passband on the signal (/iq-config), to listen
+//   /iq-passband (ws)    without a slot: the S3's own passband on the signal, to listen (one per page, two
+//                        pages at most; this page's centre, rate and gain as text messages on the socket)
 //   /iq-spectrum (ws)    when the FPGA design has no monitor (the ft8 design): the S3's own spectrum as the rows
 // tracks.js adds the user's tracks (the left panel) and engines.js their browser decoders and recording.
 'use strict';
@@ -835,7 +836,7 @@ function s3Row(buf) {
   drawSpec();
   if (sel) drawZoom(selInfo() || { lo: 0, hi: 0 });
 }
-addEventListener('pagehide', () => { if (s3wf.ws) s3wf.ws.close(); });
+addEventListener('pagehide', () => { if (s3wf.ws) s3wf.ws.close(); if (s3ws) s3ws.close(); });   // the S3's places freed at once
 
 async function pollRows() {
   try {
@@ -990,8 +991,13 @@ function upTaps(L) {                           // up by L: a windowed sinc, 8 in
 }
 const S3_RATE = 12000, S3_AM_RATE = 24000, S3_GAIN_DB = 24;          // a quiet band reads a few LSB at 0 dB (the AGC does the rest)
 let s3Gain = S3_GAIN_DB;                         // the passband's gain now: down when a strong signal clips it, up when quiet
+// The socket to the S3's passband. Each page has its own passband there (two pages at most), set
+// with messages on this socket; it is kept from one signal to the next, new settings on it, so the
+// S3 never sees a new socket before the old one's close.
+let s3ws = null;
+const s3Send = o => { if (s3ws && s3ws.readyState === 1) s3ws.send(JSON.stringify(o)); };
 async function listenStart(slot, k, mode) {
-  if (listen) listenStop(slot === 's3');   // S3 to S3: its passband stays up (no gain-0 racing the new centre)
+  if (listen) listenStop(slot === 's3');   // S3 to S3: the socket stays
   const s = slot === 's3' ? { rate: isAm(mode) ? S3_AM_RATE : S3_RATE } : track && track.slots.find(x => x.slot === slot);
   if (!s) return;
   const ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -1011,26 +1017,37 @@ async function listenStart(slot, k, mode) {
   if (slot === 's3') listenS3(listen, Math.round((k.lo + k.hi) / 2 - vfo));
   else listenPoll(listen);
 }
-// the S3's passband: its centre set on the signal, then its frames as they come
-async function listenS3(l, off) {
-  if (!await post('/iq-config', { center_hz: off, pb_rate: l.rate, pb_gain_db: s3Gain }) || l !== listen) {
-    if (l === listen) { listenStop(); listenErr = 'The S3 did not take the listening frequency'; listenLabel(); }
-    return;
-  }
-  const ws = new WebSocket(`ws://${location.host}/iq-passband`);
-  ws.binaryType = 'arraybuffer';
-  l.ws = ws;
+// the S3's passband: this page's own, its centre set on the signal, then its frames as they come
+function listenS3(l, off) {
+  const cfg = () => JSON.stringify({ center_hz: off, pb_rate: l.rate, pb_gain_db: s3Gain });
+  if (!s3ws || s3ws.readyState > 1) {
+    s3ws = new WebSocket(`ws://${location.host}/iq-passband`);
+    s3ws.binaryType = 'arraybuffer';
+    s3ws.frames = 0;
+  } else if (s3ws.readyState === 1) s3ws.send(cfg());        // open already: new settings on it
+  const ws = s3ws;
+  l.off = off;
+  ws.onopen = () => { if (l === listen) ws.send(cfg()); };
   ws.onmessage = e => {
     if (l !== listen || !(e.data instanceof ArrayBuffer) || e.data.byteLength < 16) return;
     const dv = new DataView(e.data);
     if (dv.getUint32(0, true) !== 0x31505149) return;            // "IQP1"
     const fs = dv.getUint32(8, true), hz = dv.getInt32(12, true);
-    if (fs !== l.rate || (e.data.byteLength - 16) % 4) return;
+    if (fs !== l.rate || hz !== l.off || (e.data.byteLength - 16) % 4) return;   // the last signal's, on the way
+    ws.frames++;
     const iq = new Int16Array(e.data, 16, (e.data.byteLength - 16) / 2);
     s3Level(l, iq);
     listenPlay(l, iq, hz, 0);
   };
-  ws.onclose = () => { if (l === listen) setTimeout(() => { if (l === listen) listenS3(l, off); }, 1000); };   // the bridge restarted: again
+  ws.onclose = () => {
+    if (s3ws === ws) s3ws = null;
+    if (l !== listen) return;
+    if (!ws.frames) {                                           // closed before a frame: refused (both places taken)
+      listenStop(); listenErr = 'The S3 did not take it: it listens for two pages at a time'; listenLabel();
+      return;
+    }
+    setTimeout(() => { if (l === listen) listenS3(l, off); }, 1000);   // the bridge restarted: again
+  };
 }
 // The S3's passband gain, kept out of clipping: a strong carrier at a fixed +24 dB is cut flat (its AM
 // gone, an SSB voice distorted). Its peaks are looked at every 0.5 s: clipped, 12 dB down at once;
@@ -1041,7 +1058,7 @@ function s3Level(l, iq) {
   l.pk = pk;
   const now = performance.now();
   if (!l.lvAt) l.lvAt = now;
-  if (l.lvBusy || now - l.lvAt < 500) return;
+  if (now - l.lvAt < 500) return;
   l.lvAt = now; l.pk = 0;
   if (l.lvSkip) { l.lvSkip = false; return; }
   let g = s3Gain;
@@ -1049,13 +1066,13 @@ function s3Level(l, iq) {
   else if (pk < 4000) { if (++l.quiet >= 6) { g = Math.min(42, s3Gain + 6); l.quiet = 0; } }
   else l.quiet = 0;
   if (g === s3Gain) return;
-  l.lvBusy = true;
-  post('/iq-config', { pb_gain_db: g }).catch(() => false).then(ok => { if (ok && l === listen) s3Gain = g; l.lvBusy = false; l.lvSkip = true; });
+  s3Gain = g; l.lvSkip = true;
+  s3Send({ pb_gain_db: g });                                   // this page's passband only
 }
-function listenStop(keepPb) {
+function listenStop(keepWs) {
   if (!listen) return;
   listen.gen = -1;
-  if (listen.ws) { const w = listen.ws; listen.ws = null; w.onclose = null; w.close(); if (!keepPb) post('/iq-config', { pb_gain_db: 0 }); }
+  if (s3ws && !keepWs) { const w = s3ws; s3ws = null; w.onclose = null; w.close(); }
   listen.ctx.close();
   listen = null;
   listenLabel(); renderCards();

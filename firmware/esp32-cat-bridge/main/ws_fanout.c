@@ -51,11 +51,22 @@ bool ws_fanout_add(ws_fanout_t *f, int fd) {
     return ok;
 }
 
-void ws_fanout_remove(ws_fanout_t *f, int fd) {
-    if (!f->mutex) return;
+bool ws_fanout_remove(ws_fanout_t *f, int fd) {
+    if (!f->mutex) return false;
+    bool had = false;
     xSemaphoreTake(f->mutex, portMAX_DELAY);
-    for (int i = 0; i < WS_FANOUT_CAPACITY; i++) if (f->fds[i] == fd) f->fds[i] = -1;
+    for (int i = 0; i < WS_FANOUT_CAPACITY; i++) if (f->fds[i] == fd) { f->fds[i] = -1; had = true; }
     xSemaphoreGive(f->mutex);
+    return had;
+}
+
+bool ws_fanout_has(ws_fanout_t *f, int fd) {
+    if (!f->mutex) return false;
+    bool has = false;
+    xSemaphoreTake(f->mutex, portMAX_DELAY);
+    for (int i = 0; i < WS_FANOUT_CAPACITY; i++) if (f->fds[i] == fd) has = true;
+    xSemaphoreGive(f->mutex);
+    return has;
 }
 
 int ws_fanout_count(ws_fanout_t *f) {

@@ -28,7 +28,8 @@ typedef struct {
 void ws_fanout_init(ws_fanout_t *f, const char *name, httpd_handle_t server);
 void ws_fanout_init_max(ws_fanout_t *f, const char *name, httpd_handle_t server, int max_clients);
 bool ws_fanout_add(ws_fanout_t *f, int fd);       // false when full
-void ws_fanout_remove(ws_fanout_t *f, int fd);
+bool ws_fanout_remove(ws_fanout_t *f, int fd);   // true when fd was one of its clients
+bool ws_fanout_has(ws_fanout_t *f, int fd);
 int  ws_fanout_count(ws_fanout_t *f);
 // Sends header + payload as one BINARY frame to every client.
 void ws_fanout_send(ws_fanout_t *f, const void *hdr, size_t hdr_len, const void *data, size_t len);

@@ -18,7 +18,11 @@
 //     tone reads 0 dBFS.
 //
 //   ws://<bridge>/iq-passband   the passband, shifted to 0 Hz and decimated,
-//     one frame per ~50 ms:
+//     one frame per ~50 ms. Each client (two at most; a third is refused) has its
+//     own: it sets its centre, rate and gain with a text message on the socket,
+//     {"center_hz":N,"pb_rate":6000|12000|24000,"pb_gain_db":0..48} (any subset);
+//     until its first message it follows /iq-config's. GET /iq-config lists them
+//     ("passbands": own, center_hz, pb_rate, pb_gain_db, fir_memory).
 //     header (16 bytes, little-endian)
 //       char[4]  "IQP1"
 //       uint32   seq          frame counter (gaps = dropped frames)

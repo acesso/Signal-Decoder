@@ -73,12 +73,11 @@ static iq_cfg_t s_cfg = {
     .rows_per_s = 10, .db_floor = -130, .db_span = 120, .correction = CORR_NONE, .dc_removal = false,
     .pb_gain_db = 0,
 };
-static float s_pb_scale = 32767.0f;  // full scale times the passband gain (s_live's)
 static SemaphoreHandle_t s_cfg_mutex;
 static _Atomic bool s_cfg_changed = true;
 
 static StreamBufferHandle_t s_in;
-static ws_fanout_t s_spec_out, s_pb_out;
+static ws_fanout_t s_spec_out;
 static httpd_handle_t s_server;
 static QueueHandle_t s_raw_q;         // raw_msg_t *, PSRAM, oldest first
 static _Atomic int s_raw_fd = -1;     // the one /iq-raw client
@@ -102,16 +101,33 @@ static uint8_t *s_row;    // FFT_MAX
 static int s_fft_fill, s_avg_done, s_avg_count;
 static float s_win_gain2;  // (sum of window)^2 — a full-scale tone reads 0 dBFS
 
-static fir_f32_t s_fir_i, s_fir_q;
-static float *s_fir_coeffs, *s_fir_delay_i, *s_fir_delay_q;
-static int s_fir_taps, s_decim;
-static const char *volatile s_fir_mem = "none";  // where the FIR landed: "internal", "psram" or "none"
-static float *s_mix_i, *s_mix_q, *s_dec_i, *s_dec_q;
-static int16_t *s_pb_buf;
-static int s_pb_fill, s_pb_frame_len;
+static float *s_mix_i, *s_mix_q, *s_dec_i, *s_dec_q;   // scratch, shared by the passbands in turn
 static float s_dc_i, s_dc_q;
-static float s_nco_re = 1.0f, s_nco_im = 0.0f, s_step_re = 1.0f, s_step_im = 0.0f;
 static iq_cfg_t s_live;  // the config the working state was built for
+
+// The passbands: one per /iq-passband client, each with its own centre, rate and
+// gain, so two pages listen to two signals. A client sets its own with a text
+// message on its socket ({"center_hz":N,"pb_rate":R,"pb_gain_db":G}, any subset);
+// until it does, it follows /iq-config's (the web app's way). A passband
+// without a client costs nothing.
+#define PB_CLIENTS 2
+typedef struct {
+    ws_fanout_t out;                 // its one client
+    _Atomic bool changed;            // its settings changed (httpd task): the DSP task applies them
+    bool own;                        // under s_cfg_mutex: the client's own settings, not /iq-config's
+    int32_t want_center;             // under s_cfg_mutex, when own
+    int want_rate, want_gain;
+    // the DSP task's
+    int32_t center;
+    int rate, gain, decim, taps, fill, frame_len;
+    float scale, nco_re, nco_im, step_re, step_im;
+    fir_f32_t fir_i, fir_q;
+    float *coeffs, *delay_i, *delay_q;
+    const char *volatile mem;        // where its FIR landed: "internal", "psram" or "none"
+    int16_t *buf;
+    uint32_t seq;
+} pb_chan_t;
+static pb_chan_t s_pb[PB_CLIENTS];
 static int s_fs = IQ_DSP_FS_HZ;  // input rate of s_live.source
 static _Atomic int s_cfg_source = IQ_DSP_SRC_WM8782;  // read lock-free by the producers
 
@@ -121,28 +137,31 @@ static _Atomic int s_cfg_source = IQ_DSP_SRC_WM8782;  // read lock-free by the p
 // (the S3-optimized FIR needs that).
 // Internal RAM is tight on this board (the I2S DMA rings live there), so a
 // filter that doesn't fit takes PSRAM: slower per tap, but it runs.
-static float *fir_alloc(int taps) {
-    float *p = heap_caps_aligned_calloc(16, taps, sizeof(float), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+// The first passband tries internal RAM (the one /iq-config set alone before); the
+// second goes to PSRAM: internal RAM is what Wi-Fi and the I2S DMA need.
+static float *fir_alloc(int taps, bool internal) {
+    float *p = internal ? heap_caps_aligned_calloc(16, taps, sizeof(float), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) : NULL;
     return p ? p : heap_caps_aligned_calloc(16, taps, sizeof(float), MALLOC_CAP_SPIRAM);
 }
 
-static void design_fir(int decim) {
+static void design_fir(pb_chan_t *p, int decim) {
     float fs_out = (float)s_fs / decim;
     float transition = 0.2f * fs_out;
     int taps = (int)ceilf(5.5f * s_fs / transition);
     taps = (taps + 3) & ~3;
-    heap_caps_free(s_fir_coeffs); heap_caps_free(s_fir_delay_i); heap_caps_free(s_fir_delay_q);
-    s_fir_coeffs = fir_alloc(taps);
-    s_fir_delay_i = fir_alloc(taps);
-    s_fir_delay_q = fir_alloc(taps);
-    if (!s_fir_coeffs || !s_fir_delay_i || !s_fir_delay_q) {
-        // Not even PSRAM: the passband stays off until the next redesign.
-        ESP_LOGE(TAG, "FIR (%d taps): out of memory — passband off", taps);
-        heap_caps_free(s_fir_coeffs); heap_caps_free(s_fir_delay_i); heap_caps_free(s_fir_delay_q);
-        s_fir_coeffs = s_fir_delay_i = s_fir_delay_q = NULL;
-        s_fir_taps = 0;
-        s_decim = decim;
-        s_fir_mem = "none";
+    const bool internal = p == &s_pb[0];
+    heap_caps_free(p->coeffs); heap_caps_free(p->delay_i); heap_caps_free(p->delay_q);
+    p->coeffs = fir_alloc(taps, internal);
+    p->delay_i = fir_alloc(taps, internal);
+    p->delay_q = fir_alloc(taps, internal);
+    if (!p->coeffs || !p->delay_i || !p->delay_q) {
+        // Not even PSRAM: this passband stays off until the next redesign.
+        ESP_LOGE(TAG, "FIR (%d taps): out of memory — passband %d off", taps, (int)(p - s_pb));
+        heap_caps_free(p->coeffs); heap_caps_free(p->delay_i); heap_caps_free(p->delay_q);
+        p->coeffs = p->delay_i = p->delay_q = NULL;
+        p->taps = 0;
+        p->decim = decim;
+        p->mem = "none";
         return;
     }
     float fc = 0.5f * fs_out / s_fs;  // cutoff, cycles/sample
@@ -151,16 +170,39 @@ static void design_fir(int decim) {
         float m = n - (taps - 1) / 2.0f;
         float sinc = m == 0 ? 2 * fc : sinf(2 * (float)M_PI * fc * m) / ((float)M_PI * m);
         float w = 0.42f - 0.5f * cosf(2 * (float)M_PI * n / (taps - 1)) + 0.08f * cosf(4 * (float)M_PI * n / (taps - 1));
-        s_fir_coeffs[n] = sinc * w;
-        sum += s_fir_coeffs[n];
+        p->coeffs[n] = sinc * w;
+        sum += p->coeffs[n];
     }
-    for (int n = 0; n < taps; n++) s_fir_coeffs[n] /= sum;  // unity gain at DC
-    s_fir_mem = esp_ptr_internal(s_fir_coeffs) && esp_ptr_internal(s_fir_delay_i) && esp_ptr_internal(s_fir_delay_q) ? "internal" : "psram";
-    if (s_fir_mem[0] == 'p') ESP_LOGW(TAG, "FIR (%d taps) in PSRAM: internal RAM is short", taps);
-    dsps_fird_init_f32(&s_fir_i, s_fir_coeffs, s_fir_delay_i, taps, decim);
-    dsps_fird_init_f32(&s_fir_q, s_fir_coeffs, s_fir_delay_q, taps, decim);
-    s_fir_taps = taps;
-    s_decim = decim;
+    for (int n = 0; n < taps; n++) p->coeffs[n] /= sum;  // unity gain at DC
+    p->mem = esp_ptr_internal(p->coeffs) && esp_ptr_internal(p->delay_i) && esp_ptr_internal(p->delay_q) ? "internal" : "psram";
+    if (internal && p->mem[0] == 'p') ESP_LOGW(TAG, "FIR (%d taps) in PSRAM: internal RAM is short", taps);
+    dsps_fird_init_f32(&p->fir_i, p->coeffs, p->delay_i, taps, decim);
+    dsps_fird_init_f32(&p->fir_q, p->coeffs, p->delay_q, taps, decim);
+    p->taps = taps;
+    p->decim = decim;
+}
+
+// A passband's settings, now: its client's own, or /iq-config's (DSP task; redesign: the input rate changed).
+static void pb_apply(pb_chan_t *p, const iq_cfg_t *c, bool redesign) {
+    xSemaphoreTake(s_cfg_mutex, portMAX_DELAY);
+    int32_t center = p->own ? p->want_center : c->center_hz;
+    int rate = p->own ? p->want_rate : c->pb_rate, gain = p->own ? p->want_gain : c->pb_gain_db;
+    xSemaphoreGive(s_cfg_mutex);
+    if (center > s_fs / 2) center = s_fs / 2;
+    if (center < -s_fs / 2) center = -s_fs / 2;
+    int decim = s_fs / rate;
+    if (redesign || decim != p->decim) design_fir(p, decim);
+    if (redesign) { p->nco_re = 1.0f; p->nco_im = 0.0f; }
+    if (rate != p->rate) p->fill = 0;
+    p->center = center;
+    p->rate = rate;
+    p->gain = gain;
+    p->frame_len = rate * PB_FRAME_MS / 1000;
+    if (p->fill >= p->frame_len) p->fill = 0;
+    double w = -2.0 * M_PI * center / s_fs;  // shift center down to 0 Hz
+    p->step_re = (float)cos(w);
+    p->step_im = (float)sin(w);
+    p->scale = 32767.0f * powf(10.0f, gain / 20.0f);
 }
 
 static void apply_config(void) {
@@ -180,8 +222,6 @@ static void apply_config(void) {
         s_fs = fs_for(c.source);
         xStreamBufferReset(s_in);
         s_dc_i = s_dc_q = 0;
-        s_nco_re = 1.0f; s_nco_im = 0.0f;
-        s_decim = 0;  // force the FIR redesign for the new rate
     }
     if (c.center_hz > s_fs / 2) c.center_hz = s_fs / 2;
     if (c.center_hz < -s_fs / 2) c.center_hz = -s_fs / 2;
@@ -190,17 +230,13 @@ static void apply_config(void) {
     s_fft_fill = s_avg_done = 0;
     memset(s_pow, 0, FFT_MAX * sizeof(float));
 
-    int decim = s_fs / c.pb_rate;
-    if (decim != s_decim) design_fir(decim);
-    s_pb_frame_len = c.pb_rate * PB_FRAME_MS / 1000;
-    s_pb_fill = 0;
-    double w = -2.0 * M_PI * c.center_hz / s_fs;  // shift center_hz down to 0 Hz
-    s_step_re = (float)cos(w);
-    s_step_im = (float)sin(w);
+    for (int i = 0; i < PB_CLIENTS; i++) {   // the ones that follow /iq-config, and all on a new rate
+        if (new_source || ws_fanout_count(&s_pb[i].out) || !s_pb[i].coeffs) pb_apply(&s_pb[i], &c, new_source);
+        atomic_store(&s_pb[i].changed, false);
+    }
     s_live = c;
-    s_pb_scale = 32767.0f * powf(10.0f, c.pb_gain_db / 20.0f);
     ESP_LOGI(TAG, "source=%s (%d Hz) center=%" PRId32 " Hz passband %d Hz (decim %d, %d taps), FFT %d x avg %d = %.1f rows/s",
-             SRC_NAMES[c.source], s_fs, c.center_hz, c.pb_rate, s_decim, s_fir_taps,
+             SRC_NAMES[c.source], s_fs, c.center_hz, c.pb_rate, s_pb[0].decim, s_pb[0].taps,
              c.fft_size, s_avg_count, ffts_per_s / s_avg_count);
 }
 
@@ -406,33 +442,34 @@ static void spectrum_feed(const float *i_in, const float *q_in, int len) {
     }
 }
 
-static void passband_feed(const float *i_in, const float *q_in, int len) {
+static void passband_feed(pb_chan_t *p, const float *i_in, const float *q_in, int len) {
+    if (!p->coeffs || !p->buf) return;  // the FIR didn't fit (design_fir)
     // Mix down: (i + jq) * nco, nco advancing by e^(j w) per sample.
-    float re = s_nco_re, im = s_nco_im;
+    float re = p->nco_re, im = p->nco_im;
+    const float sr = p->step_re, si = p->step_im;
     for (int k = 0; k < len; k++) {
         s_mix_i[k] = i_in[k] * re - q_in[k] * im;
         s_mix_q[k] = i_in[k] * im + q_in[k] * re;
-        float nr = re * s_step_re - im * s_step_im;
-        im = re * s_step_im + im * s_step_re;
+        float nr = re * sr - im * si;
+        im = re * si + im * sr;
         re = nr;
     }
     float mag = sqrtf(re * re + im * im);  // keep the oscillator on the unit circle
-    s_nco_re = re / mag;
-    s_nco_im = im / mag;
+    p->nco_re = re / mag;
+    p->nco_im = im / mag;
 
-    if (!s_fir_coeffs) return;  // the FIR didn't fit (design_fir)
-    int outs = dsps_fird_f32(&s_fir_i, s_mix_i, s_dec_i, len / s_decim);
-    dsps_fird_f32(&s_fir_q, s_mix_q, s_dec_q, len / s_decim);
+    int outs = dsps_fird_f32(&p->fir_i, s_mix_i, s_dec_i, len / p->decim);
+    dsps_fird_f32(&p->fir_q, s_mix_q, s_dec_q, len / p->decim);
+    const float sc = p->scale;
     for (int k = 0; k < outs; k++) {
-        float vi = s_dec_i[k] * s_pb_scale, vq = s_dec_q[k] * s_pb_scale;
-        s_pb_buf[2 * s_pb_fill] = (int16_t)(vi > 32767 ? 32767 : vi < -32768 ? -32768 : vi);
-        s_pb_buf[2 * s_pb_fill + 1] = (int16_t)(vq > 32767 ? 32767 : vq < -32768 ? -32768 : vq);
-        if (++s_pb_fill < s_pb_frame_len) continue;
-        s_pb_fill = 0;
-        uint32_t seq = atomic_fetch_add(&s_pb_frames, 1);
-        if (ws_fanout_count(&s_pb_out) == 0) continue;
-        pb_hdr_t h = { .magic = {'I', 'Q', 'P', '1'}, .seq = seq, .fs = (uint32_t)s_live.pb_rate, .center_hz = s_live.center_hz };
-        ws_fanout_send(&s_pb_out, &h, sizeof(h), s_pb_buf, s_pb_frame_len * 2 * sizeof(int16_t));
+        float vi = s_dec_i[k] * sc, vq = s_dec_q[k] * sc;
+        p->buf[2 * p->fill] = (int16_t)(vi > 32767 ? 32767 : vi < -32768 ? -32768 : vi);
+        p->buf[2 * p->fill + 1] = (int16_t)(vq > 32767 ? 32767 : vq < -32768 ? -32768 : vq);
+        if (++p->fill < p->frame_len) continue;
+        p->fill = 0;
+        atomic_fetch_add(&s_pb_frames, 1);
+        pb_hdr_t h = { .magic = {'I', 'Q', 'P', '1'}, .seq = p->seq++, .fs = (uint32_t)p->rate, .center_hz = p->center };
+        ws_fanout_send(&p->out, &h, sizeof(h), p->buf, p->frame_len * 2 * sizeof(int16_t));
     }
 }
 
@@ -457,6 +494,8 @@ static void dsp_task(void *arg) {
             got += n;
         }
         if (atomic_exchange(&s_cfg_changed, false)) { apply_config(); s_raw_fill = 0; }
+        for (int i = 0; i < PB_CLIENTS; i++)
+            if (atomic_exchange(&s_pb[i].changed, false)) pb_apply(&s_pb[i], &s_live, false);
         if (got < block_bytes) { s_raw_fill = 0; continue; }  // idle source
         {
             // The block's first sample, in UTC: now, less what still waits in the input buffer and the block itself.
@@ -484,7 +523,8 @@ static void dsp_task(void *arg) {
             default: break;
         }
         spectrum_feed(ci, cq, BLOCK_FRAMES);
-        passband_feed(ci, cq, BLOCK_FRAMES);
+        for (int i = 0; i < PB_CLIENTS; i++)                  // only the passbands with a client
+            if (ws_fanout_count(&s_pb[i].out)) passband_feed(&s_pb[i], ci, cq, BLOCK_FRAMES);
         int64_t t1 = esp_timer_get_time();
         busy_us += t1 - t0;
         if (t1 - window_start >= 1000000) {
@@ -572,7 +612,50 @@ static esp_err_t ws_join(httpd_req_t *req, ws_fanout_t *f) {
     return ESP_OK;
 }
 static esp_err_t spectrum_ws(httpd_req_t *req) { return ws_join(req, &s_spec_out); }
-static esp_err_t passband_ws(httpd_req_t *req) { return ws_join(req, &s_pb_out); }
+static const char *json_val(const char *j, const char *key);
+
+// A client's own settings, from a text message on its socket (httpd task).
+static void pb_settings(int fd, const char *j) {
+    pb_chan_t *p = NULL;
+    for (int i = 0; i < PB_CLIENTS && !p; i++) if (ws_fanout_has(&s_pb[i].out, fd)) p = &s_pb[i];
+    if (!p) return;
+    const char *v;
+    xSemaphoreTake(s_cfg_mutex, portMAX_DELAY);
+    if (!p->own) { p->want_center = s_cfg.center_hz; p->want_rate = s_cfg.pb_rate; p->want_gain = s_cfg.pb_gain_db; p->own = true; }
+    int half = fs_for(s_cfg.source) / 2;
+    if ((v = json_val(j, "center_hz"))) { int x = atoi(v); if (x >= -half && x <= half) p->want_center = x; }
+    if ((v = json_val(j, "pb_rate"))) { int x = atoi(v); if (x == 6000 || x == 12000 || x == 24000) p->want_rate = x; }
+    if ((v = json_val(j, "pb_gain_db"))) { int x = atoi(v); if (x >= 0 && x <= 48) p->want_gain = x; }
+    xSemaphoreGive(s_cfg_mutex);
+    atomic_store(&p->changed, true);
+}
+
+static esp_err_t passband_ws(httpd_req_t *req) {
+    int fd = httpd_req_to_sockfd(req);
+    if (req->method == HTTP_GET) {
+        for (int i = 0; i < PB_CLIENTS; i++) {
+            if (ws_fanout_count(&s_pb[i].out)) continue;
+            xSemaphoreTake(s_cfg_mutex, portMAX_DELAY);
+            s_pb[i].own = false;           // /iq-config's until it sends its own
+            xSemaphoreGive(s_cfg_mutex);
+            if (!ws_fanout_add(&s_pb[i].out, fd)) continue;
+            atomic_store(&s_pb[i].changed, true);
+            ESP_LOGI(TAG, "iq-passband: client connected (fd=%d, passband %d)", fd, i);
+            return ESP_OK;
+        }
+        ESP_LOGW(TAG, "iq-passband: %d clients already — refusing fd=%d", PB_CLIENTS, fd);
+        return ESP_FAIL;
+    }
+    httpd_ws_frame_t frame = { 0 };
+    esp_err_t err = httpd_ws_recv_frame(req, &frame, 0);
+    if (err == ESP_OK && frame.len > 0 && frame.len < 256) {
+        char buf[256];
+        frame.payload = (uint8_t *)buf;
+        err = httpd_ws_recv_frame(req, &frame, frame.len);
+        if (err == ESP_OK && frame.type == HTTPD_WS_TYPE_TEXT) { buf[frame.len] = 0; pb_settings(fd, buf); }
+    }
+    return err;
+}
 static esp_err_t raw_ws(httpd_req_t *req) {
     if (req->method != HTTP_GET) return ws_join(req, NULL);  // drain what the client sends
     if (!s_raw_acc || !s_raw_q) return ESP_FAIL;  // I/Q processing off, or no memory
@@ -593,7 +676,12 @@ static esp_err_t raw_ws(httpd_req_t *req) {
 
 void iq_dsp_on_client_close(int sockfd) {
     ws_fanout_remove(&s_spec_out, sockfd);
-    ws_fanout_remove(&s_pb_out, sockfd);
+    for (int i = 0; i < PB_CLIENTS; i++)
+        if (ws_fanout_remove(&s_pb[i].out, sockfd)) {
+            xSemaphoreTake(s_cfg_mutex, portMAX_DELAY);
+            s_pb[i].own = false;
+            xSemaphoreGive(s_cfg_mutex);
+        }
     int fd = sockfd;
     atomic_compare_exchange_strong(&s_raw_fd, &fd, -1);
 }
@@ -618,15 +706,32 @@ static esp_err_t config_get(httpd_req_t *req) {
     xSemaphoreTake(s_cfg_mutex, portMAX_DELAY);
     iq_cfg_t c = s_cfg;
     xSemaphoreGive(s_cfg_mutex);
-    char body[600];
+    int pb_clients = 0;
+    uint32_t pb_dropped = 0;
+    char pbs[300];
+    int pn = 0;
+    for (int i = 0; i < PB_CLIENTS; i++) {
+        pb_chan_t *p = &s_pb[i];
+        pb_dropped += p->out.dropped;
+        if (!ws_fanout_count(&p->out)) continue;
+        xSemaphoreTake(s_cfg_mutex, portMAX_DELAY);
+        bool own = p->own;
+        int32_t center = own ? p->want_center : c.center_hz;
+        int rate = own ? p->want_rate : c.pb_rate, gain = own ? p->want_gain : c.pb_gain_db;
+        xSemaphoreGive(s_cfg_mutex);
+        pn += snprintf(pbs + pn, sizeof(pbs) - pn, "%s{\"own\":%s,\"center_hz\":%" PRId32 ",\"pb_rate\":%d,\"pb_gain_db\":%d,\"fir_memory\":\"%s\"}",
+                       pb_clients++ ? "," : "", own ? "true" : "false", center, rate, gain, p->mem);
+    }
+    pbs[pn] = 0;
+    char body[900];
     int n = snprintf(body, sizeof(body),
         "{\"fs\":%d,\"source\":\"%s\",\"center_hz\":%" PRId32 ",\"pb_rate\":%d,\"pb_gain_db\":%d,\"fft_size\":%d,\"rows_per_s\":%d,"
         "\"db_floor\":%d,\"db_span\":%d,\"iq_correction\":\"%s\",\"dc_removal\":%s,\"dsp_load_pct\":%.1f,\"input_dropped\":%" PRIu32 ",\"rows\":%" PRIu32 ","
-        "\"pb_frames\":%" PRIu32 ",\"spectrum_clients\":%d,\"passband_clients\":%d,\"client_frames_dropped\":%" PRIu32 ",\"raw_clients\":%d,\"raw_frames\":%" PRIu32 ",\"raw_frames_dropped\":%" PRIu32 ",\"fir_memory\":\"%s\",\"enabled\":%s}",
+        "\"pb_frames\":%" PRIu32 ",\"spectrum_clients\":%d,\"passband_clients\":%d,\"client_frames_dropped\":%" PRIu32 ",\"raw_clients\":%d,\"raw_frames\":%" PRIu32 ",\"raw_frames_dropped\":%" PRIu32 ",\"fir_memory\":\"%s\",\"passbands\":[%s],\"enabled\":%s}",
         fs_for(c.source), SRC_NAMES[c.source], c.center_hz, c.pb_rate, c.pb_gain_db, c.fft_size, c.rows_per_s,
         c.db_floor, c.db_span, CORR_NAMES[c.correction], c.dc_removal ? "true" : "false", atomic_load(&s_load_permille) / 10.0, atomic_load(&s_in_dropped), atomic_load(&s_rows),
-        atomic_load(&s_pb_frames), ws_fanout_count(&s_spec_out), ws_fanout_count(&s_pb_out),
-        s_spec_out.dropped + s_pb_out.dropped, atomic_load(&s_raw_fd) >= 0 ? 1 : 0, atomic_load(&s_raw_frames), atomic_load(&s_raw_dropped), s_fir_mem, s_enabled ? "true" : "false");
+        atomic_load(&s_pb_frames), ws_fanout_count(&s_spec_out), pb_clients,
+        s_spec_out.dropped + pb_dropped, atomic_load(&s_raw_fd) >= 0 ? 1 : 0, atomic_load(&s_raw_frames), atomic_load(&s_raw_dropped), s_pb[0].mem, pbs, s_enabled ? "true" : "false");
     httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
     httpd_resp_set_type(req, "application/json");
     return httpd_resp_send(req, body, n);
@@ -797,7 +902,11 @@ void iq_dsp_start(httpd_handle_t server) {
     if (bridge_settings_get_str("iq_corr", saved, sizeof(saved)))   // the tap's I/Q correction (a mirrored tap: swap)
         for (int i = 0; i < 4; i++) if (strcmp(saved, CORR_NAMES[i]) == 0) s_cfg.correction = (iq_corr_t)i;
     ws_fanout_init(&s_spec_out, "iq-spectrum", server);
-    ws_fanout_init(&s_pb_out, "iq-passband", server);
+    for (int i = 0; i < PB_CLIENTS; i++) {
+        ws_fanout_init_max(&s_pb[i].out, "iq-passband", server, 1);
+        s_pb[i].nco_re = 1.0f;
+        s_pb[i].mem = "none";
+    }
     s_server = server;
     char on[4];
     if (bridge_settings_get_str(NVS_ENABLED, on, sizeof(on)) && on[0] == '0') {
@@ -824,13 +933,15 @@ void iq_dsp_start(httpd_handle_t server) {
     s_mix_q = heap_caps_aligned_calloc(16, BLOCK_FRAMES, sizeof(float), caps);
     s_dec_i = heap_caps_aligned_calloc(16, BLOCK_FRAMES, sizeof(float), caps);
     s_dec_q = heap_caps_aligned_calloc(16, BLOCK_FRAMES, sizeof(float), caps);
-    s_pb_buf = heap_caps_malloc(24000 * PB_FRAME_MS / 1000 * 2 * sizeof(int16_t), ext);
+    bool pb_ok = true;
+    for (int i = 0; i < PB_CLIENTS; i++)
+        pb_ok &= (s_pb[i].buf = heap_caps_malloc(24000 * PB_FRAME_MS / 1000 * 2 * sizeof(int16_t), ext)) != NULL;
     s_raw_acc = heap_caps_malloc(RAW_FRAME_FRAMES * 2 * sizeof(int32_t), ext);  // no /iq-raw without these; the rest runs on
     s_raw_q = xQueueCreate(RAW_QUEUE, sizeof(raw_msg_t *));
     size_t in_bytes = IN_BUFFER_FRAMES * 2 * sizeof(int32_t);
     uint8_t *in_store = heap_caps_malloc(in_bytes + 1, MALLOC_CAP_SPIRAM);
     StaticStreamBuffer_t *in_ctl = heap_caps_malloc(sizeof(StaticStreamBuffer_t), caps);
-    if (!s_fft || !s_win || !s_pow || !s_row || !s_mix_i || !s_mix_q || !s_dec_i || !s_dec_q || !s_pb_buf || !in_store || !in_ctl) {
+    if (!s_fft || !s_win || !s_pow || !s_row || !s_mix_i || !s_mix_q || !s_dec_i || !s_dec_q || !pb_ok || !in_store || !in_ctl) {
         ESP_LOGE(TAG, "out of memory — I/Q processing disabled");
         return;
     }

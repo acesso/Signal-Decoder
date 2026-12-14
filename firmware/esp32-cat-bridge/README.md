@@ -619,8 +619,8 @@ Raw 96 kHz I/Q is about 375 KB/s per listener, too much for Wi-Fi. The S3 sends 
 | Endpoint | What | Rate |
 |---|---|---|
 | `ws://<bridge>/iq-spectrum` | 4096-bin 8-bit spectrum rows over ±48 kHz | ~12 rows/s, ~47 KB/s |
-| `ws://<bridge>/iq-passband` | The passband shifted to `center_hz` and decimated to 6/12/24 kHz complex int16 | 20 frames/s, ~47 KB/s at 12 kHz |
-| `GET`/`POST /iq-config` | `center_hz`, `pb_rate`, FFT size, row rate, dB scale, `iq_correction` (none/swap/negateI/negateQ; saved), `dc_removal`, `source` (saved) | — |
+| `ws://<bridge>/iq-passband` | The passband shifted to `center_hz` and decimated to 6/12/24 kHz complex int16. One per client, two clients at most: a client sets its own centre, rate and gain with a text message on its socket (`{"center_hz":N,"pb_rate":R,"pb_gain_db":G}`), so two `/band` pages listen to two signals; until then it follows `/iq-config` | 20 frames/s, ~47 KB/s at 12 kHz |
+| `GET`/`POST /iq-config` | `center_hz`, `pb_rate`, `pb_gain_db` (for the passbands that set none of their own), FFT size, row rate, dB scale, `iq_correction` (none/swap/negateI/negateQ; saved), `dc_removal`, `source` (saved); `GET` lists the passbands in use (`passbands`) | — |
 
 - **Web app:** it detects this from `/info` (`iq_spectrum` + `iq_passband`). It then reads these two streams, sends its passband centre, I/Q correction and DC removal to the bridge, and demodulates at 0 Hz. Imbalance correction isn't available in this mode. Any other bridge keeps the raw `/iq-data` path.
 - **Test signal:** until the WM8782 is wired, `"source":"test"` feeds a synthetic signal: tones at +5000 Hz (−20 dBFS), −12000 Hz (−40 dBFS) and +20300 Hz (−60 dBFS).
