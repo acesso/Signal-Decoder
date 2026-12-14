@@ -5,6 +5,9 @@
 // One FFT pass (~83,000 clocks) must fit in STG * 30 frames: the board's 1125 clocks a frame with STG 4;
 // here 200 with STG 16 (quicker; the arithmetic is the same). The memories start at zero in both, so
 // rows can come from the start.
+// With -DWIN_DDR: the multi's windows from the DDR3 (ft8_multi WIN_DDR, ch_store, ch_arb, ch_win; the
+// DDR3 a model, sim/ddr_beats.v, in a clock of its own), the store's port shared with a reader and
+// writer that checks what it reads (beats away from the samples, each its own number).
 `timescale 1ns/1ps
 module tb_ft8m;
     localparam integer NCH = 3, STG = 16, P = 200, E0 = 8, HOPS = 5;
@@ -53,10 +56,93 @@ module tb_ft8m;
     reg align = 0, pop = 0;
     wire [7:0] pdata, lost, epoch, rows; wire [2:0] avail;
     wire m_valid; wire [35:0] m_data;
-    ft8_multi #(.NCH(NCH), .STG(STG)) dut (.clk(clk), .rst(rst), .in_valid(in_valid), .in_i(in_i), .in_q(in_q),
+`ifdef WIN_DDR
+    localparam integer WD = 1;
+`else
+    localparam integer WD = 0;
+`endif
+    wire        inst_tog, win_tog;
+    wire [36*NCH-1:0] inst_data;
+    wire [17:0] inst_num, win_start;
+    wire [1:0]  win_ch;
+    wire [4:0]  wcnt_g, ccnt_g;
+    wire [8:0]  wb_ra;
+    wire [35:0] wb_rd;
+    ft8_multi #(.NCH(NCH), .STG(STG), .WIN_DDR(WD)) dut (.clk(clk), .rst(rst), .in_valid(in_valid), .in_i(in_i), .in_q(in_q),
         .enable({NCH{1'b1}}), .nco_inc({inc(nco_hz[2]), inc(nco_hz[1]), inc(nco_hz[0])}), .ofs(8'd120),
         .align(align), .pop(pop), .rewind(1'b0), .port_next(1'b0), .port_data(pdata),
-        .avail(avail), .lost(lost), .epoch(epoch), .rows_made(rows), .ch_valid(m_valid), .ch_data(m_data));
+        .avail(avail), .lost(lost), .epoch(epoch), .rows_made(rows), .ch_valid(m_valid), .ch_data(m_data),
+        .inst_tog(inst_tog), .inst_data(inst_data), .inst_num(inst_num),
+        .win_tog(win_tog), .win_start(win_start), .win_ch(win_ch), .win_wcnt_g(wcnt_g), .win_ccnt_g(ccnt_g),
+        .wb_ra(wb_ra), .wb_rd(wb_rd));
+`ifdef WIN_DDR
+    // the DDR3's clock: its own (~91 MHz against 100)
+    reg dclk = 0;
+    always #5.5 dclk = ~dclk;
+    reg [2:0] drs = 3'b111;
+    always @(posedge dclk) drs <= {drs[1:0], rst};
+    wire drst = drs[2];
+    wire [2:0] d_cmd; wire d_cmd_en, d_wen, d_wend, d_ready, d_wrdy, d_rv; wire [27:0] d_addr;
+    wire [127:0] d_wd, d_rd; wire [5:0] d_burst;
+    ddr_beats u_ddr (.clk(dclk), .cmd(d_cmd), .cmd_en(d_cmd_en), .addr(d_addr), .wr_data(d_wd), .wr_data_en(d_wen),
+        .burst_number(d_burst), .cmd_ready(d_ready), .wr_data_rdy(d_wrdy), .rd_data(d_rd), .rd_data_valid(d_rv));
+    wire s_rq, s_wr, s_ack, s_pull, s_rv; wire [23:0] s_beat; wire [5:0] s_len; wire [127:0] s_rd;
+    wire s_pub; wire [31:0] s_head; wire [15:0] s_lost;
+    reg  [127:0] b_wd;
+    ch_store u_store (.clk(dclk), .rst(drst), .calib(1'b1), .in_tog(inst_tog), .in_data(inst_data), .in_inst(inst_num),
+        .c_rq(s_rq), .c_wr(s_wr), .c_beat(s_beat), .c_len(s_len), .c_ack(s_ack), .c_pull(s_pull), .c_wd(b_wd),
+        .c_rv(s_rv), .c_rd(s_rd),
+        .cmd_ready(d_ready), .cmd(d_cmd), .cmd_en(d_cmd_en), .addr(d_addr), .wr_data_rdy(d_wrdy), .wr_data(d_wd),
+        .wr_data_en(d_wen), .wr_data_end(d_wend), .rd_data(d_rd), .rd_data_valid(d_rv), .burst_number(d_burst),
+        .pub_tog(s_pub), .head(s_head), .lost(s_lost));
+    wire a_rq, a_ack, a_rv; wire [23:0] a_beat; wire [5:0] a_len;
+    reg  b_rq = 0, b_wr = 0; reg [23:0] b_beat; reg [5:0] b_len;
+    wire b_ack, b_pull, b_rv;
+    ch_arb u_arb (.clk(dclk), .rst(drst), .a_rq(a_rq), .a_beat(a_beat), .a_len(a_len), .a_ack(a_ack), .a_rv(a_rv),
+        .b_rq(b_rq), .b_wr(b_wr), .b_beat(b_beat), .b_len(b_len), .b_ack(b_ack), .b_pull(b_pull), .b_rv(b_rv),
+        .c_rq(s_rq), .c_wr(s_wr), .c_beat(s_beat), .c_len(s_len), .c_ack(s_ack), .c_pull(s_pull), .c_rv(s_rv));
+    ch_win u_win (.clk(clk), .ra(wb_ra), .rd(wb_rd), .w_tog(win_tog), .w_start(win_start), .w_ch(win_ch),
+        .ccnt_g(ccnt_g), .wcnt_g(wcnt_g), .dclk(dclk), .drst(drst),
+        .c_rq(a_rq), .c_beat(a_beat), .c_len(a_len), .c_ack(a_ack), .c_rv(a_rv), .c_rd(s_rd));
+    // the other client: reads (and writes of the same values) at beats 0x30000 + 0 .. 4095, beat n
+    // holding n; each read's beats checked in order
+    localparam [23:0] BB = 24'h030000;
+    reg  [23:0] bq_b [0:255];            // the reads in flight: the next beat due, the beats left
+    reg  [6:0]  bq_n [0:255];
+    integer bq_w = 0, bq_r = 0, b_reads = 0, b_beats = 0, b_errs = 0, b_wrs = 0, bk;
+    reg  [23:0] b_at, nb;
+    initial for (bk = 0; bk < 8192; bk = bk + 1) u_ddr.mem[BB + bk] = {104'd0, BB + bk[23:0]};
+    always @(posedge dclk) if (!drst) begin
+        if (b_rq) begin
+            if (b_ack) begin
+                b_rq <= 1'b0;
+                if (b_wr) b_wrs = b_wrs + 1;
+                else begin bq_b[bq_w % 256] = b_beat; bq_n[bq_w % 256] = {1'b0, b_len} + 7'd1; bq_w = bq_w + 1; end
+            end
+        end else if (($random & 3) == 0 && bq_w - bq_r < 200) begin
+            nb = BB + ($random & 12'hFF8);
+            b_rq <= 1'b1; b_beat <= nb; b_wd <= {104'd0, nb}; b_at = nb;
+            if (($random & 7) == 0) begin b_wr <= 1'b1; b_len <= 6'd7; end
+            else begin b_wr <= 1'b0; b_len <= $random & 6'h3F; end
+        end
+        if (b_pull) begin b_at = b_at + 1; b_wd <= {104'd0, b_at}; end
+        if (b_rv) begin
+            if (bq_r == bq_w) begin $display("FAIL: the other client got a beat it did not ask for"); b_errs = b_errs + 1; end
+            else begin
+                if (s_rd !== {104'd0, bq_b[bq_r % 256]}) begin
+                    if (b_errs < 10) $display("FAIL: the other client read %h for beat %h", s_rd, bq_b[bq_r % 256]);
+                    b_errs = b_errs + 1;
+                end
+                b_beats = b_beats + 1;
+                bq_b[bq_r % 256] = bq_b[bq_r % 256] + 1;
+                bq_n[bq_r % 256] = bq_n[bq_r % 256] - 1;
+                if (bq_n[bq_r % 256] == 0) begin bq_r = bq_r + 1; b_reads = b_reads + 1; end
+            end
+        end
+    end
+`else
+    assign wcnt_g = 5'd0; assign wb_rd = 36'd0;
+`endif
     // the references
     reg  [NCH-1:0] r_align = 0, r_pop = 0;
     wire [2:0] r_avail [0:NCH-1];
@@ -77,8 +163,10 @@ module tb_ft8m;
     always @(posedge clk) if (dut.fir_go) begin outs <= outs + 1; if (outs % 100 == 0) $display("%0t FIR outputs %0d", $time, outs); end
     integer c, z;
     initial begin
-        for (z = 0; z < NCH * 1024; z = z + 1) dut.ring[z] = 36'd0;
-        for (z = 0; z < NCH * 512; z = z + 1) begin dut.dl_i[z] = 24'd0; dut.dl_q[z] = 24'd0; end
+`ifndef WIN_DDR
+        for (z = 0; z < 1024; z = z + 1) begin dut.g_ring[0].g_mem.mem[z] = 36'd0; dut.g_ring[1].g_mem.mem[z] = 36'd0; dut.g_ring[2].g_mem.mem[z] = 36'd0; end
+`endif
+        for (z = 0; z < NCH * dut.DLN; z = z + 1) dut.dl[z] = 48'd0;
         for (z = 0; z < 1024; z = z + 1) begin rf[0].u.ring[z] = 36'd0; rf[1].u.ring[z] = 36'd0; rf[2].u.ring[z] = 36'd0; end
         for (z = 0; z < 512; z = z + 1) begin
             rf[0].u.dl_i[z] = 24'd0; rf[1].u.dl_i[z] = 24'd0; rf[2].u.dl_i[z] = 24'd0;
@@ -159,6 +247,11 @@ module tb_ft8m;
         end
         $display("channel 0 samples: %0d and %0d compared; lost %0d; rows made %0d", mn, rn, lost, rows);
         if (lost != 0) begin errors = errors + 1; $display("FAIL: rows lost"); end
+`ifdef WIN_DDR
+        $display("the other client: %0d reads (%0d beats), %0d writes, %0d wrong; store lost %0d", b_reads, b_beats, b_wrs, b_errs, s_lost);
+        errors = errors + b_errs + s_lost;
+        if (b_reads < 100) begin errors = errors + 1; $display("FAIL: the other client hardly ran"); end
+`endif
         if (errors == 0) $display("PASS tb_ft8m"); else $display("FAILED tb_ft8m: %0d errors", errors);
         $finish;
     end

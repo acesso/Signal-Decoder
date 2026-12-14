@@ -17,6 +17,12 @@ add_file ../../rtl/ft8_chan.v
 add_file ../../rtl/ft8_multi.v
 add_file ../../rtl/ft8_rom.v
 add_file ../../rtl/ch_fifo.v
+add_file ../../rtl/ch_store.v
+add_file ../../rtl/ch_arb.v
+add_file ../../rtl/ch_win.v
+add_file ../../rtl/ft8_demod.v
+add_file ../../rtl/dm_macc.v
+add_file ../../rtl/dm_link.v
 add_file ../../rtl/flash_spi.v
 add_file ../../rtl/ddr_if.v
 add_file ../../rtl/iq_ring.v
@@ -27,26 +33,32 @@ add_file ../../rtl/ldpc_tabs.v
 add_file ../../rtl/osd_eng.v
 add_file ../../rtl/osd_tab.v
 add_file ../../rtl/ip/ddr3_memory_interface.v
-# a design without the DDR3 (CFG_NO_RING): its pins and clocks out of the constraints, here in out/<design>
+# The timing constraints, one file in out/<design> (a project keeps one SDC: a second replaced the
+# first, its clocks and their groups, in the ft8 designs 0.24-0.27): bridge.sdc, and for a design with
+# the FT8 engines bridge_ldpc.sdc. A design without the DDR3 (CFG_NO_RING): its pins and clocks out
+# of the constraints; without the I/Q ring (that, or CFG_CHSTORE): the ring's paths.
 set f [open ../../build/cfg_$DESIGN.v]; set cfg [read $f]; close $f
-if {[regexp {`define\s+CFG_NO_RING} $cfg]} {
+set noddr [regexp {`define\s+CFG_NO_RING} $cfg]
+set noring [expr {$noddr || [regexp {`define\s+CFG_CHSTORE} $cfg]}]
+set f [open ../../cst/bridge.sdc]; set o [open bridge_$DESIGN.sdc w]
+foreach l [split [read $f] "\n"] {
+    if {$noddr && [string match "*ddr_x*" $l]} continue
+    if {$noring && [string match "*ring_ptr*" $l]} continue
+    puts $o $l
+}
+close $f
+if {$noddr} { puts $o {set_clock_groups -asynchronous -group [get_clocks {clk27}] -group [get_clocks {clk108}]} }
+if {$DESIGN eq "ft8"} { set f [open ../../cst/bridge_ldpc.sdc]; puts $o [read $f]; close $f }
+close $o
+add_file bridge_$DESIGN.sdc
+if {$noddr} {
     set f [open ../../cst/bridge.cst]; set o [open bridge_noddr.cst w]
     foreach l [split [read $f] "\n"] { if {![string match "*ddr_*" $l]} { puts $o $l } }
     close $f; close $o
-    set f [open ../../cst/bridge.sdc]; set o [open bridge_noddr.sdc w]
-    foreach l [split [read $f] "\n"] {
-        if {[string match "*ddr_x*" $l] || [string match "*ring_ptr*" $l]} continue
-        puts $o $l
-    }
-    puts $o {set_clock_groups -asynchronous -group [get_clocks {clk27}] -group [get_clocks {clk108}]}
-    close $f; close $o
-    add_file bridge_noddr.sdc
     add_file bridge_noddr.cst
 } else {
-    add_file ../../cst/bridge.sdc
     add_file ../../cst/bridge.cst
 }
-if {$DESIGN eq "ft8"} { add_file ../../cst/bridge_ldpc.sdc }
 set_option -top_module bridge_top
 set_option -output_base_name $DESIGN
 set_option -verilog_std v2001
@@ -63,4 +75,6 @@ set_option -use_mspi_as_gpio 1
 # option too: without it 0.15 missed the DDR3 clock (99.56 MHz) by 0.3 ns.
 set_option -route_option 1
 set_option -place_option 1
+# the placement file (impl/pnr/*.posp), for tools/gen_fpga_map.ts
+set_option -gen_posp 1
 run all

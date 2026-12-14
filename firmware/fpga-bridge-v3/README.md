@@ -40,10 +40,13 @@ make ota-bandlcd SLOT=2   # into the flash's slot 2 (1 MB each, 1-7), kept to sw
   repository's `tsx` (`npm install` at the top, node from `.nvmrc`):
   `npx tsx tools/gen_wf_rom.ts`, `gen_ft8_fir.ts` (with `remez.ts`, the
   same Parks-McClellan design as scipy's), `gen_ldpc_rom.ts`,
-  `gen_osd_rom.ts`, `gen_trk_rom.ts > rtl/trk_sin_rom.v`, from this
-  directory; `tools/fs2bin.ts` (the `.bin` for `make ota-*`),
-  `tools/ft8q_wav.ts` (`GET /fpga-iq` to a WAV for jt9) and
-  `sim/tb_trk_check.ts` (`make sim`) run the same way.
+  `gen_osd_rom.ts`, `gen_demod_rom.ts`, `gen_trk_rom.ts > rtl/trk_sin_rom.v`,
+  from this directory; `tools/fs2bin.ts` (the `.bin` for `make ota-*`),
+  `tools/ft8q_wav.ts` (`GET /fpga-iq` to a WAV for jt9),
+  `tools/gen_fpga_map.ts` (`make map-<design>`: `out/<design>/fpga-map.html`,
+  where the device's logic, block RAM, DSP and DDR3 go, from the build's
+  reports; run it after each build) and `sim/tb_trk_check.ts` (`make sim`)
+  run the same way.
 - **Outputs** go to `out/` (ignored): `out/<design>/impl/pnr/<design>.fs`
   (and `.bin`), the reports, `out/*.log` from the simulations.
 - **Loading** needs the board on its **USB-JTAG** port (not USB-OTG). The

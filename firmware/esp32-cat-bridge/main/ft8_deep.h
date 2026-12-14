@@ -55,6 +55,7 @@ typedef struct {
     int iq_passes;       // the samples' decoder: passes, each after subtracting what the last decoded
     int budget_ms;       // the samples' decoder: stop taking candidates after this long (0: no limit, or no clock);
                          // a later pass starts only within 60% of it
+    bool dm_hw;          // the first pass's candidates on ft8d_dm_hw (the caller has found the window there)
 } ft8d_cfg_t;
 
 extern const ft8d_cfg_t FT8D_DEFAULT;
@@ -80,11 +81,29 @@ extern int ft8d_bpq_iters;
 extern int ft8d_osdq_bits;
 extern float ft8d_osdq_scale;
 extern void *ft8d_osdq_dump;
+// The downsampling to 200 Hz (a model of the FPGA's demodulator, the PC's --ds): 0 one FFT of the
+// window and a 3,000-point inverse a candidate; 1 mixed to the band's middle and one FIR decimating by
+// 16 (ft8d_ds_taps1 taps); 2 the same and a sharp FIR at 200 Hz (ft8d_ds_taps2), the FFT's taper.
+// 3: mode 2 in integers, the FPGA's arithmetic (ft8d_ds_gain: bits of gain after the first stage).
+extern int ft8d_ds_mode, ft8d_ds_taps1, ft8d_ds_taps2, ft8d_ds_gain;
+extern void *ft8d_dm_dump;     // a FILE *: mode 3's vectors for sim/tb_demod.v (the window, then each call's)
+extern int ft8d_dm_dump_n;     // calls to dump
+extern float ft8d_ds_cut1;
 extern int (*ft8d_bp_hw)(const int8_t *lq, int max_iters, bool early, uint8_t *plain);
 // OSD elsewhere (the FPGA's engine): v and ref (or NULL) as osd_decode_q's, a byte a bit ({hard,
 // reliability 0-63}); 1 with the winner (cw, 22 bytes) and its distance (best, in 1/3 LLR units),
 // 0 no full basis, -1 not done (OSD here instead). NULL: here.
 extern int (*ft8d_osd_hw)(const uint8_t *v, const uint8_t *ref, int depth, int pairs, int *best, uint8_t *cw);
+// The demodulator elsewhere (the FPGA's, bridge v3 design 0.29): one candidate's downsampling, fine
+// sync and symbol DFTs from the window's samples as they came (the first pass), mode 3's integers.
+// in: the mixer's phase step a sample, its phase at the first sample stage 1 takes, the first 200 Hz
+// sample (ys); out: the best start's Costas power and all 8 tones' there (best, tot), the start (bi,
+// from ys) and the fine step (bd, 0-10), the 79 x 8 DFTs {zr, zi}. 0 done, < 0 not (the candidate
+// is lost). Used when cfg.dm_hw is set.
+typedef struct { uint32_t step, ph0; int ys; } ft8d_dm_in_t;
+typedef struct { int64_t best, tot; int bi, bd; int32_t z[79][8][2]; } ft8d_dm_out_t;
+extern int (*ft8d_dm_hw)(const ft8d_dm_in_t *in, ft8d_dm_out_t *out);
+int ft8d_dm_emulate(const ft8d_dm_in_t *in, ft8d_dm_out_t *out);   // the PC model's (FT8D_PC)
 
 typedef enum { FT8D_BP = 0, FT8D_OSD = 1, FT8D_AP = 2, FT8D_HINT = 3 } ft8d_how_t;
 

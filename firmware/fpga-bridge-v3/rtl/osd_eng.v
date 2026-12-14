@@ -38,18 +38,27 @@ module osd_eng (
     localparam integer N = 174, K = 91, H = 87;
 
     // ── the inputs ──
-    reg  [5:0]  relm [0:N-1] /* synthesis syn_ramstyle = "distributed_ram" */;   // the reliabilities (the sort's)
     reg  [N-1:0] hd, hr;                    // the hard decisions, the reference's
-    reg  [5:0]  rrm [0:N-1] /* synthesis syn_ramstyle = "distributed_ram" */;    // the reference's reliabilities
     always @(posedge clk) if (in_we && !busy) begin
-        if (!in_sel) begin relm[in_addr] <= in_data[5:0]; hd[in_addr] <= in_data[6]; end
-        else begin rrm[in_addr] <= in_data[5:0]; hr[in_addr] <= in_data[6]; end
+        if (!in_sel) hd[in_addr] <= in_data[6];
+        else hr[in_addr] <= in_data[6];
     end
 
     // ── memories ──
     reg  [7:0]  cnt  [0:63] /* synthesis syn_ramstyle = "distributed_ram" */;    // the sort's counts, then places
-    reg  [7:0]  ordm [0:N-1] /* synthesis syn_ramstyle = "distributed_ram" */;   // the bits, most reliable first
-    reg  [7:0]  bas  [0:K-1] /* synthesis syn_ramstyle = "distributed_ram" */;   // the basis columns
+    // one block RAM, 256 bytes each: the reliabilities (the sort's), the reference's, the order (the
+    // bits, most reliable first), the basis columns. A read a clock, at an address set in the state
+    // before the word is used (each read registered where the LUT RAMs' were); writes a clock late
+    // (each read long after)
+    localparam [1:0] O_REL = 2'd0, O_RREF = 2'd1, O_ORD = 2'd2, O_BAS = 2'd3;
+    reg  [7:0]  om [0:1023];
+    reg  [9:0]  ora, owa;
+    reg  [7:0]  oq, owd;
+    reg         owe;
+    always @(posedge clk) begin
+        if (owe) om[owa] <= owd;
+        oq <= om[ora];
+    end
     reg  [H-1:0] mm [0:255];                // the matrix: half row h of row r at {r, h}
     reg  [35:0] gr [0:3*K-1];               // the generator's parity bits, 3 words a row
 `ifdef SIM
@@ -134,7 +143,7 @@ module osd_eng (
     reg [7:0]  i;                           // a bit (the sort, the reference's distance)
     reg [7:0]  run;
     reg        sv;                          // the sort: a bit's reliability read (rs), for bit si
-    reg [5:0]  rs;
+    wire [5:0] rs = oq[5:0];
     reg [7:0]  si;
     reg [7:0]  u;                           // a half row to read: {row, half}
     reg [6:0]  nb, r, piv, a;               // the basis so far; a row (FIND); the pivot; the pair's first
@@ -149,12 +158,16 @@ module osd_eng (
     reg        pend_v;
     reg [6:0]  pend_r;
     reg [N-1:0] cw0, ca, bcw;
-    reg [7:0]   bsel;                       // S_X0: the row's basis column
+    wire [7:0]  bsel = oq;                  // S_X0: the row's basis column (read with its first half)
     reg         x0v, x0f, x0last;           // S_X0's second stage: a row, its decision, the last one
     reg [N-1:0] x0r;
-    reg         f2v, f2d;                   // S_F2: a bit's difference, and its reliability, a clock on
-    wire [N-1:0] dv = bcw ^ hr;
-    reg [5:0]   f2r;
+    // S_F2, two stages a bit (108 MHz): its group of 16 differences (and its reliability's read), then
+    // its difference (and the reliability); added the clock after
+    reg         f2v1, f2v, f2d;
+    reg  [15:0] f2g;
+    reg  [3:0]  f2i;
+    reg  [5:0]  f2r;
+    wire [175:0] dv = {2'b00, bcw ^ hr};
     reg [35:0] g0, g1;
     reg [1:0]  gk;
     reg [6:0]  k;
@@ -180,30 +193,45 @@ module osd_eng (
     reg [1:0]   ct4;
     reg [6:0]   ta4, tb4;
     reg [13:0]  dtot;
-    reg         v1, v1b, v2, v3;
-    reg         h1, h1b, h2, h3;
-    reg [1:0]   ct1, ct1b, ct2, ct3;
-    reg [6:0]   ta1, tb1, ta1b, tb1b, ta2, tb2, ta3, tb3;
+    reg         v1, v1b, v1c, v2, v3;
+    reg         h1, h1b, h1c, h2, h3;
+    reg [1:0]   ct1, ct1b, ct1c, ct2, ct3;
+    reg [6:0]   ta1, tb1, ta1b, tb1b, ta1c, tb1c, ta2, tb2, ta3, tb3;
+    reg [10:0]  sa0, sa1, sb0, sb1;         // the lookups in threes first (0.29: timing, the chip fuller)
     reg [12:0]  pa, pb, ph0, p_r;           // the lookups' two partial sums; the first half's; a half's
     integer q;
     always @(posedge clk) begin
         v1 <= cv && !f_rd; h1 <= xh; ct1 <= ct; ta1 <= cta; tb1 <= ctb;
         for (q = 0; q < 11; q = q + 1) tqr[q] <= t_q[q];
         v1b <= v1; h1b <= h1; ct1b <= ct1; ta1b <= ta1; tb1b <= tb1;
-        pa <= {4'd0, tqr[0]} + {4'd0, tqr[1]} + {4'd0, tqr[2]} + {4'd0, tqr[3]} + {4'd0, tqr[4]} + {4'd0, tqr[5]};
-        pb <= {4'd0, tqr[6]} + {4'd0, tqr[7]} + {4'd0, tqr[8]} + {4'd0, tqr[9]} + {4'd0, tqr[10]};
-        v2 <= v1b; h2 <= h1b; ct2 <= ct1b; ta2 <= ta1b; tb2 <= tb1b;
+        sa0 <= {2'd0, tqr[0]} + {2'd0, tqr[1]} + {2'd0, tqr[2]}; sa1 <= {2'd0, tqr[3]} + {2'd0, tqr[4]} + {2'd0, tqr[5]};
+        sb0 <= {2'd0, tqr[6]} + {2'd0, tqr[7]} + {2'd0, tqr[8]}; sb1 <= {2'd0, tqr[9]} + {2'd0, tqr[10]};
+        v1c <= v1b; h1c <= h1b; ct1c <= ct1b; ta1c <= ta1b; tb1c <= tb1b;
+        pa <= {2'd0, sa0} + {2'd0, sa1};
+        pb <= {2'd0, sb0} + {2'd0, sb1};
+        v2 <= v1c; h2 <= h1c; ct2 <= ct1c; ta2 <= ta1c; tb2 <= tb1c;
         p_r <= pa + pb;
         v3 <= v2; h3 <= h2; ct3 <= ct2; ta3 <= ta2; tb3 <= tb2;
         if (v3 && !h3) ph0 <= p_r;
         v4 <= v3 && h3; ct4 <= ct3; ta4 <= ta3; tb4 <= tb3;
         dtot <= {1'b0, ph0} + {1'b0, p_r};
     end
-    wire pipe_busy = cv || v1 || v1b || v2 || v3 || v4;
+    wire pipe_busy = cv || v1 || v1b || v1c || v2 || v3 || v4;
+
+    // the block RAM's read address, by state
+    always @(*) begin
+        case (st)
+            S_SH, S_SO: ora = {O_REL, i};
+            S_F2:       ora = {O_RREF, i};
+            S_X0:       ora = {O_BAS, 1'b0, rr_row};
+            default:    ora = {O_ORD, oi};
+        endcase
+    end
 
     always @(posedge clk) begin
         i0 <= 1'b0; mwe <= 1'b0; cv <= 1'b0;
-        t_we <= 1'b0;
+        t_we <= 1'b0; owe <= 1'b0;
+        if (in_we && !busy) begin owe <= 1'b1; owa <= {in_sel ? O_RREF : O_REL, in_addr}; owd <= {2'd0, in_data[5:0]}; end
         // the distances' end: a candidate's second half: the nearest so far (strictly: the first of
         // equals stays, as the model)
         if (v4 && {2'd0, dtot} < best) begin best <= {2'd0, dtot}; btype <= ct4; ba <= ta4; bb <= tb4; end
@@ -218,9 +246,9 @@ module osd_eng (
             end
             // ── the order: counts, places from the most reliable down, then the bits into their places ──
             S_SC: begin cnt[i[5:0]] <= 8'd0; i <= i + 8'd1; if (i == 8'd63) begin i <= 8'd0; sv <= 1'b0; st <= S_SH; end end
-            S_SH: begin                         // relm read a clock ahead (rs): two LUT RAM reads in a row
+            S_SH: begin                         // the reliability read a clock ahead (rs, the block RAM's word)
                 if (sv) cnt[rs] <= cnt[rs] + 8'd1;   // missed 108 MHz
-                sv <= i < N; rs <= relm[i]; si <= i;
+                sv <= i < N; si <= i;
                 if (i < N) i <= i + 8'd1;
                 else if (!sv) begin i <= 8'd63; run <= 8'd0; st <= S_SP; end
             end
@@ -230,8 +258,8 @@ module osd_eng (
                 if (i == 8'd0) begin i <= 8'd0; sv <= 1'b0; st <= S_SO; end
             end
             S_SO: begin
-                if (sv) begin ordm[cnt[rs]] <= si; cnt[rs] <= cnt[rs] + 8'd1; end
-                sv <= i < N; rs <= relm[i]; si <= i;
+                if (sv) begin owe <= 1'b1; owa <= {O_ORD, cnt[rs]}; owd <= si; cnt[rs] <= cnt[rs] + 8'd1; end
+                sv <= i < N; si <= i;
                 if (i < N) i <= i + 8'd1;
                 else if (!sv) begin f_rd <= 1'b1; tm <= 9'd0; st <= S_T0; end
             end
@@ -270,9 +298,9 @@ module osd_eng (
             S_E0: begin
                 if (nb == K) begin u <= 8'd0; cw0 <= {N{1'b0}}; x0v <= 1'b0; st <= S_X0; end
                 else if (oi == N) begin busy <= 1'b0; st <= S_IDLE; end            // fewer than 91: no codeword
-                else begin c <= ordm[oi]; r <= nb; found <= 1'b0; st <= S_E1; end
+                else begin r <= nb; found <= 1'b0; st <= S_E1; end      // the order's place oi: in oq next
             end
-            S_E1: begin hc_r <= c >= 8'd87; bc_r <= c >= 8'd87 ? c - 8'd87 : c[6:0]; st <= S_EF; end   // (108 MHz)
+            S_E1: begin c <= oq; hc_r <= oq >= 8'd87; bc_r <= oq >= 8'd87 ? oq - 8'd87 : oq[6:0]; st <= S_EF; end
             S_EF: begin                         // rows nb.. at the column's half: the first with its bit
                 if (!found && r < K) begin i0 <= 1'b1; t0 <= {r, hc}; ma <= {r, hc}; r <= r + 7'd1; end
                 if (rv && !found && mq[bc]) begin found <= 1'b1; piv <= rr_row; end
@@ -314,14 +342,14 @@ module osd_eng (
                     if (!er_nb && cbit) nr = nr ^ {p1, p0};
                     mwe <= 1'b1; mwa <= {er_row, 1'b0}; mwd <= nr[H-1:0];
                     pend_v <= 1'b1; pend_r <= er_row; pend <= nr[N-1:H];
-                    if (er_row == K - 1) begin bas[nb] <= c; nb <= nb + 7'd1; oi <= oi + 8'd1; after <= S_E0; st <= S_WD; end
+                    if (er_row == K - 1) begin owe <= 1'b1; owa <= {O_BAS, 1'b0, nb}; owd <= c; nb <= nb + 7'd1; oi <= oi + 8'd1; after <= S_E0; st <= S_WD; end
                 end
             end
             // ── cw0: the rows of the basis bits decided 1, added ──
             S_X0: begin                         // (a row's basis column read with its first half, its
                                                 // decision with its second: 108 MHz)
                 if (u < 2 * K) begin i0 <= 1'b1; t0 <= u; ma <= u; u <= u + 8'd1; end
-                if (rv && !rr_h) begin h0 <= mq; bsel <= bas[rr_row]; end
+                if (rv && !rr_h) h0 <= mq;
                 x0v <= rv && rr_h;              // the row and its decision, added the clock after
                 if (rv && rr_h) begin x0r <= mrow; x0f <= hd[bsel]; x0last <= rr_row == K - 1; end
                 if (x0v) begin
@@ -365,20 +393,21 @@ module osd_eng (
             // ── the winner again (its rows), then its distance from the reference ──
             S_F0: begin
                 bcw <= cw0;
-                if (btype == 2'd0) begin i <= 8'd0; dref <= 16'd0; f2v <= 1'b0; st <= uref ? S_F2 : S_DONE; end
+                if (btype == 2'd0) begin i <= 8'd0; dref <= 16'd0; f2v1 <= 1'b0; f2v <= 1'b0; st <= uref ? S_F2 : S_DONE; end
                 else begin u <= 8'd0; st <= S_F1; end
             end
             S_F1: begin                         // rows ba and bb, both halves (bb only for a pair)
                 if (u < 8'd4) begin i0 <= 1'b1; t0 <= u; ma <= {u[1] ? bb : ba, u[0]}; u <= u + 8'd1; end
                 if (rv && !t2[0]) h0 <= mq;
                 if (rv && t2[0] && (!t2[1] || btype == 2'd2)) bcw <= bcw ^ mrow;
-                if (rv && t2[1:0] == 2'd3) begin i <= 8'd0; dref <= 16'd0; f2v <= 1'b0; st <= uref ? S_F2 : S_DONE; end
+                if (rv && t2[1:0] == 2'd3) begin i <= 8'd0; dref <= 16'd0; f2v1 <= 1'b0; f2v <= 1'b0; st <= uref ? S_F2 : S_DONE; end
             end
             S_F2: begin                         // a bit a clock: its difference and reliability, added the next
                 if (f2v && f2d) dref <= dref + {10'd0, f2r};
-                f2v <= i < N; f2d <= dv[i]; f2r <= rrm[i];
+                f2v1 <= i < N; f2g <= dv[{i[7:4], 4'd0} +: 16]; f2i <= i[3:0];
+                f2v <= f2v1; f2d <= f2g[f2i]; f2r <= oq[5:0];
                 if (i < N) i <= i + 8'd1;
-                else if (!f2v) st <= S_DONE;
+                else if (!f2v1 && !f2v) st <= S_DONE;
             end
             S_DONE: begin
                 if (uref) best <= dref;

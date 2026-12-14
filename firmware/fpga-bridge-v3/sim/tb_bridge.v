@@ -138,7 +138,7 @@ module tb_bridge;
     initial begin
         $dumpfile("tb_bridge.vcd"); $dumpvars(0, tb_bridge);
         #2_500_000;   // 2.5 ms: about 240 frames, two "seconds"
-        rd(8'h00, 4, v);  check("ID and version", v[31:0], 32'h4233_001A);
+        rd(8'h00, 4, v);  check("ID and version", v[31:0], 32'h4233_001D);
         wr(8'h20, 8'h5A);
         rd(8'h20, 1, v);  check("scratch write/read", v[7:0], 8'h5A);
         rd(8'h08, 1, v);  check("status (bclk, frames, lock)", v[7:0], 8'h0B);

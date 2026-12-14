@@ -492,6 +492,38 @@ int fpga_ft8_iq(int64_t win_ms, float *re, float *im, int n, int timeout_ms) {
     return n;
 }
 
+// The window's place in the sample count, and one sample by its number (fpga_demod.c finds the
+// window in the FPGA's DDR3 by them)
+int64_t fpga_ft8_iq_first(int64_t win_ms) {
+    int64_t idx = -1;
+    xSemaphoreTake(s_iq_lock, portMAX_DELAY);
+    for (int i = 0; i < IQ_MARKS && i < s_iq_mark_n; i++)
+        if (s_iq_marks[i].win_ms == win_ms) idx = s_iq_marks[i].idx;
+    xSemaphoreGive(s_iq_lock);
+    return idx;
+}
+
+int64_t fpga_ft8_iq_count(void) {
+    xSemaphoreTake(s_iq_lock, portMAX_DELAY);
+    int64_t n = s_iq_next;
+    xSemaphoreGive(s_iq_lock);
+    return n;
+}
+
+bool fpga_ft8_iq_at(int64_t k, int32_t *i, int32_t *q) {
+    if (!s_iq_ok) return false;
+    xSemaphoreTake(s_iq_lock, portMAX_DELAY);
+    bool ok = k >= 0 && k < s_iq_next && k >= s_iq_next - IQ_RING + IQ_FS;
+    if (ok) {
+        const uint8_t *p = s_iq + (size_t)(k & (IQ_RING - 1)) * IQ_BYTES;
+        int32_t vi = p[0] | p[1] << 8 | p[2] << 16, vq = p[3] | p[4] << 8 | p[5] << 16;
+        *i = vi & 0x800000 ? vi - 0x1000000 : vi;
+        *q = vq & 0x800000 ? vq - 0x1000000 : vq;
+    }
+    xSemaphoreGive(s_iq_lock);
+    return ok;
+}
+
 // ── HTTP ──
 static esp_err_t status_get(httpd_req_t *req) {
     httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");   // the web app, from its own origin

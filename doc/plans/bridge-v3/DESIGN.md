@@ -34,6 +34,8 @@ silkscreen (PMOD0 P9), as in the wiring files.
 | `ft8` 0.24 | the band design with the LDPC (174,91) engine (`ldpc_bp`: the deep decoder's BP, bit for bit its integer model, 6-bit LLRs) in place of the tracking slots, behind TRK_ADDR bit 7 | `tb_ldpc` (510 BP calls from recorded windows against the model: none differ; 65,800 clocks a call, 0.61 ms), `tb_bridge` (a recorded candidate through the window): pass | 64 % logic, 42 of 46 block RAMs; 108 MHz and 99.56 MHz met (115.2, 105.2) |
 | `ft8` 0.25 | the FT8 channel with the LDPC and the OSD engine (`osd_eng`: the deep decoder's OSD, bit for bit its integer model; distances from lookup tables, `osd_tab`), no monitor (`MONITOR` 0), no slots; TRK_ADDR 0x84-0x87, CAPS bit 6 | `tb_osd` (40 recorded calls: none differ; ~25,500 clocks), `tb_ldpc`, `tb_bridge`: pass; on air: OSD 0.62 s a window against 2.0 s, the deep pass 8.8 s with none cut | 74 % logic, 44 of 46 block RAMs; 108 MHz and 99.56 MHz met (108.15, 106.75) |
 | `bridge` 0.26 | 0.23 with the monitor's common-mode canceller (`mon_cmc`, CONTROL bit 1, CAPS bit 7): per bin pair, the part of X(k) locked to its mirror X(-k) (a line made after the radio's mixer, the same on I and Q) learnt as an angle and a level ratio (medians, 2048 x 18 RAM) and scaled down; a CORDIC and shifts, ~131 clocks a bin; the FT8 engines' timing lines in their own file (`cst/bridge_ldpc.sdc`) | `tb_cmc` (a locked pair 51 dB down to the noise, a one-sided station unchanged, bin 0 exact), `tb_mon`, `tb_bridge`: pass; on air (7069 kHz, the radio's own noise gone that evening): the floor ~1 dB lower, stations kept | 74 % logic (65 % before), 95 % CLS, 45 of 46 block RAMs; 108 MHz and 99.56 MHz met (110.2, 99.88); the first build, with barrel shifts and three magnitude units, reached 78 % and missed both clocks |
+| `ft8` 0.28 | the FT8 channels' samples in the DDR3 (`ch_store`, in groups of 8 instants, 2^18 instants a channel) in place of the per-channel rings; `ft8_multi`'s FFT reads its windows back through `ch_win`, the store's client port shared by `ch_arb`; the LDPC engine's edge memories and the OSD engine's tables in block RAM; one SDC per design | `tb_ft8m` (3 channels, 5 hops, bit for bit), `tb_ldpc`, `tb_osd`, `tb_bridge`: pass; on air: 187 rows a window on all three channels, none lost | 63 % logic; 108 MHz met (110) |
+| `ft8` 0.29 | the deep decoder's demodulator (`ft8_demod`, `dm_link`, below "The deep decoder's demodulator") on the store's port with `ch_win`; a DDR3 reader for the S3 (TRK_ADDR 0x8B-0x8C); `ch_store`'s reads as commands of 2^k beats inside a DDR3 page (below, "DDR3"); the store's and arbiters' state at TRK_ADDR 0x8E (12 bytes, debugging) | `tb_demod` (6 recorded candidates bit for bit against the model, the DSPs on Gowin's own model of them, the DDR3 model's pages and command rules checked), `tb_bridge`: pass; on air: the window's 2,552 downsampled samples equal the model's from the same DDR3 samples, and the deep decoder's first pass decodes through it (6 messages on a window the PC model also decodes 6 on) | 79 % logic, 93 % CLS, 46 of 46 block RAMs, every DSP; 108 MHz and 99.56 MHz missed by 0.28 and 1.03 ns at worst (105.9, 98.2 MHz), working on the board |
 
 Status (2026-12-05): `bridge` 0.10 runs on the board, written to its flash
 through the S3 (`POST /fpga-ota`, below, "Updates over the link"); its DDR3
@@ -111,7 +113,7 @@ short, port reads go up to 4 KB a transaction.
 | 0x17–0x18 | RING_LOST | R | frames the ring dropped (its writer was late), 16 bits |
 | 0x19–0x1A, 0x1C–0x1E | MON_STAT | R | the monitor (0.13), 33 bits, 0x19 bit 0 the top: spectra made (16 bits, wraps), `mon_fft`'s state (4), waiting for a ring read (1), the block being read (9, 0–256), the ring's arbiter state (3). Copied across clocks without a handshake: a status view, steady when stalled |
 | 0x1B | RING_DATA | R | the ring's read buffer: each byte read is the next of its 128 (I, Q as int32 little-endian, frame after frame); the address does not move. A stream (0.16): on through both halves and on, each half refilled with the next 8 beats once read |
-| 0x1F | TRK_ADDR | R/W | the tracking slots' window (0.18): bits 5:4 the slot, 3:0 its byte, which TRK_DATA reads or writes. Bit 7 (0.24): the LDPC engine's instead: 0x80 its LLRs (174, one a byte, -31..31, written in order), 0x81 a write starts it (bits 5:0 iterations, bit 6 early stop) and a read is its status (bit 7 busy, 6 a codeword, 5:0 iterations run), 0x82 its 22 bytes of hard decisions (read in order); writing TRK_ADDR starts the order over |
+| 0x1F | TRK_ADDR | R/W | the tracking slots' window (0.18): bits 5:4 the slot, 3:0 its byte, which TRK_DATA reads or writes. Bit 7 (0.24): the LDPC engine's instead: 0x80 its LLRs (174, one a byte, -31..31, written in order), 0x81 a write starts it (bits 5:0 iterations, bit 6 early stop) and a read is its status (bit 7 busy, 6 a codeword, 5:0 iterations run), 0x82 its 22 bytes of hard decisions (read in order); writing TRK_ADDR starts the order over. The OSD engine (0.25): 0x84-0x87 (`fpga_ldpc.c`). The demodulator (0.29, ft8 design): 0x88 its parameters (14 bytes in order: the mixer's step and its phase at the first sample stage 1 takes, 4 each; ys, the first 200 Hz sample, 2; the window's first instant in the DDR3, 3; then bits 2:0 {obuf, channel}), 0x89 a write starts it and a read is its status (bit 7 busy, 6 the DDR3 reader ran dry, 5 the reader's beat in, 0 present), 0x8A the result (the best start's Costas power and all tones' there, 7 bytes each; bi; bd), 0x8B the DDR3 reader's start (a beat, 3 bytes; then the bytes a beat, 1-16, the beat's low ones: the fourth byte starts it), 0x8C the reader's bytes (the top first, beat after beat), 0x8D the channels' latest instant (18 bits in 3 bytes, at CS fall), 0x8E (debugging) 12 bytes, the top first: `ch_store`'s state (its phase 3 bits, beats left to command 7, the write buffer full, the controller's cmd_ready and wr_data_rdy, a client request and its write bit, 0; then read beats commanded and returned, 16 bits each, wrapping; 16 bits 0) and the two `ch_arb`s' (16 bits each, the outer then `dm_link`'s) |
 | 0x20 | SCRATCH | R/W | link test |
 | 0x21 | CONTROL | R/W | bit 0 (0.15): I and Q swapped at the input, for the ring, the monitor and the FT8 channel (the radio's tap gives a mirrored spectrum); the levels (0x0C–0x11) stay per ADC channel. Bit 1 (0.26): the monitor's common-mode canceller (`mon_cmc`). The other bits reserved; 0 at reset |
 | 0x22 | FL_CMD | W | pulses: bit 0 ERASE the 64 KB block at FL_ADDR, bit 1 PROGRAM the page buffer's 256 bytes at FL_ADDR, bit 2 READ 256 bytes at FL_ADDR into the buffer, bit 3 ID, bit 4 REWIND the buffer's pointers |
@@ -258,6 +260,33 @@ candidate search: decoding at jt9's own frequency and time recovers 21 of
 `model/ft8_chan.c` matched the audio path (32 against 31 decodes on a
 recording) before the hardware ran.
 
+### The deep decoder's demodulator (0.29)
+
+The deep decoder's first pass on the FPGA (`ft8_demod`, behind `dm_link`):
+for a candidate the S3 gives the mixer's step and phase, its first 200 Hz
+sample (ys) and the window's first instant in the DDR3, and gets back the
+coarse and fine sync's best start and tone step (bi, bd), their Costas
+power and all tones' power there, and the 79×8 symbol DFTs, in the DDR3.
+It is the model's integer path (`ft8d_ds_mode 3` in `ft8_deep.c`) clock
+for clock: A mixes and downsamples the samples in two FIR stages (64 and
+65 taps, to 200 Hz, 2,552 samples) into the DDR3, B runs the coarse and
+the fine sync over them in runs of 32 samples, C writes the DFTs. About
+3 ms a candidate on the chip; the S3's call, with reading the DFTs back
+over the link, about 10.4 ms (`fpga_demod.c`, `GET /fpga-demod`: counts,
+times, and with `?dbg=1` the last calls; `?beat=` and `?reg=` read the
+DDR3 and the window's registers raw). The second pass, on the samples
+after subtraction, stays on the S3.
+
+Its sums of products are Gowin DSPs put down by hand (`dm_macc`,
+MULTADDALU18X18 in its accumulate mode) or adders in logic, not inferred
+DSPs: written as a registered product and a sum fed back, the synthesis
+fused them into DSPs that gave 0 (stage A) or each run's last product
+alone (B and C) on the chip, while the simulations of the same Verilog
+were right. `syn_keep` on the products keeps A's sums in logic; B and C's,
+in logic too, filled the chip (93 % CLS) and that build's DDR3 never
+calibrated (above, "DDR3"), so they went to `dm_macc`, checked in
+`tb_demod` against Gowin's own simulation model of the DSP.
+
 ## Updates over the link
 
 From design 0.9 the FPGA writes its own configuration flash (`rtl/flash_spi.v`,
@@ -307,6 +336,30 @@ checked against a pattern made from its address:
   buffer): writes go in commands of up to 8 beats.
 - Reads and writes mixed (a ring being written while it is read) are not
   measured yet.
+
+Found on the board with the ft8 design (0.29), none of it in the
+controller's documentation:
+
+- The address map: beat b is byte address a = 8b, and the controller
+  takes {bank a[12:10], row a[26:13], column a[9:0]}: a page (a row) is
+  128 beats. A command's beats stay in its page: past beat 127 the column
+  wraps to the page's beat 0, it does not go on to the next. A 64-beat
+  read from any beat but a page's first brings back beats of two places
+  (`ch_win`'s windows did, from 0.28).
+- A command of a length that is not a power of two (1, 2, 4 ... 64 beats)
+  brings back no beats, and from then on no read brings any back (the
+  store's counters: 53,376 beats asked, none returned).
+- So `ch_store` makes a read of commands of 2^k beats inside a page, a
+  clock apart (32 beats from a page's beat 100: 16, 8, 4, then the next
+  page's 4); `tb_demod`'s DDR3 model wraps at the page and fails a command
+  that crosses one, of another length, or on consecutive clocks.
+- Calibration can fail for a whole build: one build of 0.29 (the
+  demodulator's sums in logic, 93 % CLS) never finished it in three loads
+  (`init_calib_complete` low: commands taken, no read data; `/fpga-ring`
+  `"calibrated":false`), while builds before and after it, of the same
+  design, did. Timing showed nothing (the controller's own
+  paths are not in the report). After loading a new build, check
+  `"calibrated"` first.
 
 ## I/Q ring
 

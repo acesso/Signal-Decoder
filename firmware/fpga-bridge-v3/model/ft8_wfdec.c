@@ -7,6 +7,11 @@
 //                  [--shift rows (0)] [--gain halfdB (0)] [--stats] [-v]
 //                  [--deep [--passes N] [--osd depth] [--osd-cands N] [--osd-dist D]
 //                          [--ap 0|1] [--amp 0|1]] file...
+//        --iq: the deeper decoder on the window's samples (file.iq); its downsampling --ds 0 (the FFT),
+//        1 or 2 (time domain, floats), 3 (the FPGA demodulator's integers, rtl/ft8_demod.v), with
+//        --ds-taps1 N (64), --ds-taps2 N (65), --ds-cut1 Hz, --ds-gain bits (4); --dm-dump file N:
+//        the first N first-pass calls' vectors for sim/tb_demod.v (with --ds 3, one thread); --dm-emu:
+//        the first pass through ft8d_dm_hw as the bridge calls the FPGA's demodulator (mode 3 on the PC)
 // With --deep: the bridge's deeper decoder (esp32-cat-bridge/main/ft8_deep.c).
 // A file.jt9 next to file (jt9's output on the same window's samples) is
 // the reference: decodes it also has, and those it has not.
@@ -81,6 +86,13 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[a], "--bpq")) ft8d_bpq_bits = atoi(argv[++a]);
         else if (!strcmp(argv[a], "--bpq-scale")) ft8d_bpq_scale = (float)atof(argv[++a]);
         else if (!strcmp(argv[a], "--bpq-dump")) ft8d_bpq_dump = fopen(argv[++a], "w");
+        else if (!strcmp(argv[a], "--ds")) ft8d_ds_mode = atoi(argv[++a]);
+        else if (!strcmp(argv[a], "--ds-taps1")) ft8d_ds_taps1 = atoi(argv[++a]);
+        else if (!strcmp(argv[a], "--ds-taps2")) ft8d_ds_taps2 = atoi(argv[++a]);
+        else if (!strcmp(argv[a], "--dm-emu")) { ft8d_dm_hw = ft8d_dm_emulate; dc.dm_hw = true; }
+        else if (!strcmp(argv[a], "--dm-dump")) { ft8d_dm_dump = fopen(argv[++a], "w"); ft8d_dm_dump_n = atoi(argv[++a]); }
+        else if (!strcmp(argv[a], "--ds-gain")) ft8d_ds_gain = atoi(argv[++a]);
+        else if (!strcmp(argv[a], "--ds-cut1")) ft8d_ds_cut1 = (float)atof(argv[++a]);
         else if (!strcmp(argv[a], "--osdq")) ft8d_osdq_bits = atoi(argv[++a]);
         else if (!strcmp(argv[a], "--osdq-scale")) ft8d_osdq_scale = (float)atof(argv[++a]);
         else if (!strcmp(argv[a], "--osdq-dump")) ft8d_osdq_dump = fopen(argv[++a], "w");

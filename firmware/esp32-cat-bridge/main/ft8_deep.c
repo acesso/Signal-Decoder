@@ -627,27 +627,63 @@ typedef struct {
     float ms[5];                 // fft, ds, sync, bp, osd
     int osd_runs;
     bool shared;                 // a second worker's: X and inv belong to the first
+    const ft8d_iq_t *iq;         // the samples (ft8d_ds_mode)
+    bool hw;                     // the demodulator elsewhere (ft8d_dm_hw): no X
+    ft8d_dm_out_t *dmo;          // its results
 } coh_t;
 
+// The window's spectrum X, from two half-length FFTs (the even and the odd samples) combined in place:
+// at 48,000 samples X is 384 KB, the half plan and the samples' copy 192 KB each. In one FFT the plan
+// and the copy were 384 KB each: 1.15 MB of the bridge's PSRAM at once, more than its largest free
+// block once the receiver's own buffers were in.
+static bool spectrum(const ft8d_iq_t *iq, kiss_fft_cpx *X) {
+    const int n = iq->n, h = n % 2 ? n : n / 2, step = h == n ? 1 : 2;
+    kiss_fft_cfg fwd = kfft_alloc(h, 0);
+    kiss_fft_cpx *in = malloc(sizeof(kiss_fft_cpx) * h);
+    if (!fwd || !in) { free(fwd); free(in); return false; }
+    for (int p = 0; p < step; p++) {
+        for (int i = 0; i < h; i++) { in[i].r = iq->re[step * i + p]; in[i].i = iq->im[step * i + p]; }
+        kiss_fft(fwd, in, X + p * h);
+    }
+    free(in);
+    free(fwd);
+    if (h < n)
+        for (int k = 0; k < h; k++) {          // X[k] = E[k] + w^k O[k], X[k + n/2] = E[k] - w^k O[k]
+            const float a = -2 * (float)M_PI * k / n, wr = cosf(a), wi = sinf(a);
+            const kiss_fft_cpx e = X[k], o = X[k + h];
+            const float tr = o.r * wr - o.i * wi, ti = o.r * wi + o.i * wr;
+            X[k].r = e.r + tr; X[k].i = e.i + ti;
+            X[k + h].r = e.r - tr; X[k + h].i = e.i - ti;
+        }
+    return true;
+}
+
 static bool ds_prepare(float per_bin);
-static bool coh_init(coh_t *c, const ft8d_iq_t *iq) {
-    c->X = NULL; c->inv = NULL; c->Y = NULL; c->y = NULL; c->shared = false;
+static bool fx_tables(float fs);
+static bool ds_filters(float fs);
+static bool coh_init(coh_t *c, const ft8d_iq_t *iq, bool hw) {
+    c->X = NULL; c->inv = NULL; c->Y = NULL; c->y = NULL; c->shared = false; c->hw = hw; c->dmo = NULL;
+    if (hw) {                                    // (no spectrum and no tables: the candidates go elsewhere)
+        memset(c->ms, 0, sizeof(c->ms)); c->osd_runs = 0;
+        c->n = iq->n; c->iq = iq; c->bin_hz = iq->fs_hz / iq->n;
+        return (c->dmo = malloc(sizeof(ft8d_dm_out_t))) != NULL;
+    }
+    // the time-domain paths' tables, before a second worker shares them
+    if (ft8d_ds_mode == 3 ? !fx_tables(iq->fs_hz) : ft8d_ds_mode ? !ds_filters(iq->fs_hz) : false) return false;
     memset(c->ms, 0, sizeof(c->ms)); c->osd_runs = 0;
     c->n = iq->n;
+    c->iq = iq;
     c->bin_hz = iq->fs_hz / iq->n;
-    c->X = malloc(sizeof(kiss_fft_cpx) * iq->n);
-    kiss_fft_cpx *in = malloc(sizeof(kiss_fft_cpx) * iq->n);
-    kiss_fft_cfg fwd = kfft_alloc(iq->n, 0);
     c->inv = kfft_alloc(DS_N, 1);
     c->Y = malloc(sizeof(kiss_fft_cpx) * DS_N);
     c->y = malloc(sizeof(kiss_fft_cpx) * DS_N);
-    if (!c->X || !in || !fwd || !c->inv || !c->Y || !c->y || !ds_prepare(c->bin_hz)) { free(in); free(fwd); return false; }
-    for (int i = 0; i < iq->n; i++) { in[i].r = iq->re[i]; in[i].i = iq->im[i]; }
-    int64_t t0 = NOW();
-    kiss_fft(fwd, in, c->X);
-    ACC(0, t0);
-    free(in);
-    free(fwd);
+    if (!c->inv || !c->Y || !c->y || !ds_prepare(c->bin_hz)) return false;
+    if (!ft8d_ds_mode) {                     // (the time-domain paths read the samples, not X)
+        c->X = malloc(sizeof(kiss_fft_cpx) * iq->n);
+        int64_t t0 = NOW();
+        if (!c->X || !spectrum(iq, c->X)) return false;
+        ACC(0, t0);
+    }
     for (int d = 0; d < NDF; d++)
         for (int k = 0; k < 8; k++)
             for (int t = 0; t < SPS; t++) {
@@ -661,7 +697,7 @@ static bool coh_init(coh_t *c, const ft8d_iq_t *iq) {
 static void coh_free(coh_t *c) {
     if (!c) return;
     if (!c->shared) { free(c->X); free(c->inv); }
-    free(c->Y); free(c->y);
+    free(c->Y); free(c->y); free(c->dmo);
 }
 // a second worker's: its own scratch, the first one's spectrum
 static coh_t *coh_twin(const coh_t *a) {
@@ -670,14 +706,15 @@ static coh_t *coh_twin(const coh_t *a) {
     *c = *a;
     c->shared = true;
     memset(c->ms, 0, sizeof(c->ms)); c->osd_runs = 0;
-    c->Y = malloc(sizeof(kiss_fft_cpx) * DS_N);
-    c->y = malloc(sizeof(kiss_fft_cpx) * DS_N);
-    if (!c->Y || !c->y) { coh_free(c); free(c); return NULL; }
+    c->Y = c->y = NULL; c->dmo = NULL;
+    if (c->hw) c->dmo = malloc(sizeof(ft8d_dm_out_t));
+    else { c->Y = malloc(sizeof(kiss_fft_cpx) * DS_N); c->y = malloc(sizeof(kiss_fft_cpx) * DS_N); }
+    if (c->hw ? !c->dmo : !c->Y || !c->y) { coh_free(c); free(c); return NULL; }
     return c;
 }
-static coh_t *coh_new(const ft8d_iq_t *iq) {
+static coh_t *coh_new(const ft8d_iq_t *iq, bool hw) {
     coh_t *c = malloc(sizeof(coh_t));
-    if (c && !coh_init(c, iq)) { coh_free(c); free(c); c = NULL; }
+    if (c && !coh_init(c, iq, hw)) { coh_free(c); free(c); c = NULL; }
     return c;
 }
 static void coh_delete(coh_t *c) { coh_free(c); free(c); }
@@ -703,9 +740,239 @@ static bool ds_prepare(float per_bin) {   // (one thread: coh_new)
     }
     return true;
 }
+// ── the downsampling in the time domain (ft8d_ds_mode): the FPGA's way, streaming the window ──
+int ft8d_ds_mode = 0, ft8d_ds_taps1 = 64, ft8d_ds_taps2 = 65;   // (the FPGA's: 64 and 65 decode as 96 and 129 on 24 windows)
+float ft8d_ds_cut1 = 100.0f;                      // stage 1's cutoff (Hz): the middle of 37.5 .. 162.5
+int ft8d_ds_gain = 4;
+void *ft8d_dm_dump;                               // a FILE * (the PC model): the demodulator bench's vectors
+int ft8d_dm_dump_n;                               // calls left to dump
+#ifdef FT8D_PC                                    // (models, on the PC only: their buffers are large)
+#define DS_R 16                                   // 3200 Hz to 200
+static float *s_h1, *s_h2;
+static int s_h1_n, s_h2_n;
+static double bessel_i0(double x) {
+    double s = 1, t = 1;
+    for (int k = 1; k < 60; k++) { t *= (x / (2 * k)) * (x / (2 * k)); s += t; if (t < s * 1e-17) break; }
+    return s;
+}
+static bool ds_filters(float fs) {
+    if (s_h1 && s_h1_n == ft8d_ds_taps1 && s_h2_n == ft8d_ds_taps2) return true;
+    free(s_h1); free(s_h2);
+    s_h1 = malloc(sizeof(float) * ft8d_ds_taps1);
+    s_h2 = malloc(sizeof(float) * ft8d_ds_taps2);
+    if (!s_h1 || !s_h2) return false;
+    // stage 1: a Kaiser-windowed sinc (beta 6), unit gain at 0 Hz
+    double sum = 0;
+    for (int i = 0; i < ft8d_ds_taps1; i++) {
+        double t = i - (ft8d_ds_taps1 - 1) / 2.0, x = 2 * ft8d_ds_cut1 / fs;
+        double h = t == 0 ? x : sin(M_PI * x * t) / (M_PI * t);
+        double r = 2 * t / (ft8d_ds_taps1 - 1);
+        h *= bessel_i0(6 * sqrt(1 - r * r)) / bessel_i0(6);
+        s_h1[i] = (float)h; sum += h;
+    }
+    for (int i = 0; i < ft8d_ds_taps1; i++) s_h1[i] /= (float)sum;
+    // stage 2 at 200 Hz: the FFT's taper (flat to 31.25 Hz, raised cosine to 0 at 37.5), a raised-cosine kernel
+    const double fm = 34.375, dl = 3.125;
+    sum = 0;
+    for (int i = 0; i < ft8d_ds_taps2; i++) {
+        double t = (i - (ft8d_ds_taps2 - 1) / 2.0) / DS_FS, a = 2 * fm * t, b = 4 * dl * t;
+        double h = (a == 0 ? 1 : sin(M_PI * a) / (M_PI * a)) * (fabs(fabs(b) - 1) < 1e-9 ? M_PI / 4 : cos(M_PI * b / 2) / (1 - b * b));
+        double r = 2.0 * (i - (ft8d_ds_taps2 - 1) / 2.0) / (ft8d_ds_taps2 - 1);
+        h *= bessel_i0(4 * sqrt(1 - r * r)) / bessel_i0(4);
+        s_h2[i] = (float)h; sum += h;
+    }
+    for (int i = 0; i < ft8d_ds_taps2; i++) s_h2[i] /= (float)sum;
+    s_h1_n = ft8d_ds_taps1; s_h2_n = ft8d_ds_taps2;
+    return true;
+}
+static void coh_downsample_td(coh_t *c, float fb) {
+    const ft8d_iq_t *iq = c->iq;
+    if (!ds_filters(iq->fs_hz)) return;
+    const double fc = fb + 3.5 * 6.25;            // the band's middle (tone 3.5)
+    const int n1 = ft8d_ds_taps1, n2 = ft8d_ds_taps2;
+    // stage 1: output m from the inputs ending at DS_R m + (n1 - 1) / 2 (zero phase)
+    static __thread float zr[DS_N + 256], zi[DS_N + 256];
+    for (int m = 0; m < DS_N; m++) {
+        double ar = 0, ai = 0;
+        int end = DS_R * m + n1 / 2;
+        for (int k = 0; k < n1; k++) {
+            int n = end - k;
+            if (n < 0 || n >= iq->n) continue;
+            double ph = -2 * M_PI * fc * n / iq->fs_hz, cr = cos(ph), ci = sin(ph);
+            double xr = iq->re[n] * cr - iq->im[n] * ci, xi = iq->re[n] * ci + iq->im[n] * cr;
+            ar += s_h1[k] * xr; ai += s_h1[k] * xi;
+        }
+        zr[m] = (float)ar; zi[m] = (float)ai;
+    }
+    for (int m = 0; m < DS_N; m++) {
+        double ar, ai;
+        if (ft8d_ds_mode >= 2) {
+            ar = ai = 0;
+            for (int k = 0; k < n2; k++) {
+                int j = m + n2 / 2 - k;
+                if (j < 0 || j >= DS_N) continue;
+                ar += s_h2[k] * zr[j]; ai += s_h2[k] * zi[j];
+            }
+        } else { ar = zr[m]; ai = zi[m]; }
+        // back to tone 0 at 0 Hz (the hardware turns its twiddles instead)
+        double ph = 2 * M_PI * 3.5 * 6.25 * m / DS_FS;
+        c->y[m].r = (float)(ar * cos(ph) - ai * sin(ph));
+        c->y[m].i = (float)(ar * sin(ph) + ai * cos(ph));
+    }
+}
+
+// ── the same in integers, as the FPGA's demodulator does it (ft8d_ds_mode 3): the samples' 18 bits;
+// the mixer and the twiddles from a 1,024-step sine table (18 bits) on 32-bit phases; 18-bit taps
+// with a unit gain at 0 Hz; FT8D_FX_GAIN more bits after the first stage; y stays mixed to the band's
+// middle and the symbols' DFTs turn from there (their outputs a constant phase and (-1)^s from the
+// float path's: the magnitudes the same) ──
+static int32_t s_fsin[1024];
+static int32_t *s_h1q, *s_h2q;
+static int s_hq_n1, s_hq_n2;
+static int32_t sat18(int64_t v) { return v > 131071 ? 131071 : v < -131072 ? -131072 : (int32_t)v; }
+static bool fx_tables(float fs) {
+    if (!ds_filters(fs)) return false;
+    if (!s_fsin[256]) for (int i = 0; i < 1024; i++) s_fsin[i] = (int32_t)lround(sin(2 * M_PI * i / 1024) * 131071);
+    if (s_h1q && s_hq_n1 == ft8d_ds_taps1 && s_hq_n2 == ft8d_ds_taps2) return true;
+    free(s_h1q); free(s_h2q);
+    s_h1q = malloc(sizeof(int32_t) * ft8d_ds_taps1); s_h2q = malloc(sizeof(int32_t) * ft8d_ds_taps2);
+    if (!s_h1q || !s_h2q) return false;
+    // (symmetric for good: the hardware adds each pair before the multiply)
+    for (int i = 0; i < ft8d_ds_taps1; i++) s_h1q[i] = (int32_t)lroundf(s_h1[i < ft8d_ds_taps1 - 1 - i ? i : ft8d_ds_taps1 - 1 - i] * 131072.0f);
+    for (int i = 0; i < ft8d_ds_taps2; i++) s_h2q[i] = (int32_t)lroundf(s_h2[i < ft8d_ds_taps2 - 1 - i ? i : ft8d_ds_taps2 - 1 - i] * 131072.0f);
+    s_hq_n1 = ft8d_ds_taps1; s_hq_n2 = ft8d_ds_taps2;
+    return true;
+}
+static inline void fx_sincos(uint32_t ph, int32_t *sn, int32_t *cs) {
+    unsigned i = ((ph >> 21) + 1) >> 1 & 1023;          // the nearest of 1,024 steps
+    *sn = s_fsin[i]; *cs = s_fsin[(i + 256) & 1023];
+}
+static uint32_t s_fx_step;                        // the last call's (one worker: the bench's vectors)
+static __thread int64_t s_fx_best, s_fx_tot;
+static void coh_downsample_fx_step(coh_t *c, uint32_t step);
+static void coh_downsample_fx(coh_t *c, float fb) {
+    const double fc = fb + 3.5 * 6.25;
+    coh_downsample_fx_step(c, (uint32_t)(int64_t)llround(fc / c->iq->fs_hz * 4294967296.0));
+}
+static void coh_downsample_fx_step(coh_t *c, uint32_t step) {
+    const ft8d_iq_t *iq = c->iq;
+    if (!fx_tables(iq->fs_hz)) return;
+    s_fx_step = step;
+    const int n1 = ft8d_ds_taps1, n2 = ft8d_ds_taps2;
+    static __thread int32_t xr[48000], xi[48000], zr[DS_N], zi[DS_N];
+    for (int n = 0; n < iq->n && n < 48000; n++) {       // mixed down: x e^{-j phase}
+        int32_t sn, cs, a = (int32_t)iq->re[n], b = (int32_t)iq->im[n];
+        fx_sincos((uint32_t)n * step, &sn, &cs);
+        xr[n] = sat18(((int64_t)a * cs + (int64_t)b * sn + (1 << 16)) >> 17);
+        xi[n] = sat18(((int64_t)b * cs - (int64_t)a * sn + (1 << 16)) >> 17);
+    }
+    const int sh1 = 17 - ft8d_ds_gain;
+    for (int m = 0; m < DS_N; m++) {
+        int64_t ar = 0, ai = 0;
+        int end = DS_R * m + n1 / 2;
+        for (int k = 0; k < n1; k++) {
+            int n = end - k;
+            if (n < 0 || n >= iq->n) continue;
+            ar += (int64_t)s_h1q[k] * xr[n]; ai += (int64_t)s_h1q[k] * xi[n];
+        }
+        zr[m] = sat18((ar + (1 << (sh1 - 1))) >> sh1); zi[m] = sat18((ai + (1 << (sh1 - 1))) >> sh1);
+    }
+    for (int m = 0; m < DS_N; m++) {
+        int64_t ar = 0, ai = 0;
+        for (int k = 0; k < n2; k++) {
+            int j = m + n2 / 2 - k;
+            if (j < 0 || j >= DS_N) continue;
+            ar += (int64_t)s_h2q[k] * zr[j]; ai += (int64_t)s_h2q[k] * zi[j];
+        }
+        c->y[m].r = (float)sat18((ar + (1 << 16)) >> 17); c->y[m].i = (float)sat18((ai + (1 << 16)) >> 17);
+    }
+}
+// tone k (0-7) at fine step d (0 .. NDF-1), from the band's middle: a phase step a sample
+// ((k - 3.5) 6.25 Hz is (2k - 7) / 64 of a turn at 200 Hz, exactly; 0.5 Hz is 2^32 / 400, rounded)
+static inline uint32_t fx_tw_step(int k, int d) {
+    return (uint32_t)((2 * k - 7) * (1 << 26)) + (uint32_t)((d - NDF / 2) * 10737418);
+}
+// one symbol's DFT at tone k, its sums >> 17 (24 bits)
+static inline void sym_dft_fx(const coh_t *c, int start, int d, int k, int32_t *zr, int32_t *zi) {
+    int64_t ar = 0, ai = 0;
+    if (start >= 0 && start + SPS <= DS_N) {
+        const uint32_t st = fx_tw_step(k, d);
+        for (int t = 0; t < SPS; t++) {
+            int32_t sn, cs, yr = (int32_t)c->y[start + t].r, yi = (int32_t)c->y[start + t].i;
+            fx_sincos((uint32_t)t * st, &sn, &cs);
+            ar += (int64_t)yr * cs + (int64_t)yi * sn;      // y e^{-j phase}
+            ai += (int64_t)yi * cs - (int64_t)yr * sn;
+        }
+    }
+    *zr = (int32_t)(ar >> 17); *zi = (int32_t)(ai >> 17);
+}
+static int64_t sync_at_fx(const coh_t *c, int i, int d) {
+    int64_t s = 0;
+    for (int m = 0; m < 3; m++)
+        for (int k = 0; k < 7; k++) {
+            int32_t zr, zi;
+            sym_dft_fx(c, i + (36 * m + k) * SPS, d, kFT8_Costas_pattern[k], &zr, &zi);
+            s += (int64_t)zr * zr + (int64_t)zi * zi;
+        }
+    return s;
+}
+static float coh_sync_fx(const coh_t *c, int i0, int *best_i, int *best_d) {
+    int64_t best = -1;
+    for (int d = 0; d < NDF; d += 2)
+        for (int dt = -DT_SPAN; dt <= DT_SPAN; dt += 2) {
+            int64_t s = sync_at_fx(c, i0 + dt, d);
+            if (s > best) { best = s; *best_i = i0 + dt; *best_d = d; }
+        }
+    int ci = *best_i, cd = *best_d;
+    for (int d = cd - 1; d <= cd + 1; d++)
+        for (int i = ci - 1; i <= ci + 1; i++) {
+            if (d < 0 || d >= NDF || (d == cd && i == ci)) continue;
+            int64_t s = sync_at_fx(c, i, d);
+            if (s > best) { best = s; *best_i = i; *best_d = d; }
+        }
+    int64_t tot = 0;
+    for (int m = 0; m < 3; m++)
+        for (int k = 0; k < 7; k++)
+            for (int j = 0; j < 8; j++) {
+                int32_t zr, zi;
+                sym_dft_fx(c, *best_i + (36 * m + k) * SPS, *best_d, j, &zr, &zi);
+                tot += (int64_t)zr * zr + (int64_t)zi * zi;
+            }
+    s_fx_best = best; s_fx_tot = tot;
+    return tot > 0 ? (float)((double)best / tot) : 0;
+}
+
+// ft8d_dm_hw on the PC (ft8_wfdec --dm-emu, with --ds 3): mode 3 from the parameters the FPGA gets, to
+// check what calls it (the RTL itself: sim/tb_demod.v). The window's samples: ft8d_decode_iq's.
+static const ft8d_iq_t *s_emu_iq;
+int ft8d_dm_emulate(const ft8d_dm_in_t *in, ft8d_dm_out_t *o) {
+    static __thread coh_t *ec;
+    if (!ec && !(ec = calloc(1, sizeof(coh_t)))) return -1;
+    if (!ec->y && !(ec->y = malloc(sizeof(kiss_fft_cpx) * DS_N))) return -1;
+    ec->iq = s_emu_iq; ec->n = s_emu_iq->n;
+    coh_downsample_fx_step(ec, in->step);
+    int bi = in->ys + 11, bd = NDF / 2;
+    coh_sync_fx(ec, in->ys + 11, &bi, &bd);
+    o->best = s_fx_best; o->tot = s_fx_tot; o->bi = bi - in->ys; o->bd = bd;
+    for (int s = 0; s < FT8_NN; s++)
+        for (int k = 0; k < 8; k++) sym_dft_fx(ec, bi + s * SPS, bd, k, &o->z[s][k][0], &o->z[s][k][1]);
+    return 0;
+}
+
+#else
+static bool ds_filters(float fs) { (void)fs; return false; }
+static bool fx_tables(float fs) { (void)fs; return false; }
+static void coh_downsample_td(coh_t *c, float fb) { (void)c; (void)fb; }
+static void coh_downsample_fx(coh_t *c, float fb) { (void)c; (void)fb; }
+static inline void sym_dft_fx(const coh_t *c, int start, int d, int k, int32_t *zr, int32_t *zi) { (void)c; (void)start; (void)d; (void)k; *zr = *zi = 0; }
+static float coh_sync_fx(const coh_t *c, int i0, int *best_i, int *best_d) { (void)c; (void)i0; (void)best_i; (void)best_d; return 0; }
+#endif
+
 static void coh_downsample(coh_t *c, float fb) {
     const float per_bin = c->bin_hz;              // the output's bin: 200 Hz / 3000, the same as X's when n = 48000
     int kb = (int)lroundf(fb / per_bin);
+    if (ft8d_ds_mode == 3) { coh_downsample_fx(c, kb * per_bin); return; }
+    if (ft8d_ds_mode) { coh_downsample_td(c, kb * per_bin); return; }
     for (int m = 0; m < DS_N; m++) {
         float w = s_ds_w[m];
         if (w == 0) { c->Y[m].r = c->Y[m].i = 0; continue; }
@@ -1043,6 +1310,7 @@ static int bp_fast(const float *llr, int max_iters, bool early, uint8_t *plain, 
 
 static bool s_bp_early = true;
 int (*ft8d_bp_hw)(const int8_t *lq, int max_iters, bool early, uint8_t *plain);
+int (*ft8d_dm_hw)(const ft8d_dm_in_t *in, ft8d_dm_out_t *out);
 static bool try_bp(float *llr, int iters, ftx_message_t *msg) {
     uint8_t plain[FTX_LDPC_N];
     if (ft8d_bp_hw) {                          // the FPGA's engine: bp_fixed's 6 bits at 3 steps a unit
@@ -1057,24 +1325,71 @@ static bool try_bp(float *llr, int iters, ftx_message_t *msg) {
     return bp_fast(llr, iters, s_bp_early, plain, NULL) == 0 && bits_to_msg(plain, msg);
 }
 
+static bool s_subtracted;   // the samples changed since the window came: the demodulator's vectors stop
+static bool s_subtracted_any(void) { return s_subtracted; }
 // one signal: tone 0 near f_audio, starting near t0
 static float s_last_q;   // debug (FT8D_QDUMP), one worker
 static int demod_one(coh_t *c, const ft8d_iq_t *iq, const ft8d_cfg_t *cfg, float f_audio, float t0, bool allow_osd,
                      ftx_message_t *msg, float *dist, int *metric, float *hz_out, float *dt_out) {
     float (*csr)[8] = c->csr, (*csi)[8] = c->csi, (*bm)[FTX_LDPC_N] = c->bm;
     int64_t tt = NOW();
-    coh_downsample(c, f_audio - iq->f_mid_hz);
-    ACC(1, tt); tt = NOW();
     int i0 = (int)lroundf(t0 * DS_FS), bi = i0, bd = NDF / 2;
-    float q = coh_sync(c, i0, &bi, &bd);
+    float q;
+    if (c->hw) {                                 // all three on the demodulator elsewhere (mode 3's arithmetic)
+        const int kb = (int)lroundf((f_audio - iq->f_mid_hz) / c->bin_hz);
+        const double fc = kb * c->bin_hz + 3.5 * 6.25;
+        ft8d_dm_in_t in = { .step = (uint32_t)(int64_t)llround(fc / iq->fs_hz * 4294967296.0), .ys = i0 - 11 };
+        const int ns = 16 * (in.ys - (ft8d_ds_taps2 - 1) / 2) - ft8d_ds_taps1 / 2 + 1;
+        in.ph0 = (uint32_t)((int64_t)ns * in.step);
+        if (ft8d_dm_hw(&in, c->dmo) < 0) { ACC(1, tt); return -3; }
+        bi = in.ys + c->dmo->bi; bd = c->dmo->bd;
+        q = c->dmo->tot > 0 ? (float)((double)c->dmo->best / c->dmo->tot) : 0;
+        ACC(1, tt); tt = NOW();
+    } else {
+        coh_downsample(c, f_audio - iq->f_mid_hz);
+        ACC(1, tt); tt = NOW();
+        q = ft8d_ds_mode == 3 ? coh_sync_fx(c, i0, &bi, &bd) : coh_sync(c, i0, &bi, &bd);
+    }
     s_last_q = q;
     *hz_out = iq->f_mid_hz + (lroundf((f_audio - iq->f_mid_hz) / c->bin_hz) * c->bin_hz) + (bd - NDF / 2) * 0.5f;
     *dt_out = bi / DS_FS;
     *dist = 0;
     const bool hinted = s_hint_cw && hint_near(cfg, *hz_out, *dt_out);
     if (q < cfg->sync_q_min && !hinted) { ACC(2, tt); return -2; }   // nothing below this decoded in 40 windows
+#ifdef FT8D_PC
+    if (ft8d_ds_mode == 3 && !c->hw && ft8d_dm_dump && ft8d_dm_dump_n > 0 && !s_subtracted_any()) {
+        // the bench's vectors (sim/tb_demod.v): the window once, then each call's
+        FILE *f = ft8d_dm_dump;
+        static bool x_done;
+        if (!x_done) {
+            x_done = true;
+            for (int n = 0; n < 48000; n++) fprintf(f, "X %05x %05x\n", (int)iq->re[n] & 0x3FFFF, (int)iq->im[n] & 0x3FFFF);
+        }
+        ft8d_dm_dump_n--;
+        const int ys = i0 - 11, ns = 16 * (ys - (ft8d_ds_taps2 - 1) / 2) - ft8d_ds_taps1 / 2 + 1;
+        fprintf(f, "C %08x %08x %d %013llx %013llx %d %d\n", s_fx_step, (uint32_t)((int64_t)ns * s_fx_step), ys,
+                (unsigned long long)s_fx_best, (unsigned long long)s_fx_tot, bi - ys, bd);
+        for (int m = ys; m < ys + 2552; m++)
+            if (m >= 0 && m < DS_N) fprintf(f, "Y %d %05x %05x\n", m - ys, (int)c->y[m].r & 0x3FFFF, (int)c->y[m].i & 0x3FFFF);
+        for (int s = 0; s < FT8_NN; s++)
+            for (int k = 0; k < 8; k++) {
+                int32_t zr, zi;
+                sym_dft_fx(c, bi + s * SPS, bd, k, &zr, &zi);
+                fprintf(f, "Z %06x %06x\n", zr & 0xFFFFFF, zi & 0xFFFFFF);
+            }
+    }
+#endif
     for (int s = 0; s < FT8_NN; s++)
-        for (int k = 0; k < 8; k++) sym_dft(c, bi + s * SPS, bd, k, &csr[s][k], &csi[s][k]);
+        for (int k = 0; k < 8; k++) {
+            if (c->hw) {
+                const int32_t zr = c->dmo->z[s][k][0], zi = c->dmo->z[s][k][1];
+                csr[s][k] = (float)((s & 1) ? -zr : zr); csi[s][k] = (float)((s & 1) ? -zi : zi);
+            } else if (ft8d_ds_mode == 3) {
+                int32_t zr, zi;
+                sym_dft_fx(c, bi + s * SPS, bd, k, &zr, &zi);
+                csr[s][k] = (float)((s & 1) ? -zr : zr); csi[s][k] = (float)((s & 1) ? -zi : zi);
+            } else sym_dft(c, bi + s * SPS, bd, k, &csr[s][k], &csi[s][k]);
+        }
     coh_metrics(csr, csi, bm);
     ACC(2, tt); tt = NOW();
     s_osd_pairs = cfg->osd_pairs;
@@ -1130,7 +1445,7 @@ static int demod_one(coh_t *c, const ft8d_iq_t *iq, const ft8d_cfg_t *cfg, float
 }
 
 bool ft8d_probe_iq(const ft8d_iq_t *iq, const ft8d_cfg_t *cfg, float hz, float t0, ft8d_result_t *res) {
-    coh_t *c = coh_new(iq);
+    coh_t *c = coh_new(iq, false);
     if (!c) return false;
     memset(res, 0, sizeof(*res));
     float dist, h, d;
@@ -1211,6 +1526,7 @@ static inline void osc_next(osc_t *o, float *re, float *im) {
 
 #define SUB_RING 1024   // > 2 x 0.125 s at 3200 Hz, + 2
 static void subtract_signal(const ft8d_iq_t *iq, const ftx_message_t *msg, float hz, float dt) {
+    s_subtracted = true;
     const int sps = (int)lroundf(iq->fs_hz * 0.16f), nw = FT8_NN * sps;
     const int half = (int)(iq->fs_hz * 0.125f);
     if (2 * half + 2 > SUB_RING) return;
@@ -1436,6 +1752,10 @@ int ft8d_decode_iq(ftx_waterfall_t *wf, const ft8d_iq_t *iq, const ft8d_cfg_t *c
     if (!s_gen_ready) gen_init();          // before the workers share it
     hints_prepare(cfg);
     const int median = wf_median(wf);
+#ifdef FT8D_PC
+    s_emu_iq = iq;
+    if (ft8d_dm_hw == ft8d_dm_emulate && !fx_tables(iq->fs_hz)) return 0;   // (before the workers share them)
+#endif
     const int64_t t_start = NOW();
     const int64_t deadline = (cfg->budget_ms > 0 && ft8d_now_us) ? t_start + (int64_t)cfg->budget_ms * 1000 : 0;
     int found = 0, prev_first = 0;
@@ -1444,7 +1764,7 @@ int ft8d_decode_iq(ftx_waterfall_t *wf, const ft8d_iq_t *iq, const ft8d_cfg_t *c
         int64_t tr = NOW();
         if (pass > 0) rebuild_wf(wf, iq, median);
         st.ms_rebuild += (NOW() - tr) / 1000.0f;
-        coh_t *c = coh_new(iq);
+        coh_t *c = coh_new(iq, pass == 0 && cfg->dm_hw && ft8d_dm_hw);
         if (!c) break;
         st.passes_run++;
         int64_t tf = NOW();
@@ -1550,7 +1870,7 @@ int ft8d_decode_iq(ftx_waterfall_t *wf, const ft8d_iq_t *iq, const ft8d_cfg_t *c
 // debug: the strongest tone of each symbol and its power share
 void ft8d_debug_symbols(const ft8d_iq_t *iq, float hz, float t0, uint8_t *tone, float *share);
 void ft8d_debug_symbols(const ft8d_iq_t *iq, float hz, float t0, uint8_t *tone, float *share) {
-    coh_t *c = coh_new(iq);
+    coh_t *c = coh_new(iq, false);
     if (!c) return;
     coh_downsample(c, hz - iq->f_mid_hz);
     int i0 = (int)lroundf(t0 * DS_FS), bi = i0, bd = NDF / 2;

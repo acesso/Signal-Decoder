@@ -35,6 +35,7 @@
 #include "fpga_track.h"
 #include "tracks.h"
 #include "fpga_ldpc.h"
+#include "fpga_demod.h"
 #endif
 #include "audio_ws.h"
 #include "bridge_settings.h"
@@ -105,6 +106,7 @@ void app_main(void) {
     fpga_track_start();       // bridge v3: the tracking slots, narrow channels on signals (fpga_track.h)
     tracks_start();           // bridge v3: the user's tracks on the band view (tracks.h)
     fpga_ldpc_start();        // bridge v3: the FPGA's LDPC engine for the deep FT8 decoder (fpga_ldpc.h)
+    fpga_demod_start();       // and its demodulator for the deep decoder's first pass (fpga_demod.h)
 #endif
 
 

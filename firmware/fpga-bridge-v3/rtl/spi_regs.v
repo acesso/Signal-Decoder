@@ -78,6 +78,34 @@ module spi_regs (
     input  wire [15:0] os_best,
     output wire [4:0]  os_rbyte,
     input  wire [7:0]  os_rdata,
+    // the demodulator (0.29, dm_link), the same way: 0x88 its parameters (14 bytes, in order: step and
+    // ph0 4 each, ys 2, win 3, then bits 2:0 {obuf, ch}), 0x89 a write starts it and a read is the
+    // status (bit 7 busy, 6 the reader ran dry, 5 the reader's beat in, 0 present), 0x8A the result
+    // (best and tot 7 bytes each, bi, bd), 0x8B the reader's start (its beat in 3 bytes, then the
+    // bytes a beat: the fourth starts it), 0x8C the reader's bytes, 0x8D the channels' latest instant
+    // (3 bytes, at CS fall)
+    output wire        dm_go,
+    output wire [31:0] dm_step,
+    output wire [31:0] dm_ph0,
+    output wire [12:0] dm_ys,
+    output wire [17:0] dm_win,
+    output wire [1:0]  dm_ch,
+    output wire        dm_obuf,
+    input  wire        dm_present,
+    input  wire        dm_busy,
+    input  wire [51:0] dm_best,
+    input  wire [51:0] dm_tot,
+    input  wire [4:0]  dm_bi,
+    input  wire [3:0]  dm_bd,
+    input  wire [95:0] cs_dbg,            // (debugging) at 0x8E, 12 bytes, the top first
+    output reg         rd_start,
+    output reg  [23:0] rd_beat,
+    output reg  [4:0]  rd_w,
+    output wire        rd_next,
+    input  wire [7:0]  rd_byte,
+    input  wire        rd_under,
+    input  wire        rd_ready,
+    input  wire [17:0] inst_now,
     // the configuration flash (flash_spi)
     input  wire [7:0]  fl_state,        // bit 0 busy, bit 1 error, bit 2 done
     input  wire [7:0]  fl_sr,
@@ -172,7 +200,7 @@ module spi_regs (
     output reg  [7:0]  fl_wd
 );
     localparam [7:0] ID0 = 8'h42, ID1 = 8'h33;   // "B3"
-    localparam [7:0] VER_MAJ = 8'd0, VER_MIN = 8'd27;
+    localparam [7:0] VER_MAJ = 8'd0, VER_MIN = 8'd29;
     reg [1:0] nco_sel;                     // FT8_NCO's channel (0.27)
 
     reg sclk_q, cs_q;
@@ -207,11 +235,28 @@ module spi_regs (
     wire [1:0] tk_s = trk_addr[5:4];
     wire [31:0] tk_n = trk_nco[32 * tk_s +: 32], tk_h = s_thead[32 * tk_s +: 32];
     reg  [7:0] trk_rdata;                // registered (timing): a clock behind TRK_ADDR, well within a byte
-    always @(posedge clk) if (trk_addr[7]) case (trk_addr[2:0])
-        3'd1: trk_rdata <= {ld_busy, ld_ok, ld_iters};
-        3'd2: trk_rdata <= ld_rdata;
-        3'd6: trk_rdata <= {os_busy, os_full, 6'd0};
-        3'd7: trk_rdata <= ld_ptr == 8'd0 ? os_best[15:8] : ld_ptr == 8'd1 ? os_best[7:0] : os_rdata;
+    reg  [111:0] dm_par;                 // the demodulator's parameter bytes, shifted in (0x88)
+    reg  [23:0]  rd_cfg;                 // the reader's start bytes (0x8B)
+    reg  [17:0]  s_inst;                 // inst_now at CS fall
+    reg          dm_go_r;
+    assign dm_go = dm_go_r;
+    assign dm_step = dm_par[111:80];
+    assign dm_ph0 = dm_par[79:48];
+    assign dm_ys = dm_par[44:32];
+    assign dm_win = dm_par[25:8];
+    assign {dm_obuf, dm_ch} = dm_par[2:0];
+    wire [127:0] dm_res = {4'd0, dm_best, 4'd0, dm_tot, 3'd0, dm_bi, 4'd0, dm_bd};
+    wire [23:0]  inst_b = {6'd0, s_inst};
+    always @(posedge clk) if (trk_addr[7]) case (trk_addr[3:0])
+        4'd1: trk_rdata <= {ld_busy, ld_ok, ld_iters};
+        4'd2: trk_rdata <= ld_rdata;
+        4'd6: trk_rdata <= {os_busy, os_full, 6'd0};
+        4'd7: trk_rdata <= ld_ptr == 8'd0 ? os_best[15:8] : ld_ptr == 8'd1 ? os_best[7:0] : os_rdata;
+        4'd9: trk_rdata <= {dm_busy, rd_under, rd_ready, 4'd0, dm_present};
+        4'd10: trk_rdata <= dm_res[{~ld_ptr[3:0], 3'b000} +: 8];
+        4'd12: trk_rdata <= rd_byte;
+        4'd14: trk_rdata <= cs_dbg[{4'd11 - ld_ptr[3:0], 3'b000} +: 8];
+        4'd13: trk_rdata <= ld_ptr == 8'd0 ? inst_b[23:16] : ld_ptr == 8'd1 ? inst_b[15:8] : inst_b[7:0];
         default: trk_rdata <= 8'h00;
     endcase
     else case (trk_addr[3:0])
@@ -233,6 +278,7 @@ module spi_regs (
     reg [7:0]  txt_hi;                    // its first byte
     reg        txt_phase;                 // 1: the first byte is in
     assign fl_next = pnext & fl_port;
+    assign rd_next = pnext & tk_port & (trk_addr == 8'h8C);
     assign ft8_port_next = pnext & !fl_port & !rg_port & !tk_port & (port_sel == 2'd1);
     assign iq_port_next = pnext & !fl_port & !rg_port & !tk_port & (port_sel == 2'd2);
     assign mon_port_next = pnext & !fl_port & !rg_port & !tk_port & (port_sel == 2'd3);
@@ -373,7 +419,7 @@ module spi_regs (
         rd_lo <= rd({2'b00, la[5:0]}); rd_hi <= rd({2'b01, la[5:0]}); la6 <= la[6];
         rdq <= la6 ? rd_hi : rd_lo;
         if (ft8_align) align_frames <= frames;          // the frame at a UTC mark
-        ld_we <= 1'b0; ld_start <= 1'b0; os_we <= 1'b0; os_start <= 1'b0;
+        ld_we <= 1'b0; ld_start <= 1'b0; os_we <= 1'b0; os_start <= 1'b0; dm_go_r <= 1'b0; rd_start <= 1'b0;
         if (pnext && tk_port) begin
             if (trk_addr[7]) ld_ptr <= ld_ptr + 8'd1;
             else trk_addr[3:0] <= trk_addr[3:0] + 4'd1;
@@ -426,7 +472,7 @@ module spi_regs (
                 s_rstate <= ring_state; s_runder <= ring_under; s_rreads <= ring_reads; s_rhead <= ring_head; s_rf0 <= ring_f0;
                 s_mon <= mon_stat; s_rlost <= ring_lost; s_align <= align_frames; s_thead <= trk_head;
                 s_favail <= ft8_avail; s_flost <= ft8_lost; s_fepoch <= ft8_epoch; s_frows <= ft8_rows;
-                s_iqlevel <= iq_level; s_iqlost <= iq_lost;
+                s_iqlevel <= iq_level; s_iqlost <= iq_lost; s_inst <= inst_now;
                 sr_out <= 8'h00;                 // the address byte clocks out zeros
                 miso   <= 1'b0;
             end
@@ -453,12 +499,16 @@ module spi_regs (
                         if (wr && fl_port) begin
                             fl_we <= 1'b1; fl_wd <= wbyte;          // FL_DATA: the page buffer, the address stays
                         end else if (wr && tk_port && trk_addr[7]) begin   // the LDPC engine
-                            case (trk_addr[2:0])
-                                3'd0: begin ld_we <= 1'b1; ld_addr <= ld_ptr; ld_data <= wbyte[5:0]; end
-                                3'd1: begin ld_start <= 1'b1; ld_iter <= wbyte[5:0]; ld_early <= wbyte[6]; end
-                                3'd4, 3'd5: begin os_we <= 1'b1; os_sel <= trk_addr[0]; os_addr <= ld_ptr; os_data <= wbyte; end
-                                3'd6: if (ld_ptr == 8'd0) os_pairs <= wbyte[6:0];
+                            case (trk_addr[3:0])
+                                4'd0: begin ld_we <= 1'b1; ld_addr <= ld_ptr; ld_data <= wbyte[5:0]; end
+                                4'd1: begin ld_start <= 1'b1; ld_iter <= wbyte[5:0]; ld_early <= wbyte[6]; end
+                                4'd4, 4'd5: begin os_we <= 1'b1; os_sel <= trk_addr[0]; os_addr <= ld_ptr; os_data <= wbyte; end
+                                4'd6: if (ld_ptr == 8'd0) os_pairs <= wbyte[6:0];
                                       else begin os_depth <= wbyte[1:0]; os_ref <= wbyte[2]; os_start <= 1'b1; end
+                                4'd8: dm_par <= {dm_par[103:0], wbyte};
+                                4'd9: dm_go_r <= 1'b1;
+                                4'd11: if (ld_ptr == 8'd3) begin rd_start <= 1'b1; rd_beat <= rd_cfg; rd_w <= wbyte[4:0]; end
+                                       else rd_cfg <= {rd_cfg[15:0], wbyte};
                                 default: ;
                             endcase
                             ld_ptr <= ld_ptr + 8'd1;

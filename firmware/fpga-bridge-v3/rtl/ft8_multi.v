@@ -10,7 +10,9 @@
 //   mix     each input sample is mixed NCH times, a channel a clock (nco_inc[32 c +: 32])
 //   CIC     the same decimation for all: every 5th sample of every channel goes on
 //   FIR     every 6th CIC output: the 288-tap MAC runs for channel 0, then 1, ...
-//   ring    channel c's samples at [c * 1024 ...]
+//   ring    channel c's samples at [c * 1024 ...]; WIN_DDR (0.28): none, each instant goes to the DDR3
+//           (inst_*, ch_store) and the FFT's window comes back through ch_win's buffer, 8 samples
+//           after the ring's turn (the store writes 8 instants at a time), the window the same
 //   FFT     every 256 channel samples: channel 0 then (STG samples later) channel 1, then (STG
 //           more) channel 2 ... one FFT, Hann and level pass takes ~83,000 clocks and a channel
 //           sample comes every 33,750 (96 kHz input at 108 MHz), so each channel's FFT waits until
@@ -25,7 +27,8 @@
 `default_nettype none
 module ft8_multi #(
     parameter integer NCH = 3,               // 2..4
-    parameter integer STG = 4                // channel samples between one channel's FFT and the next's
+    parameter integer STG = 4,               // channel samples between one channel's FFT and the next's
+    parameter integer WIN_DDR = 0            // 1 (0.28): the FFT's windows from the DDR3 (ch_win), no rings
 ) (
     input  wire        clk,
     input  wire        rst,
@@ -45,7 +48,19 @@ module ft8_multi #(
     output reg  [7:0]  epoch,
     output reg  [7:0]  rows_made,
     output wire        ch_valid,         // one clock: a channel 0 sample, {I, Q} 18 bits each
-    output wire [35:0] ch_data
+    output wire [35:0] ch_data,
+    // WIN_DDR: each instant for the store (a toggle; the samples and the number steady ~33,000 clocks)
+    output reg         inst_tog,
+    output wire [36*NCH-1:0] inst_data,  // {.., ch1, ch0}
+    output reg  [17:0] inst_num,
+    // WIN_DDR: the windows (ch_win)
+    output reg         win_tog,
+    output reg  [17:0] win_start,
+    output reg  [1:0]  win_ch,
+    input  wire [4:0]  win_wcnt_g,
+    output reg  [4:0]  win_ccnt_g,
+    output wire [8:0]  wb_ra,
+    input  wire [35:0] wb_rd
 );
     localparam [1:0] LAST = NCH - 1;
 
@@ -58,9 +73,15 @@ module ft8_multi #(
     reg  signed [23:0] xi, xq;
     reg  [4:0]  mv;
     reg  [1:0]  mt0, mt1, mt2, mt3, mt4;  // the channel along the mixer's stages
-    wire [15:0] sin_q, cos_q;
-    wf_sin_rom u_sin (.clk(clk), .a(ph), .q(sin_q));
-    wf_sin_rom u_cos (.clk(clk), .a(ph + 9'd128), .q(cos_q));
+    // sin(2 pi a / 512), Q15 (tools/gen_wf_rom.ts), one block RAM read on two ports: sin and cos
+    reg  [15:0] sinm [0:511];
+`ifdef SIM
+    initial $readmemh("wf_sin.hex", sinm);
+`else
+    initial $readmemh("../../rtl/wf_sin.hex", sinm);
+`endif
+    reg  [15:0] sin_q, cos_q;
+    always @(posedge clk) begin sin_q <= sinm[ph]; cos_q <= sinm[ph + 9'd128]; end
     reg  [15:0] sin_r, cos_r;
     always @(posedge clk) begin sin_r <= sin_q; cos_r <= cos_q; end
     reg  signed [39:0] p1, p2, p3, p4;
@@ -158,19 +179,24 @@ module ft8_multi #(
     endfunction
     wire signed [CW+11:0] cs_i_s = cs_i >>> 17, cs_q_s = cs_q >>> 17;
 
-    // ── the FIR's delay lines (512 a channel) and the MAC ──
-    reg [23:0] dl_i [0:NCH*512-1];
-    reg [23:0] dl_q [0:NCH*512-1];
-    reg [8:0]  dwp, dra;
+    // ── the FIR's delay lines and the MAC ──
+    // DLN entries a channel, I and Q in one word (block RAM is scarce: 3 for all of it). The MAC reads
+    // the 288 before the newest (ft8_chan's window), so DLN >= 289; one ring of DLN a channel at
+    // channel * DLN
+    localparam integer DLN = 320;
+    reg [47:0] dl [0:NCH*DLN-1];
+    reg [8:0]  dwp, dra, dr;              // 0..DLN-1: the next write, the read (registered), the read to come
     reg [1:0]  dwc, drc;
     reg [23:0] dli, dlq;
     reg        dwe;
     reg [23:0] dwi, dwq;
+    wire [9:0] dl_wa = {dwc, 8'd0} + {dwc, 6'd0} + {1'b0, dwp};   // channel * 320 + index
+    wire [9:0] dl_ra = {drc, 8'd0} + {drc, 6'd0} + {1'b0, dra};
     always @(posedge clk) begin
-        if (dwe) begin dl_i[{dwc, dwp}] <= dwi; dl_q[{dwc, dwp}] <= dwq; end
-        dli <= dl_i[{drc, dra}];
-        dlq <= dl_q[{drc, dra}];
+        if (dwe) dl[dl_wa] <= {dwi, dwq};
+        {dli, dlq} <= dl[dl_ra];
     end
+    wire [8:0] dwp_prev = dwp == 9'd0 ? DLN - 1 : dwp - 9'd1;   // the newest written before this one
     reg  [8:0]  ca;
     wire [17:0] coef;
     ft8_fir_rom u_fir (.clk(clk), .a(ca), .q(coef));
@@ -195,13 +221,14 @@ module ft8_multi #(
                     else c6 <= c6 + 3'd1;
                 end
             end
-            if (dwe && dwc == LAST) dwp <= dwp + 9'd1;
+            if (dwe && dwc == LAST) dwp <= dwp == DLN - 1 ? 9'd0 : dwp + 9'd1;
             fv <= {fv[2:0], fir_run};
             if (fir_go && !fir_run) begin
-                fir_run <= 1'b1; fbase <= dwp - 9'd1; ft <= 9'd0; fch <= 2'd0; fai <= 51'sd0; faq <= 51'sd0;
+                fir_run <= 1'b1; fbase <= dwp_prev; dr <= dwp_prev; ft <= 9'd0; fch <= 2'd0; fai <= 51'sd0; faq <= 51'sd0;
             end
             if (fir_run) begin
-                drc <= fch; dra <= fbase - ft; ca <= ft;
+                drc <= fch; dra <= dr; ca <= ft;                 // dr: fbase - ft, around the channel's ring
+                dr <= dr == 9'd0 ? DLN - 1 : dr - 9'd1;
                 if (ft == 9'd287) fir_run <= 1'b0;
                 ft <= ft + 9'd1;
             end
@@ -210,7 +237,7 @@ module ft8_multi #(
             if (fv[3:2] == 2'b10) fout <= 1'b1;
             // a channel's output is out (taken this clock): the next channel's run
             if (fout && fch != LAST) begin
-                fir_run <= 1'b1; ft <= 9'd0; fch <= fch + 2'd1; fai <= 51'sd0; faq <= 51'sd0;
+                fir_run <= 1'b1; ft <= 9'd0; dr <= fbase; fch <= fch + 2'd1; fai <= 51'sd0; faq <= 51'sd0;
             end
         end
     end
@@ -221,19 +248,48 @@ module ft8_multi #(
     endfunction
     wire signed [50:0] fai_s = fai >>> 20, faq_s = faq >>> 20;
 
-    // ── the rings of channel samples ──
-    reg [35:0] ring [0:NCH*1024-1];
-    reg [9:0]  rwp, rra;
+    // ── the rings of channel samples (WIN_DDR: the DDR3's, through ch_win) ──
+    // a memory each (2 block RAMs a channel: one 4-channel address space would take 8 for 3)
+    reg [17:0] rwp;                        // the instant being written (its number, mod 2^18)
+    reg [9:0]  rra;
     reg [1:0]  rwc, rrc;
-    reg [35:0] rrd;
     reg        rwe;
     reg [35:0] rwd;
     assign ch_valid = rwe && rwc == 2'd0 && enable[0];
     assign ch_data = rwd;
-    always @(posedge clk) begin
-        if (rwe) ring[{rwc, rwp}] <= rwd;
-        rrd <= ring[{rrc, rra}];
-    end
+    wire [36*NCH-1:0] rrv;                 // each channel's read, a clock after rra
+    genvar gc;
+    generate for (gc = 0; gc < NCH; gc = gc + 1) begin : g_ring
+        if (WIN_DDR == 0) begin : g_mem
+            reg [35:0] mem [0:1023];
+            reg [35:0] q;
+            always @(posedge clk) begin
+                if (rwe && rwc == gc) mem[rwp[9:0]] <= rwd;
+                q <= mem[rra];
+            end
+            assign rrv[36*gc +: 36] = q;
+        end else begin : g_hold
+            // the instant's samples for the store, each held until the channel's next
+            reg [35:0] h;
+            always @(posedge clk) if (rwe && rwc == gc) h <= rwd;
+            assign inst_data[36*gc +: 36] = h;
+            assign rrv[36*gc +: 36] = 36'd0;
+        end
+    end endgenerate
+    generate if (WIN_DDR == 0) begin : g_noinst
+        assign inst_data = {36*NCH{1'b0}};
+    end endgenerate
+    wire [35:0] rrd = WIN_DDR ? wb_rd : rrv[36*rrc +: 36];   // rrc holds through a channel's FFT
+    assign wb_ra = rra[8:0];
+
+    // the window's chunks written (ch_win's count, synchronized) since its start
+    reg  [4:0] wc_s1, wc_s2, wbase, ccnt;
+    always @(posedge clk) begin wc_s1 <= win_wcnt_g; wc_s2 <= wc_s1; end
+    wire [4:0] wsync = {wc_s2[4], wc_s2[4] ^ wc_s2[3], wc_s2[4] ^ wc_s2[3] ^ wc_s2[2],
+                        wc_s2[4] ^ wc_s2[3] ^ wc_s2[2] ^ wc_s2[1], wc_s2[4] ^ wc_s2[3] ^ wc_s2[2] ^ wc_s2[1] ^ wc_s2[0]};
+    wire [4:0] wgot = wsync - wbase;
+    reg  [17:0] wdog;                      // WIN_DDR: clocks waiting for a chunk (2^18: the store is gone)
+    always @(posedge clk) win_ccnt_g <= ccnt ^ (ccnt >> 1);
 
     // ── the FFT memory and tables ──
     reg [71:0] fram [0:1023];
@@ -286,15 +342,17 @@ module ft8_multi #(
                      G_RD = 6'd18, G_W = 6'd19, G_AB = 6'd20, G_MX = 6'd21, G_E = 6'd22, G_SH = 6'd23,
                      G_SQ = 6'd24, G_SUM = 6'd25, G_PE = 6'd26, G_PF = 6'd27, G_LUT = 6'd28, G_LQ = 6'd29,
                      G_V = 6'd30, G_WR = 6'd31, H_0 = 6'd32, H_1 = 6'd33, H_END = 6'd34,
-                     F_WC = 6'd39, G_AC = 6'd40;
+                     F_WC = 6'd39, G_AC = 6'd40, C_W = 6'd41;
     reg [5:0]  st;
     reg [7:0]  hc;                         // channel samples into the current hop
     reg [7:0]  hop, row_hop, row_epoch;
     reg [NCH-1:0] pend;                    // channels whose FFT of this hop is still to come
     reg [7:0]  since;                      // channel samples since the hop
-    reg [9:0]  b_rp;                       // the rings' oldest sample at the hop
+    reg [17:0] b_rp;                       // the instant after the newest at the hop (the rings: their oldest)
     reg [1:0]  cch;                        // the channel in the FFT
     reg [9:0]  n;
+    reg        wok;                        // sample n's chunk is in (registered: C_W comes between, 108 MHz)
+    always @(posedge clk) wok <= wgot > {1'b0, n[9:6]};
     reg signed [33:0] wpi, wpq;
     reg [3:0]  stage;
     reg [8:0]  bj;
@@ -330,28 +388,41 @@ module ft8_multi #(
     wire [6:0] lexp = {1'b0, pe} + {sh, 1'b0};
     wire [10:0] vo = {1'b0, v10} - {3'd0, ofs};
 
-    // the next channel due: the lowest pending one whose STG * c samples have come
+    // the next channel due: the lowest pending one whose STG * c samples have come (WIN_DDR: 8 more, so
+    // the window's last group of 8 is in the DDR3; ch_store writes a group when its last comes)
+    localparam integer DUE0 = WIN_DDR ? 8 : 0;
     reg        due;
     reg [1:0]  due_c;
     integer    q;
     always @(*) begin
         due = 1'b0; due_c = 2'd0;
         for (q = NCH - 1; q >= 0; q = q - 1)
-            if (pend[q] && since >= STG * q) begin due = 1'b1; due_c = q[1:0]; end
+            if (pend[q] && since >= STG * q + DUE0) begin due = 1'b1; due_c = q[1:0]; end
     end
-    wire [9:0] due_off = STG * due_c;
+    // WIN_DDR: the choice registered (108 MHz), and not taken the clock after a start or a hop (pend
+    // and since changed under it); the rings' turn comes on its instant (since == STG * c), so as it was
+    reg        due_r, skip;
+    reg [1:0]  due_cr;
+    always @(posedge clk) begin due_r <= due; due_cr <= due_c; end
+    wire       due_u  = WIN_DDR ? due_r && !skip : due;
+    wire [1:0] due_cu = WIN_DDR ? due_cr : due_c;
+    wire [9:0] due_off = STG * due_cu;
     // the window's start for the channel in the FFT (STG * its number after the hop's)
     reg [9:0] due_off_r;
     always @(posedge clk) if (st == S_IDLE) due_off_r <= due_off;
     wire       sample_in = fout && fch == LAST;   // the last channel's sample of this instant
     // the MAC between instants: every channel's ring holds the same newest instant (mid-instant, the
     // channels before the MAC's have the next one already: a window's oldest sample gone)
-    wire       mac_idle = !fir_run && fv == 4'd0 && !fout;
+    wire       mac_idle = WIN_DDR ? 1'b1 : !fir_run && fv == 4'd0 && !fout;
 
+    reg l_hop, l_idle, l_dog;              // rows lost this clock, counted the next (108 MHz)
     always @(posedge clk) begin
         rwe <= 1'b0; fwe <= 1'b0; owe <= 1'b0;
+        l_hop <= 1'b0; l_idle <= 1'b0; l_dog <= 1'b0; skip <= 1'b0;
+        lost <= lost + {7'd0, l_hop} + {7'd0, l_idle} + {7'd0, l_dog};
         if (rst) begin
-            st <= S_IDLE; rwp <= 10'd0; hc <= 8'd0; hop <= 8'd0; epoch <= 8'd0; pend <= {NCH{1'b0}}; since <= 8'd0;
+            inst_tog <= 1'b0; win_tog <= 1'b0; ccnt <= 5'd0;
+            st <= S_IDLE; rwp <= 18'd0; hc <= 8'd0; hop <= 8'd0; epoch <= 8'd0; pend <= {NCH{1'b0}}; since <= 8'd0;
             wslot <= 2'd0; rslot <= 2'd0; rptr <= 10'd0; avail <= 3'd0; lost <= 8'd0; rows_made <= 8'd0;
         end else begin
             // channel samples into the rings; every 256th instant completes a hop
@@ -359,14 +430,14 @@ module ft8_multi #(
                 rwe <= 1'b1; rwc <= fch;
                 rwd <= {sat18(fai_s), sat18(faq_s)};
             end
-            if (rwe && rwc == LAST) rwp <= rwp + 10'd1;
+            if (rwe && rwc == LAST) begin rwp <= rwp + 18'd1; inst_num <= rwp; inst_tog <= ~inst_tog; end
             if (sample_in) begin
                 if (since != 8'hFF) since <= since + 8'd1;
                 if (hc == 8'd255) begin
                     hc <= 8'd0;
-                    if (pend != {NCH{1'b0}}) lost <= lost + 8'd1;      // a channel's turn never came
-                    pend <= enable; since <= 8'd0;
-                    b_rp <= rwp + 10'd1; row_hop <= hop; row_epoch <= epoch;
+                    if (pend != {NCH{1'b0}}) l_hop <= 1'b1;            // a channel's turn never came
+                    pend <= enable; since <= 8'd0; skip <= 1'b1;
+                    b_rp <= rwp + 18'd1; row_hop <= hop; row_epoch <= epoch;
                     hop <= hop + 8'd1;
                 end else hc <= hc + 8'd1;
             end
@@ -377,13 +448,28 @@ module ft8_multi #(
             else if (port_next) rptr <= rptr + 10'd1;
 
             case (st)
-                S_IDLE: if (due && mac_idle) begin
-                    pend[due_c] <= 1'b0;
+                S_IDLE: if (due_u && mac_idle) begin
+                    pend[due_cu] <= 1'b0; skip <= 1'b1;
                     // its window's oldest sample is overwritten with the next instant: too late, or no slot
-                    if (since != STG * due_c || avail == 3'd4) lost <= lost + 8'd1;
-                    else begin cch <= due_c; rrc <= due_c; n <= 10'd0; st <= C_A; end
+                    // (WIN_DDR: the DDR3 keeps it; only no slot)
+                    if ((WIN_DDR == 0 && since != STG * due_c) || avail == 3'd4) l_idle <= 1'b1;
+                    else begin
+                        cch <= due_cu; rrc <= due_cu; n <= 10'd0; st <= WIN_DDR ? C_W : C_A;
+                        // the window: the 1024 instants ending STG * c after the hop's (the rings' b_rp + off
+                        // wraps to the oldest; the DDR3's instants do not wrap there)
+                        win_start <= b_rp + {8'd0, due_off} - 18'd1024; win_ch <= due_cu; win_tog <= ~win_tog;
+                        wbase <= wsync; wdog <= 18'd0;
+                    end
                 end
-                C_A: begin rra <= b_rp + due_off_r + n; hna <= n; st <= C_B; end
+                C_A: if (WIN_DDR == 0) begin
+                    rra <= b_rp[9:0] + due_off_r + n; hna <= n; st <= C_B;
+                end else if (wok) begin
+                    rra <= n; hna <= n; st <= C_B;
+                end else begin
+                    wdog <= wdog + 18'd1;
+                    if (wdog == 18'h3FFFF) begin l_dog <= 1'b1; st <= S_IDLE; end
+                end
+                C_W: st <= C_A;                 // (WIN_DDR) wok for the new n
                 C_B: st <= C_C;
                 C_C: begin
                     wpi <= $signed(rrd[35:18]) * $signed({1'b0, hann_q});
@@ -394,8 +480,9 @@ module ft8_multi #(
                     fwe <= 1'b1; fwa <= bitrev10(n);
                     fwd <= {{18{wpi[33]}}, wpi[33:16], {18{wpq[33]}}, wpq[33:16]};
                     n <= n + 10'd1;
+                    if (n[5:0] == 6'd63) ccnt <= ccnt + 5'd1;
                     if (n == 10'd1023) begin stage <= 4'd0; bj <= 9'd0; st <= F_A; end
-                    else st <= C_A;
+                    else st <= WIN_DDR ? C_W : C_A;
                 end
                 F_A:  begin fra <= a_adr; twa <= tw_k; st <= F_B; end
                 F_B:  begin fra <= b_adr; st <= F_GA; end

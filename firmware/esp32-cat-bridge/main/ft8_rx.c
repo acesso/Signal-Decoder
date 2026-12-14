@@ -18,6 +18,7 @@
 #include "freertos/stream_buffer.h"
 #include "freertos/task.h"
 #include "fpga_ft8.h"
+#include "fpga_demod.h"
 #include "ft8_deep.h"
 
 #include <common/monitor.h>
@@ -561,6 +562,7 @@ static int decode_deep(monitor_t *mon, bench_window_t *w, int64_t win_ms) {
     // it starts about 16.5 s into the cycle (the automation has ft8_lib's quick
     // decode by then): done by about 27 s, before the next window's decode
     cfg.budget_ms = 10000;
+    cfg.dm_hw = fpga_demod_window(win_ms);   // the first pass on the FPGA's demodulator, its window found there
     ft8d_stats_t st;
     ft8d_yield = deep_yield;
     ft8d_now_us = deep_now;

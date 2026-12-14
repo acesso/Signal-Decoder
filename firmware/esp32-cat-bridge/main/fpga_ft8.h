@@ -67,3 +67,8 @@ int fpga_ft8_fill_ch(int ch, int64_t win_ms, ftx_waterfall_t *wf, int min_bin, i
  *  window start; design 0.5 and later) as floats, waiting up to timeout_ms
  *  for the last of them. Returns the samples copied (0: none). */
 int fpga_ft8_iq(int64_t win_ms, float *re, float *im, int n, int timeout_ms);
+// The first sample of the window starting at win_ms (-1: not marked), the count of samples read so
+// far (gaps included: a sample keeps its number), and sample k (false: not held)
+int64_t fpga_ft8_iq_first(int64_t win_ms);
+int64_t fpga_ft8_iq_count(void);
+bool fpga_ft8_iq_at(int64_t k, int32_t *i, int32_t *q);

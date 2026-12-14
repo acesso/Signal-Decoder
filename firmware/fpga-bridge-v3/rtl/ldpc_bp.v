@@ -12,8 +12,9 @@
 //   after 10, more than 15 left).
 //
 // An edge in 4 clocks, out in 1: about 2,800 clocks an iteration, 0.65 ms for 25 at 108 MHz. The
-// bits' memories in LUT RAM, the edge table in a block RAM (ldpc_edges.hex), phi in logic
-// (ldpc_tabs.v: ldpc_phi, ldpc_inv; tools/gen_ldpc_rom.ts makes both).
+// bits' memories in one block RAM, a word a bit ({tot, llr, its 3 check messages}: one read a clock,
+// each write the word read before with its part changed), the edge table in another
+// (ldpc_edges.hex), phi in logic (ldpc_tabs.v: ldpc_phi, ldpc_inv; tools/gen_ldpc_rom.ts makes both).
 `timescale 1ns/1ps
 `default_nettype none
 module ldpc_bp (
@@ -42,14 +43,19 @@ module ldpc_bp (
     reg  [10:0] eq;
     always @(posedge clk) eq <= erom[ea];
 
-    reg  [5:0] llr_m [0:173] /* synthesis syn_ramstyle = "distributed_ram" */;
-    reg  [7:0] tot_m [0:173] /* synthesis syn_ramstyle = "distributed_ram" */;
-    reg  [5:0] tov0 [0:173] /* synthesis syn_ramstyle = "distributed_ram" */;   // the bit's message from its check k
-    reg  [5:0] tov1 [0:173] /* synthesis syn_ramstyle = "distributed_ram" */;
-    reg  [5:0] tov2 [0:173] /* synthesis syn_ramstyle = "distributed_ram" */;
+    // a bit's word: {tot 8, llr 6, the messages from its checks 2, 1, 0: 6 each}
+    reg  [31:0] bm [0:255];
+    reg  [7:0]  bra;                        // the read address: what ra will be (the word in bq with ra)
+    reg  [31:0] bq;
+    reg         bwe;                        // the write: on the edge the LUT RAMs' writes were
+    reg  [7:0]  bwa;
+    reg  [31:0] bwd;
+    always @(posedge clk) begin
+        if (bwe) bm[bwa] <= bwd;
+        bq <= bm[bra];
+    end
     reg  [175:0] plain;
     assign rd_data = plain[{rd_byte, 3'b000} +: 8];
-    always @(posedge clk) if (llr_we && !busy) llr_m[llr_addr] <= llr_data;
 
     localparam [3:0] S_IDLE = 4'd0, S_V = 4'd1, S_VD = 4'd2, S_VCHK = 4'd3, S_CW = 4'd4, S_CA = 4'd5, S_CB = 4'd6,
                      S_CC = 4'd7, S_CD = 4'd8, S_O = 4'd9, S_END = 4'd10, S_PRE = 4'd11;
@@ -75,22 +81,29 @@ module ldpc_bp (
     reg        sg [0:6];
     reg [7:0]  en [0:6];
     reg [1:0]  es [0:6];
+    reg [31:0] ew [0:7] /* synthesis syn_ramstyle = "distributed_ram" */;   // the edges' words, for their writes
+    reg [31:0] cw;                          // S_CB's word, kept for S_CD
 
-    // The memories' one read address, a register: the bit in the V pass, the edge's bit in the C pass
-    // (two addresses had the synthesis copy each memory: 6,600 LUT), and their words registered too
-    // (108 MHz: the table's word, a 174-deep LUT RAM and the sums do not fit one clock)
+    // The memory's one read address: the bit in the V pass, the edge's bit in the C pass; ra the
+    // address whose word is in bq (bra the next ra, the block RAM's address)
     reg  [7:0]  ra;
-    wire [5:0]  m0 = tov0[ra], m1 = tov1[ra], m2 = tov2[ra];
-    wire [5:0]  l_a = llr_m[ra];
-    wire [7:0]  t_a = tot_m[ra];
+    wire [5:0]  m0 = bq[5:0], m1 = bq[11:6], m2 = bq[17:12];
+    wire [5:0]  l_a = bq[23:18];
+    wire [7:0]  t_a = bq[31:24];
     wire [7:0]  cn = eq[7:0];
     wire [1:0]  cs = eq[9:8];
+    always @(*) begin
+        bra = ra;
+        if (st == S_V) bra = n;
+        else if (st == S_CA) bra = cn;
+    end
 
     // V, a pipeline: the address (S_V), the words, the total and the hard decision
     reg         v1, v2, v3;
     reg  [7:0]  n1, n2;
     reg signed [7:0] s2;
     reg  [5:0]  m0r, m1r, m2r, lr;
+    reg  [23:0] w2;                         // the word's other parts, for its write
     wire signed [7:0] tot_n = $signed({{2{lr[5]}}, lr}) + (first ? 8'sd0 : $signed({{2{m0r[5]}}, m0r}) +
                               $signed({{2{m1r[5]}}, m1r}) + $signed({{2{m2r[5]}}, m2r}));
     // C, an edge in: S_CA the word, S_CB the bit's total and message, S_CC the message to the check
@@ -110,6 +123,21 @@ module ldpc_bp (
     wire [4:0]  o_mag;
     ldpc_inv u_inv (.u(u_r), .m(o_mag));
     wire [5:0]  o_val = on_neg ? -{1'b0, o_mag} : {1'b0, o_mag};
+    reg  [31:0] on_w;
+    // the writes: an edge out (stage B: its word with its message), a total (V), an LLR (idle: the
+    // rest of its word is written before it is read)
+    always @(*) begin
+        bwe = 1'b0; bwa = on_n; bwd = {on_w[31:6], o_val};
+        if (oa) begin
+            bwe = 1'b1;
+            if (on_s == 2'd1) bwd = {on_w[31:12], o_val, on_w[5:0]};
+            else if (on_s == 2'd2) bwd = {on_w[31:18], o_val, on_w[11:0]};
+        end else if (v3) begin
+            bwe = 1'b1; bwa = n2; bwd = {s2, w2};
+        end else if (llr_we && !busy) begin
+            bwe = 1'b1; bwa = llr_addr; bwd = {8'd0, llr_data, 18'd0};
+        end
+    end
     wire [6:0]  errors_n = errors + {6'd0, par};
 
     always @(posedge clk) begin
@@ -117,18 +145,12 @@ module ldpc_bp (
         v1 <= st == S_V;                        // ra holds a bit's address
         m0r <= m0; m1r <= m1; m2r <= m2; lr <= l_a; n1 <= ra;   // its words, with it
         v2 <= v1; s2 <= tot_n; n2 <= n1;        // the total registered, then written (108 MHz)
+        w2 <= {lr, m2r, m1r, m0r};
         v3 <= v2;
         if (v3) begin
-            tot_m[n2] <= s2;
             plain[n2] <= s2 > 8'sd0;
             ones <= ones + {7'd0, s2 > 8'sd0};
         end
-        // the edges out, stage B
-        if (oa) case (on_s)
-            2'd0: tov0[on_n] <= o_val;
-            2'd1: tov1[on_n] <= o_val;
-            default: tov2[on_n] <= o_val;
-        endcase
         if (rst) begin
             st <= S_IDLE; busy <= 1'b0; ok <= 1'b0; iters <= 6'd0; oa <= 1'b0;
         end else case (st)
@@ -157,13 +179,14 @@ module ldpc_bp (
                 st <= S_CB;
             end
             S_CB: begin
+                cw <= bq;
                 tq <= t_a;
                 mq <= vs == 2'd0 ? m0 : vs == 2'd1 ? m1 : m2;
                 st <= S_CC;
             end
             S_CC: begin v_r <= v_sat; st <= S_CD; end
             S_CD: begin
-                ph[k] <= v_phi; sg[k] <= v_r[5]; en[k] <= vn; es[k] <= vs;
+                ph[k] <= v_phi; sg[k] <= v_r[5]; en[k] <= vn; es[k] <= vs; ew[k] <= cw;
                 S <= S + {3'd0, v_phi};
                 neg <= neg ^ v_r[5];
                 par <= par ^ plain[vn];
@@ -176,7 +199,7 @@ module ldpc_bp (
                 oa <= e < k;
                 if (e < k) begin
                     u_r <= d > 11'd255 ? 8'd255 : d[7:0];
-                    on_n <= en[e]; on_s <= es[e];
+                    on_n <= en[e]; on_s <= es[e]; on_w <= ew[e];
                     on_neg <= ((k[0] ^ 1'b1) ^ neg ^ sg[e]) ^ 1'b1;   // k: the degree; (k - 1) & 1 = !k[0]
                 end
                 e <= e + 3'd1;

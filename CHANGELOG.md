@@ -12,6 +12,69 @@ them into a version section when cutting a release.
 
 ## [Unreleased]
 
+### Added
+
+- Bridge v3: the deep decoder's demodulator for the FPGA (`ft8_demod.v`):
+  it reads a candidate's samples from DDR3, mixes
+  and downsamples them in two FIR stages (64 and 65 taps, to 200 Hz),
+  runs the coarse and fine sync and writes the 79×8 symbol DFTs back to
+  DDR3, about 2.5 ms a candidate. The model's integer path
+  (`ft8d_ds_mode 3` in `ft8_deep.c`, `--ds 3` in `ft8_wfdec`) decodes 246
+  messages on 24 recorded windows against the FFT path's 247;
+  `tb_demod` checks the RTL against it bit for bit.
+- Bridge v3, ft8 design 0.29: the demodulator in the build (`dm_link.v`),
+  run by the S3 for the deep decoder's first pass (`fpga_demod.c`,
+  `GET/POST /fpga-demod`): the S3 finds the window's samples in the DDR3
+  by matching a run of them, starts each candidate and reads back its
+  79×8 DFTs through a streaming DDR3 reader; the second pass, on the
+  samples after subtraction, stays on the S3. `ft8_wfdec --dm-emu` runs
+  the same calls on the PC model. On air its downsampled samples equal
+  the model's bit for bit and the first pass decodes through it (6
+  messages on a window the PC also decodes 6 on), about 3 ms a candidate
+  on the chip and 10.4 ms a call on the S3. Its sums of products are Gowin
+  DSPs put down by hand (`dm_macc.v`) or adders in logic: the DSPs the
+  synthesis inferred for them gave 0 or a run's last product alone on the
+  chip, though simulations of the same Verilog were right; `tb_demod`
+  runs on Gowin's own model of the DSP. The 0.29 build misses its clocks
+  by 0.28 and 1.03 ns at worst and works on the board.
+
+### Changed
+
+- Bridge v3, the ft8 design: ft8_multi's delay lines and channel rings
+  packed into fewer block RAMs (20 from 26), its sine table read from
+  `wf_sin.hex`; a channel store (`ch_store.v`) writes the channels'
+  samples to DDR3 in groups of 8 instants, with a client port for reads
+  and writes (not in the build yet).
+- Bridge v3, ft8 design 0.28: the channels' samples go to DDR3 through
+  the channel store, and ft8_multi's FFT reads each window back from it
+  (`ch_win.v`, a 512×36 buffer filled 64 instants at a time; `ch_arb.v`
+  shares the store's client port), in place of the per-channel rings; the
+  LDPC engine's edge memories and the OSD engine's tables moved from
+  distributed RAM into one block RAM each (LDPC 1,079 to 835 LUTs, 117
+  to 15 SSRAM). The design fills 63% of the chip and meets timing at
+  110 MHz. On air it makes 187 rows a window on all three channels, and
+  the deep decoder's BP and OSD run on the packed engines (0 errors).
+
+### Fixed
+
+- Bridge v3, the ft8 design: reads from the channel store crossed DDR3
+  pages. A command's beats stay in their 128-beat page on this
+  controller (the column wraps), so since 0.28 a 64-beat window read
+  starting inside a page brought back beats from two places. The store
+  now splits each read into commands of 2^k beats inside a page (another
+  length stops the controller returning reads at all); `tb_demod`'s DDR3
+  model enforces both rules.
+- Bridge v3: the ft8 builds' timing constraints. A Gowin project keeps a
+  single SDC, so adding the LDPC one had dropped the clock groups and
+  clocks of every ft8 build since 0.24; the build now merges them into
+  one file per design.
+- Bridge (S3): the deep decoder skipped every window once the receiver's
+  hint buffer was in ("0 of 0 candidates, passes 0"): each pass needed
+  1.15 MB of PSRAM at once for its 48,000-point FFT, more than the largest
+  free block. The spectrum is now made from two 24,000-point FFTs (the
+  even and the odd samples) combined in place: 768 KB a pass, the same
+  decodes.
+
 ## [0.32.0] - 2026-12-11
 
 Bridge v3: a Tang Primer 20K FPGA in the station (`firmware/fpga-bridge-v3`,

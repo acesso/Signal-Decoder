@@ -38,8 +38,18 @@
 `ifndef CFG_FT8_NCH
 `define CFG_FT8_NCH 1
 `endif
+`ifndef CFG_CHQ_AW
+`define CFG_CHQ_AW 11
+`endif
 // CFG_NO_RING (0.27): no DDR3 and no I/Q ring (their pins left out too; the build drops their
-// constraints): the room of a design without the monitor and the tracking slots, which read the ring
+// constraints): the room of a design without the monitor and the tracking slots, which read the ring.
+// CFG_CHSTORE (0.28, the ft8 design): the DDR3 with the FT8 channels' samples (ch_store), no I/Q ring
+`ifdef CFG_CHSTORE
+`define BT_NO_IQRING
+`endif
+`ifdef CFG_NO_RING
+`define BT_NO_IQRING
+`endif
 module bridge_top #(
     parameter integer CLK_HZ = 108_000_000,
     // the Dock's station display (tft_view): left out of the board build since 0.18, when the chip
@@ -239,7 +249,7 @@ module bridge_top #(
     // what this design has, for the S3 (CAPS, 0x4F; 0.23): bit 0 the full-span monitor, 1 the tracking
     // slots, 2 the FT8 channel, 3 the station display, 4 the I/Q ring in the DDR3, 5 the LDPC engine (0.24),
     // 6 the OSD engine (0.25), 7 the monitor's common-mode canceller (0.26)
-`ifdef CFG_NO_RING
+`ifdef BT_NO_IQRING
     localparam RING = 1'b0;
 `else
     localparam RING = 1'b1;
@@ -277,7 +287,7 @@ module bridge_top #(
     wire        mon_ptr_we, mon_port_next;     // the S3's spectrum reads (MON_PTR, port 3)
     wire [11:0] mon_ptr_val, mon_ptr;
     wire [7:0]  mon_port_data;
-`ifndef CFG_NO_RING
+`ifndef BT_NO_IQRING
     iq_ring u_ring (
         .clk(d_clk), .rst(d_rst_s[2]), .calib(d_calib), .enable(!ring_off),
         .fr_tog(fr_tog), .fr_data(fr_data), .rd_tog(ring_rd_tog), .rd_beat(ring_rd_beat),
@@ -294,7 +304,10 @@ module bridge_top #(
     assign ring_pub_tog = 1'b0; assign ring_running = 1'b0; assign ring_done_tog = 1'b0; assign r_under = 1'b0;
     assign r_head = 32'd0; assign r_f0 = 32'd0; assign r_lost = 16'd0; assign ring_rbuf = 2048'd0;
     assign trk_ack = 1'b0; assign mon_m_valid = 1'b0; assign mon_m_done = 1'b0; assign ring_arb = 3'd0;
+`ifndef CFG_CHSTORE
     assign d_cmd_en = 1'b0; assign d_cmd = 3'd0; assign d_addr = 28'd0; assign d_wen = 1'b0; assign d_wend = 1'b0; assign d_wdata = 128'd0;
+    assign d_burst = 6'd0;
+`endif
 `endif
     // the full-span monitor (0.13): a 4096-point FFT every 2048 frames, out of the ring
     wire [11:0] mon_addr;
@@ -454,17 +467,36 @@ module bridge_top #(
     wire [11:0] iq_level;
     wire [3:1]  ft8_en;
     wire [95:0] ft8_nco_x;
+`ifdef CFG_CHSTORE
+    localparam integer WIN_DDR = 1;
+`else
+    localparam integer WIN_DDR = 0;
+`endif
+    // ft8_multi's instants for the store and its windows back (WIN_DDR, 0.28)
+    wire        ft_inst_tog, ft_win_tog;
+    wire [36*FT8_NCH-1:0] ft_inst_data;
+    wire [17:0] ft_inst_num, ft_win_start;
+    wire [1:0]  ft_win_ch;
+    wire [4:0]  ft_wcnt_g, ft_ccnt_g;
+    wire [8:0]  ft_wb_ra;
+    wire [35:0] ft_wb_rd;
     generate if (FT8_NCH > 1) begin : g_ft8m
         // the ft8 design (0.27): more channels from one set of arithmetic; rows carry their channel
-        ft8_multi #(.NCH(FT8_NCH)) u_ft8 (
+        ft8_multi #(.NCH(FT8_NCH), .WIN_DDR(WIN_DDR)) u_ft8 (
             .clk(clk), .rst(rst), .in_valid(valid), .in_i(in_i), .in_q(in_q),
             .enable({ft8_en[FT8_NCH-1:1], ft8_ctrl[0]}), .nco_inc({ft8_nco_x[32*(FT8_NCH-1)-1:0], ft8_nco}), .ofs(ft8_ofs),
             .align(ft8_align), .pop(ft8_pop), .rewind(ft8_rewind),
             .port_next(ft8_port_next), .port_data(ft8_port_data),
             .avail(ft8_avail), .lost(ft8_lost), .epoch(ft8_epoch), .rows_made(ft8_rows),
-            .ch_valid(ch_valid), .ch_data(ch_data)
+            .ch_valid(ch_valid), .ch_data(ch_data),
+            .inst_tog(ft_inst_tog), .inst_data(ft_inst_data), .inst_num(ft_inst_num),
+            .win_tog(ft_win_tog), .win_start(ft_win_start), .win_ch(ft_win_ch), .win_wcnt_g(ft_wcnt_g),
+            .win_ccnt_g(ft_ccnt_g), .wb_ra(ft_wb_ra), .wb_rd(ft_wb_rd)
         );
     end else begin : g_ft8
+        assign ft_inst_tog = 1'b0; assign ft_inst_data = {36*FT8_NCH{1'b0}}; assign ft_inst_num = 18'd0;
+        assign ft_win_tog = 1'b0; assign ft_win_start = 18'd0; assign ft_win_ch = 2'd0; assign ft_ccnt_g = 5'd0;
+        assign ft_wb_ra = 9'd0;
         ft8_chan u_ft8 (
             .clk(clk), .rst(rst), .in_valid(valid), .in_i(in_i), .in_q(in_q),
             .enable(ft8_ctrl[0]), .nco_inc(ft8_nco), .ofs(ft8_ofs),
@@ -475,10 +507,88 @@ module bridge_top #(
         );
     end endgenerate
     // its channel samples, queued for the S3
-    ch_fifo u_chq (
+    // the FT8 channel's samples for the S3: 2048 (640 ms), 1024 in the ft8 design (block RAM; the S3
+    // empties it every 20 ms)
+    wire [`CFG_CHQ_AW:0] chq_level;
+    assign iq_level = {{(11 - `CFG_CHQ_AW){1'b0}}, chq_level};
+    ch_fifo #(.AW(`CFG_CHQ_AW)) u_chq (
         .clk(clk), .rst(rst), .enable(iq_enable), .flush(iq_flush), .in_valid(ch_valid), .in_data(ch_data),
-        .port_next(iq_port_next), .port_data(iq_port_data), .level(iq_level), .lost(iq_lost)
+        .port_next(iq_port_next), .port_data(iq_port_data), .level(chq_level), .lost(iq_lost)
     );
+    // the demodulator and the S3's reader of the DDR3 (dm_link, 0.29), from spi_regs
+    wire         dm_go, dm_obuf, dm_busy, rd_start, rd_next, rd_under, rd_ready;
+    wire [31:0]  dm_step, dm_ph0;
+    wire [12:0]  dm_ys;
+    wire [17:0]  dm_win;
+    wire [1:0]   dm_ch;
+    wire [51:0]  dm_best, dm_tot;
+    wire [4:0]   dm_bi, rd_w;
+    wire [3:0]   dm_bd;
+    wire [23:0]  rd_beat;
+    wire [7:0]   rd_byte;
+    wire [95:0]  cs_dbg;                  // (debugging) the store's and its arbiters' state
+`ifdef CFG_CHSTORE
+    localparam DM_PRESENT = 1'b1;
+    // the channels' samples into the DDR3 (ch_store, 0.28; three channels: FT8_NCH 3), and the store's
+    // client port shared (ch_arb) by ft8_multi's windows (ch_win) and dm_link (the demodulator and the
+    // S3's reader, 0.29)
+    /* verilator lint_off UNUSEDSIGNAL */
+    wire         s_rq, s_wr, s_ack, s_pull, s_rv;
+    wire [23:0]  s_beat;
+    wire [5:0]   s_len;
+    wire [127:0] s_rd;
+    wire         a_rq, a_ack, a_rv;
+    wire [23:0]  a_beat;
+    wire [5:0]   a_len;
+    wire         b_rq, b_wr, b_ack, b_pull, b_rv;
+    wire [23:0]  b_beat;
+    wire [5:0]   b_len;
+    wire [127:0] b_wd;
+    wire         cs_pub;
+    wire [63:0]  st_dbg;
+    wire [15:0]  arbo_dbg, arbi_dbg;
+    wire [31:0]  cs_head;
+    wire [15:0]  cs_lost;
+    /* verilator lint_on UNUSEDSIGNAL */
+    ch_store u_store (
+        .clk(d_clk), .rst(d_rst_s[2]), .calib(d_calib), .in_tog(ft_inst_tog), .in_data(ft_inst_data[107:0]),
+        .in_inst(ft_inst_num),
+        .c_rq(s_rq), .c_wr(s_wr), .c_beat(s_beat), .c_len(s_len), .c_ack(s_ack), .c_pull(s_pull), .c_wd(b_wd),
+        .c_rv(s_rv), .c_rd(s_rd),
+        .cmd_ready(d_cmd_ready), .cmd(d_cmd), .cmd_en(d_cmd_en), .addr(d_addr),
+        .wr_data_rdy(d_wrdy), .wr_data(d_wdata), .wr_data_en(d_wen), .wr_data_end(d_wend),
+        .rd_data(d_rdata), .rd_data_valid(d_rvalid), .burst_number(d_burst),
+        .pub_tog(cs_pub), .head(cs_head), .lost(cs_lost), .dbg(st_dbg)
+    );
+    ch_arb u_arb (
+        .clk(d_clk), .rst(d_rst_s[2]),
+        .a_rq(a_rq), .a_beat(a_beat), .a_len(a_len), .a_ack(a_ack), .a_rv(a_rv),
+        .b_rq(b_rq), .b_wr(b_wr), .b_beat(b_beat), .b_len(b_len), .b_ack(b_ack), .b_pull(b_pull), .b_rv(b_rv),
+        .c_rq(s_rq), .c_wr(s_wr), .c_beat(s_beat), .c_len(s_len), .c_ack(s_ack), .c_pull(s_pull), .c_rv(s_rv),
+        .dbg(arbo_dbg)
+    );
+    ch_win u_win (
+        .clk(clk), .ra(ft_wb_ra), .rd(ft_wb_rd), .w_tog(ft_win_tog), .w_start(ft_win_start), .w_ch(ft_win_ch),
+        .ccnt_g(ft_ccnt_g), .wcnt_g(ft_wcnt_g), .dclk(d_clk), .drst(d_rst_s[2]),
+        .c_rq(a_rq), .c_beat(a_beat), .c_len(a_len), .c_ack(a_ack), .c_rv(a_rv), .c_rd(s_rd)
+    );
+    dm_link u_dml (
+        .clk(clk), .rst(rst), .go(dm_go), .step(dm_step), .ph0(dm_ph0), .ys(dm_ys), .win(dm_win), .ch(dm_ch),
+        .obuf(dm_obuf), .busy(dm_busy), .best(dm_best), .tot(dm_tot), .bi(dm_bi), .bd(dm_bd),
+        .rd_start(rd_start), .rd_beat(rd_beat), .rd_w(rd_w), .rd_next(rd_next), .rd_byte(rd_byte),
+        .rd_under(rd_under), .rd_ready(rd_ready),
+        .dclk(d_clk), .drst(d_rst_s[2]),
+        .c_rq(b_rq), .c_wr(b_wr), .c_beat(b_beat), .c_len(b_len), .c_ack(b_ack), .c_pull(b_pull), .c_wd(b_wd),
+        .c_rv(b_rv), .c_rd(s_rd), .arb_dbg(arbi_dbg)
+    );
+    assign cs_dbg = {st_dbg, arbo_dbg, arbi_dbg};
+`else
+    localparam DM_PRESENT = 1'b0;
+    assign ft_wcnt_g = 5'd0; assign ft_wb_rd = 36'd0;
+    assign dm_busy = 1'b0; assign dm_best = 52'd0; assign dm_tot = 52'd0; assign dm_bi = 5'd0; assign dm_bd = 4'd0;
+    assign cs_dbg = 96'd0;
+    assign rd_byte = 8'd0; assign rd_under = 1'b0; assign rd_ready = 1'b0;
+`endif
 
     reg miso_r;
     wire miso_w;
@@ -491,6 +601,10 @@ module bridge_top #(
         .os_we(os_we), .os_sel(os_sel), .os_addr(os_addr), .os_data(os_data), .os_start(os_start), .os_depth(os_depth),
         .os_pairs(os_pairs), .os_ref(os_ref), .os_busy(os_busy), .os_full(os_full), .os_best(os_best),
         .os_rbyte(os_rbyte), .os_rdata(os_rdata),
+        .dm_go(dm_go), .dm_step(dm_step), .dm_ph0(dm_ph0), .dm_ys(dm_ys), .dm_win(dm_win), .dm_ch(dm_ch), .dm_obuf(dm_obuf),
+        .dm_present(DM_PRESENT), .dm_busy(dm_busy), .dm_best(dm_best), .dm_tot(dm_tot), .dm_bi(dm_bi), .dm_bd(dm_bd), .cs_dbg(cs_dbg),
+        .rd_start(rd_start), .rd_beat(rd_beat), .rd_w(rd_w), .rd_next(rd_next), .rd_byte(rd_byte), .rd_under(rd_under),
+        .rd_ready(rd_ready), .inst_now(ft_inst_num),
         .fl_state({5'd0, fl_done, fl_err, fl_busy}), .fl_sr(fl_sr), .fl_id(fl_id), .fl_rdata(fl_rdata), .fl_next(fl_next),
         .ring_state({ring_run, dlock_s[2], ring_rd_pend, dcal_s[2]}), .ring_reads(ring_reads), .ring_head(ring_head),
         .ring_f0(ring_f0), .ring_lost(ring_lost), .mon_stat(mon_s2), .mon_ptr_we(mon_ptr_we), .mon_ptr_val(mon_ptr_val),
