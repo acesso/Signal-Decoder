@@ -1829,7 +1829,10 @@ static esp_err_t ota_handler(httpd_req_t *req) {
         return ESP_FAIL;
     }
 
-    char *buf = malloc(OTA_CHUNK_BYTES);
+    // PSRAM first: with many pages open, internal RAM's largest block can be under 4 KB (the
+    // flash driver copies from PSRAM through its own buffer)
+    char *buf = heap_caps_malloc(OTA_CHUNK_BYTES, MALLOC_CAP_SPIRAM);
+    if (!buf) buf = malloc(OTA_CHUNK_BYTES);
     if (!buf) {
         esp_ota_abort(ota);
         httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "failed to allocate OTA receive buffer");
@@ -1943,7 +1946,10 @@ static esp_err_t ota_storage_handler(httpd_req_t *req) {
         return ESP_FAIL;
     }
 
-    char *buf = malloc(STORAGE_SECTOR_BYTES);
+    // PSRAM first: with many pages open, internal RAM's largest block can be under 4 KB (the
+    // flash driver copies from PSRAM through its own buffer)
+    char *buf = heap_caps_malloc(STORAGE_SECTOR_BYTES, MALLOC_CAP_SPIRAM);
+    if (!buf) buf = malloc(STORAGE_SECTOR_BYTES);
     if (!buf) {
         httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "failed to allocate receive buffer");
         return ESP_FAIL;
