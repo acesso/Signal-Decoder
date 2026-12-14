@@ -12,6 +12,15 @@ them into a version section when cutting a release.
 
 ## [Unreleased]
 
+## [0.33.0] - 2026-12-13
+
+The ft8 design 0.29 runs the deep decoder's demodulator on the FPGA, from a
+channel store in DDR3; the S3 decodes FT4 from the ft8 design's channels 2
+and 3, reports every FT8 channel and FT4 to PSK Reporter, and `/ft8` gets a
+world map and contact cards; `/band` listens to AM. Bridge firmware 0.16.0
+(S3), FPGA ft8 design 0.29 (band 0.26 unchanged), web app 0.33.0 (no change
+of its own).
+
 ### Added
 
 - Bridge: AM listening on `/band`, for the broadcasters of 41 m. A waterfall
