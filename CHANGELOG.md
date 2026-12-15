@@ -48,6 +48,13 @@ them into a version section when cutting a release.
 
 ### Fixed
 
+- Bridge (S3): `/band` showed SSB signals at their middle, which no radio
+  dial reads. Spots, tracks, the map's signals, the list and the listening
+  bar now show an SSB signal at its carrier with its sideband (LSB: the top
+  edge, USB: the bottom), the carrier listening and Talk use; other kinds
+  keep their middle. A track made from an SSB spot keeps the spot's carrier
+  (it was 300 Hz off).
+
 - Bridge (S3): the dial the bridge knows came also from `FA` set commands
   going to the radio (its own and clients'), so a read-back could never
   fail and the bridge could show a dial the radio was not on. It comes

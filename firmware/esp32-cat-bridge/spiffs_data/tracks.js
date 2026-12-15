@@ -66,8 +66,13 @@ async function trackCreate(k, origin) {
   if (DIGI.includes(type) && k.drawn) { lo = Math.round(lo / 1000) * 1000; hi = Math.max(lo + 1000, Math.round(hi / 1000) * 1000); }
   else { lo = Math.round(lo / 10) * 10; hi = Math.max(lo + 50, Math.round(hi / 10) * 10); }
   if (hi - lo > 6000) hi = lo + 6000;
+  // an SSB spot spans its whole channel, carrier to carrier - 3 kHz; a track spans the voice, which
+  // starts ~300 Hz off the carrier (carrierFor): the edge by the carrier moves in, the carrier stays
+  if (type === 'ssb' && k.spot) { if ((k.side || bandSide((lo + hi) / 2)) === 'lsb') hi -= 300; else lo += 300; }
+  const side = type === 'ssb' ? k.side || bandSide((lo + hi) / 2) : null;
+  const named = side ? `${fmtRf(side === 'lsb' ? hi + 300 : lo - 300)} ${side.toUpperCase()}` : fmtRf(Math.round((lo + hi) / 2));
   const before = new Set(tracks.map(t => t.id));
-  const j = await tracksPost({ type, lo, hi, title: `${kindOf(type).n} ${fmtRf(Math.round((lo + hi) / 2))}`, origin: origin || (k.spot || k.drawn ? 'manual' : 'detected'),
+  const j = await tracksPost({ type, lo, hi, title: `${kindOf(type).n} ${named}`, origin: origin || (k.spot || k.drawn ? 'manual' : 'detected'),
                                follow: ['cw', 'data', 'unknown'].includes(type), skip: true, active: true,
                                listen: type === 'ssb' && k.side ? k.side : undefined });   // SSB: heard on its side
   if (!j) return;
@@ -114,7 +119,7 @@ function cardHead(t) {
   if (!t.skip) marks.push('<span class="mark org" title="auto tracking may use this range">auto ok</span>');
   const on = trackListening(t), far = !on && !s && Math.abs((t.lo + t.hi) / 2 - vfo) > 46000;
   const lis = `<button class="tlis${on ? ' on' : ''}${far ? ' far' : ''}" title="${on ? 'Stop listening' : far ? 'Out of reach to listen (±46 kHz of the VFO)' : 'Listen (' + listenModeOf(trackInfo(t.id)).toUpperCase() + ')'}">${on ? '■' : '♪'}</button>`;
-  return `<span class="tt">${esc(t.title)}</span><span class="tf">${fmtRf((t.lo + t.hi) / 2)} · ${fmtW(t.hi - t.lo)}</span>${lis}<button class="tdrop" title="Delete this track">✕</button>
+  return `<span class="tt">${esc(t.title)}</span><span class="tf">${rfText(trackInfo(t.id))} · ${fmtW(t.hi - t.lo)}</span>${lis}<button class="tdrop" title="Delete this track">✕</button>
     <span class="ts"><span class="pill" style="--c:${kn.c}">${kn.n}</span>${marks.join('')}<span>${esc(s ? 'slot ' + s.slot : t.state || '')}</span></span>`;
 }
 function renderCards() {
@@ -371,7 +376,7 @@ function renderDetected() {
     const kn = kindOf(k.kind);
     return `<div class="drow" data-id="${k.id}"${sel && sel.id === k.id ? ' style="background:var(--sel-bg)"' : ''}>
       <span class="pill" style="--c:${kn.c}">${kn.n}${k.side ? ' ' + k.side.toUpperCase() : ''}</span>
-      <span class="f">${fmtRf((k.lo + k.hi) / 2)}</span><span class="sub" style="margin:0">${fmtW(k.hi - k.lo)}</span>
+      <span class="f">${fmtRf(rfOf(k))}</span><span class="sub" style="margin:0">${fmtW(k.hi - k.lo)}</span>
       <button data-t="${k.id}" title="Make it a track (skip auto on)">Track it</button></div>`;
   }).join('') || '<div class="sub">Nothing new on the map.</div>';
 }

@@ -516,7 +516,7 @@ function balloon(e, html) {
 }
 function sigHtml(k) {
   const kn = kindOf(k.kind);
-  let h = `<b>${kn.n}${k.side ? ' · ' + k.side.toUpperCase() : ''}${isFt(k) ? ' sub-band · ' + k.count + ' signals' : ''}</b>${k.image ? ' (image)' : ''} <b>${fmtRf((k.lo + k.hi) / 2)}</b><br>` +
+  let h = `<b>${kn.n}${k.side ? ' · ' + k.side.toUpperCase() : ''}${isFt(k) ? ' sub-band · ' + k.count + ' signals' : ''}</b>${k.image ? ' (image)' : ''} <b>${fmtRf(rfOf(k))}</b><br>` +
           `${fmtW(k.hi - k.lo)} wide · ${k.snr.toFixed(1)} dB over the floor<br>on ${Math.round(k.busy * 100)}% · seen ${fmtAge(Date.now() - k.first)}` +
           (planOf(k) ? `<br>band plan: ${esc(planOf(k))}` : '');
   if (isFt(k)) {
@@ -602,9 +602,10 @@ function updatePanel() {
   pill.textContent = kn.n + (k.side ? ' · ' + k.side.toUpperCase() : '');
   pill.className = 'pill' + (k.image ? ' img' : '');
   pill.style.setProperty('--c', kn.c);
-  $('p-rf').textContent = fmtRf((k.lo + k.hi) / 2);
+  $('p-rf').textContent = fmtRf(rfOf(k));
   const gone = !k.spot && Date.now() - k.last > 3000;
-  const rows = k.spot ? [['Width', fmtW(k.hi - k.lo)], ['Offset', `${signed(sel.spot - vfo)} from the VFO`]] : k.track ? [
+  const rows = k.spot ? [...(k.kind === 'ssb' ? [['Carrier', rfText(k)]] : []), ['Width', fmtW(k.hi - k.lo)], ['Offset', `${signed(sel.spot - vfo)} from the VFO`]] : k.track ? [
+    ...(k.kind === 'ssb' ? [['Carrier', rfText(k)]] : []),
     ['Range', `${fmtRf(k.lo)} – ${fmtRf(k.hi)}`],
     ['Width', fmtW(k.hi - k.lo)],
     ['Offset', `${signed((k.lo + k.hi) / 2 - vfo)} from the VFO`],
@@ -775,7 +776,7 @@ function drawList() {
     const kn = kindOf(k.kind), m = isFt(k) ? msgsIn(k.lo, k.hi)[0] : null;
     return `<tr data-id="${k.id}" class="${sel && sel.id === k.id ? 'sel' : ''}${k.image ? ' img' : ''}">
       <td><span class="pill${k.image ? ' img' : ''}" style="--c:${kn.c}">${kn.n}${k.side ? ' ' + k.side.toUpperCase() : ''}</span></td>
-      <td class="num">${fmtRf((k.lo + k.hi) / 2)}</td><td class="num">${fmtW(k.hi - k.lo)}</td>
+      <td class="num">${fmtRf(rfOf(k))}</td><td class="num">${fmtW(k.hi - k.lo)}</td>
       <td class="num">${k.snr.toFixed(1)} dB</td><td class="num">${Math.round(k.busy * 100)}%</td>
       <td class="num">${fmtAge(Date.now() - k.first)}</td>
       <td>${m ? colorMessage(m.text) : ''}</td></tr>`;
@@ -1152,6 +1153,11 @@ function carrierFor(k, mode, s) {
   if (isFt(k)) return mode === 'lsb' ? k.hi : k.lo;                       // the sub-band's dial
   return mode === 'lsb' ? mid + 1500 : mid - 1500;                         // the signal heard at 1.5 kHz
 }
+// What a signal's frequency reads as: SSB at its carrier, as a radio's dial shows it (LSB: the top
+// edge, USB: the bottom; the same carrier listening and Talk use), anything else at its middle.
+const ssbSide = k => { const m = listenModeOf(k); return m === 'lsb' || m === 'usb' ? m : bandSide((k.lo + k.hi) / 2); };
+const rfOf = k => k.kind === 'ssb' ? carrierFor(k, ssbSide(k)) : (k.lo + k.hi) / 2;
+const rfText = k => k.kind === 'ssb' ? `${fmtRf(rfOf(k))} ${ssbSide(k).toUpperCase()}` : fmtRf(rfOf(k));
 function listenTaps(rate, mode) {              // a windowed-sinc low-pass moved up to the band's middle
   const [a, b] = BANDS[mode], f0 = (mode === 'lsb' ? -1 : 1) * (a + b) / 2, fc = (b - a) / 2 / rate;
   const re = new Float32Array(NTAP), im = new Float32Array(NTAP), M = (NTAP - 1) / 2;
@@ -1280,7 +1286,7 @@ function listenLabel() {
   if (h.dataset.key === key) return;
   h.dataset.key = key;
   if (!listen) { h.innerHTML = listenErr ? `<span class="sub">${esc(listenErr)}</span>` : ''; return; }
-  h.innerHTML = `<span class="mark lis">♪</span><button class="lt" title="Open it">${esc(listen.title)} · ${fmtRf(listen.what)}</button>` +
+  h.innerHTML = `<span class="mark lis">♪</span><button class="lt" title="Open it">${esc(listen.title)} · ${fmtRf(listen.k.kind === 'ssb' && (listen.mode === 'lsb' || listen.mode === 'usb') ? listen.rf : listen.what)}</button>` +
     (listen.slot === 's3' && !listen.k.track ? ['usb', 'lsb', 'cw', 'am'] : ['usb', 'lsb', 'cw']).map(m => `<button class="mark lm${m === listen.mode ? ' on' : ''}" data-m="${m}" title="Hear it as ${m.toUpperCase()}">${m.toUpperCase()}</button>`).join('') +
     '<button class="ls" title="Stop listening">■</button>';
 }
@@ -1357,7 +1363,7 @@ wfEl.addEventListener('mousemove', e => {
   const x = e.offsetX * W / wfEl.clientWidth, t = trackAtRf(vfo + offAt(x)), k = t ? null : sigAtWf(x);   // a track first, as a click
   const id = k ? k.id : null;
   if (id !== hoverId) { hoverId = id; drawOv(); }
-  balloon(e, t ? `<b>${esc(t.title)}</b> · ${kindOf(t.type).n}<br>${fmtRf(t.lo)} – ${fmtRf(t.hi)}<br><span class="m">click to open this track</span>`
+  balloon(e, t ? `<b>${esc(t.title)}</b> · ${kindOf(t.type).n}${t.type === 'ssb' ? ' on ' + rfText(trackInfo(t.id)) : ''}<br>${fmtRf(t.lo)} – ${fmtRf(t.hi)}<br><span class="m">click to open this track</span>`
              : k ? sigHtml(k) : `<b>${fmtRf(vfo + offAt(x))}</b><br><span class="m">click to look at this spot</span>`);
 });
 wfEl.addEventListener('mouseleave', () => { hoverId = null; drawOv(); balloon(null); });
