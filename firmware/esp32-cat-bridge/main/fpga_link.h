@@ -102,6 +102,9 @@ bool fpga_link_present(void);
 uint32_t fpga_link_vfo_hz(void);
 /** True when fpga_link_vfo_hz() is the manual value. */
 bool fpga_link_vfo_manual(void);
+/** Holds fpga_link_vfo_hz() at hz whatever CAT says (0 releases): the split
+ *  transmission's dial hop (ft8_tx.c), which the receive side must not follow. */
+void fpga_link_vfo_hold(uint32_t hz);
 
 /** Bus set-up and GET /fpga-status. After ws_server_start(). */
 void fpga_link_start(void);

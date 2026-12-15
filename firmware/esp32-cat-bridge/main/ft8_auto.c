@@ -17,6 +17,7 @@
 #include "bridge_settings.h"
 #include "bridge_state.h"
 #include "cat_bridge.h"
+#include "fpga_ft8.h"
 #include "ft8_rx.h"
 #include "ft8_seq.h"
 #include "ft8_tx.h"
@@ -71,10 +72,14 @@ static int64_t now_s(void) {
     return tv.tv_sec;
 }
 
-static uint32_t dial(void) {
-    bridge_state_t bs;
-    bridge_state_get(&bs);
-    return bs.last_vfo_hz;
+// the receive dial: a split transmission's hop to the FT8 dial is not a dial change
+static uint32_t dial(void) { return ft8_tx_rx_dial(); }
+
+// The receive dial for the FT8 dial hz: with the FPGA as the receiver, off it by
+// the FT8 channel's offset (its zero-IF noise near the dial; TX hops, ft8_tx.c).
+static uint32_t rx_dial_for(uint32_t hz) {
+    int off = fpga_ft8_dial_offset_hz();
+    return ft8_rx_source_fpga() && off >= 3000 && off <= 45000 ? hz - (uint32_t)off : hz;
 }
 
 // Off, with the reason. Leaves the radio un-keyed and out of diagnostic mode.
@@ -165,7 +170,7 @@ static void on_window(const ft8_rx_window_t *w) {
         r.rst_rcvd = q.rst_rcvd;
         r.start_s = q.start_s;
         r.end_s = q.end_s;
-        r.dial_hz = s_dial_hz;
+        r.dial_hz = ft8_tx_dial_for_tx();  // the dial it transmits on (split: not the receive dial)
         r.tx_hz = s_tx_hz;
         ft8_tx_station(r.station, r.my_grid);
         if (qso_log_append(&r)) s_qsos++;
@@ -211,17 +216,18 @@ static void change_band(uint32_t hz) {
     ft8_tx_stop();
     for (int t = 0; t < 40 && ft8_tx_busy(); t++) vTaskDelay(pdMS_TO_TICKS(250));
     note("%s: setting the dial", band_name(hz), 0, 0);
+    uint32_t rx = rx_dial_for(hz);
     char cmd[32];
-    snprintf(cmd, sizeof(cmd), "FA%011lu;MD2;FA;MD;", (unsigned long)hz);
+    snprintf(cmd, sizeof(cmd), "FA%011lu;MD2;FA;MD;", (unsigned long)rx);
     cat_bridge_write((const uint8_t *)cmd, strlen(cmd));
     bool set = false;
     for (int t = 0; t < 30 && !set; t++) {
         vTaskDelay(pdMS_TO_TICKS(100));
-        set = dial() == hz && ft8_tx_radio_mode() == 2;
+        set = dial() == rx && ft8_tx_radio_mode() == 2;
     }
     if (!set) { s_switching = false; stop("band change: the radio did not read back the new dial"); return; }
     xSemaphoreTake(s_lock, portMAX_DELAY);
-    s_dial_hz = hz;  // before anything checks for a dial changed at the radio
+    s_dial_hz = rx;  // before anything checks for a dial changed at the radio
     xSemaphoreGive(s_lock);
     char key[12];
     snprintf(key, sizeof(key), "dac_%s", band_name(hz));
@@ -259,7 +265,7 @@ static void sched_task(void *arg) {
         band_span_t span;
         uint32_t want = wanted_band(&span);
         if (!want) continue;
-        if (want == s_dial_hz && !s_tune_pending) continue;
+        if (rx_dial_for(want) == s_dial_hz && !s_tune_pending) continue;
         // A QSO in progress finishes first, up to QSO_WAIT_S.
         xSemaphoreTake(s_lock, portMAX_DELAY);
         bool in_qso = s_seq->them[0] != '\0';
@@ -284,9 +290,7 @@ static const char *start_refused(void) {
     ft8_tx_station(call, grid);
     if (!call[0] || strlen(grid) != 4) return "set the station call and a 4-character grid first";
     if (!time_sync_ok()) return "the clock is not synced (NTP)";
-    uint32_t f = dial();
-    if (!((f >= 7074000 - 10 && f <= 7074000 + 10) || (f >= 21074000 - 10 && f <= 21074000 + 10)))
-        return "the dial must be on 7.074 or 21.074 MHz";
+    if (!ft8_tx_dial_for_tx()) return "the dial must be on 7.074 or 21.074 MHz, or the FPGA FT8 channel there (split)";
     if (ft8_tx_radio_mode() != 2) return "the radio must be in USB";
     if (ft8_tx_busy()) return "a transmission is in progress";
     return NULL;

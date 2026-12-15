@@ -141,7 +141,9 @@ static void feed_cat_snoop(cat_linebuf_t *lb, const uint8_t *data, size_t len, b
     for (size_t i = 0; i < len; i++) {
         char c = (char)data[i];
         if (c == ';') {
-            try_extract_vfo(lb->buf, lb->len);
+            // the dial as the radio says it, never a client's (or the bridge's own) FA set: a read-back
+            // has to come from the radio, which reports every change itself
+            if (from_radio) try_extract_vfo(lb->buf, lb->len);
             try_extract_smeter(lb->buf, lb->len);
             cat_log_append(from_radio, lb->buf, lb->len);
             for (int o = 0; o < FRAME_OBSERVERS; o++) if (s_frame_cb[o]) s_frame_cb[o](from_radio, lb->buf, lb->len);

@@ -658,23 +658,37 @@ static void copy_meta(char *dst, size_t cap, const char *src) {
     dst[cap - 1] = 0;
 }
 
-bool audio_monitor_tx_buffer_upload(int slot, const int16_t *data, size_t byte_count,
-                                    const char *message, const char *label, uint32_t audio_hz) {
-    if (!slot_ok(slot) || atomic_load(&s_playing_slot) == slot || atomic_load(&s_play_alive) == slot) return false;
+int16_t *audio_monitor_tx_buffer_reserve(int slot, size_t byte_count) {
+    if (!slot_ok(slot) || atomic_load(&s_playing_slot) == slot || atomic_load(&s_play_alive) == slot) return NULL;
     tx_slot_t *s = &s_slots[slot];
+    s->len_bytes = 0;  // not ready until committed
     if (s->cap_bytes < byte_count) {
-        int16_t *grown = heap_caps_realloc(s->buf, byte_count, MALLOC_CAP_SPIRAM);
-        if (!grown) return false;
-        s->buf = grown;
-        s->cap_bytes = byte_count;
+        heap_caps_free(s->buf);  // the old content is not kept: the peak is the new buffer alone
+        s->buf = heap_caps_malloc(byte_count, MALLOC_CAP_SPIRAM);
+        s->cap_bytes = s->buf ? byte_count : 0;
+        if (!s->buf) return NULL;
     }
-    memcpy(s->buf, data, byte_count);
+    return s->buf;
+}
+
+bool audio_monitor_tx_buffer_commit(int slot, size_t byte_count, const char *message, const char *label, uint32_t audio_hz) {
+    if (!slot_ok(slot)) return false;
+    tx_slot_t *s = &s_slots[slot];
+    if (!s->buf || byte_count > s->cap_bytes) return false;
     s->len_bytes = byte_count;
-    s->hash = esp_rom_crc32_le(0, (const uint8_t *)data, byte_count);
+    s->hash = esp_rom_crc32_le(0, (const uint8_t *)s->buf, byte_count);
     s->audio_hz = audio_hz;
     copy_meta(s->message, sizeof(s->message), message);
     copy_meta(s->label, sizeof(s->label), label);
     return true;
+}
+
+bool audio_monitor_tx_buffer_upload(int slot, const int16_t *data, size_t byte_count,
+                                    const char *message, const char *label, uint32_t audio_hz) {
+    int16_t *buf = audio_monitor_tx_buffer_reserve(slot, byte_count);
+    if (!buf) return false;
+    memcpy(buf, data, byte_count);
+    return audio_monitor_tx_buffer_commit(slot, byte_count, message, label, audio_hz);
 }
 
 bool audio_monitor_tx_buffer_ready(int slot) { return slot_ok(slot) && s_slots[slot].len_bytes > 0; }

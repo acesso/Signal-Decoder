@@ -999,6 +999,9 @@ void fpga_link_clock_for(uint8_t major, uint8_t minor) {
 // the receive side's VFO: CAT's, else the manual one (fpga_link.h)
 static atomic_uint s_manual_vfo_hz;
 static atomic_uint s_cat_at_manual;       // CAT's VFO when the manual one was set: CAT wins once it moves
+static atomic_uint s_hold_vfo_hz;         // a split TX's dial hop: the receive side keeps this one
+
+void fpga_link_vfo_hold(uint32_t hz) { atomic_store(&s_hold_vfo_hz, hz); }
 
 // the manual VFO wins while CAT has none, or still the one it had when the manual one was set (the
 // radio sends its VFO only now and then, and the bridge cannot ask it while CAT TX is broken)
@@ -1009,6 +1012,8 @@ bool fpga_link_vfo_manual(void) {
 }
 
 uint32_t fpga_link_vfo_hz(void) {
+    uint32_t held = atomic_load(&s_hold_vfo_hz);
+    if (held) return held;
     bridge_state_t bs;
     bridge_state_get(&bs);
     return fpga_link_vfo_manual() ? atomic_load(&s_manual_vfo_hz) : bs.last_vfo_hz;
@@ -1019,7 +1024,7 @@ static esp_err_t vfo_reply(httpd_req_t *req) {
     bridge_state_get(&bs);
     char b[128];
     snprintf(b, sizeof(b), "{\"vfo_hz\":%" PRIu32 ",\"source\":\"%s\",\"cat_hz\":%" PRIu32 ",\"manual_hz\":%u}",
-             fpga_link_vfo_hz(), fpga_link_vfo_manual() ? "manual" : bs.last_vfo_hz ? "cat" : "none",
+             fpga_link_vfo_hz(), atomic_load(&s_hold_vfo_hz) ? "held" : fpga_link_vfo_manual() ? "manual" : bs.last_vfo_hz ? "cat" : "none",
              bs.last_vfo_hz, atomic_load(&s_manual_vfo_hz));
     httpd_resp_set_type(req, "application/json");
     return httpd_resp_sendstr(req, b);

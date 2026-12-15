@@ -6,7 +6,8 @@
 //
 //   GET  /ft8/station          {"call":"..","grid":".."}
 //   POST /ft8/station          the same, saved: TX refuses without a call
-//   GET  /ft8/radio            {"vfo_hz":N,"mode":N,"usb":bool,"keyed":bool,"diag":N}
+//   GET  /ft8/radio            {"vfo_hz":N,"mode":N,"usb":bool,"keyed":bool,"diag":N,
+//                               "rx_dial_hz":N,"tx_dial_hz":N} (tx 0: TX refused)
 //   POST /ft8/radio            {"band":"40m"|"15m"} (the FT8 dials), or
 //                              {"hz":21074000}, and/or {"mode":"USB"}; refused
 //                              while transmitting; confirmed by the radio's
@@ -23,7 +24,11 @@
 //   - the station call is set and the message is from it (its sender);
 //   - NTP synced within the hour, the band's median DT within ±0.5 s (once
 //     10 messages are in: one station's bad clock does not count);
-//   - the dial on 7.074 or 21.074 MHz in USB, the audio at 200-2900 Hz;
+//   - the dial on 7.074 or 21.074 MHz in USB, the audio at 200-2900 Hz; or
+//     split: the FPGA FT8 channel on that dial, the radio's dial up to 48 kHz
+//     off it (the FPGA's receive dial). The dial then hops to the FT8 dial
+//     before keying (read back from the radio, or nothing keys) and back after
+//     key-up; the receive side keeps the receive dial meanwhile;
 //   - on air (not dry): something decoded in the last 10 minutes;
 //   - nothing else transmitting (a web app slot, the radio already keyed);
 //   - on air: the newest TX audio report (TA) did not say "no audio" (a dry
@@ -82,3 +87,11 @@ void ft8_tx_locator(char *grid);
 /** Moves the radio's dial to hz (1-30 MHz) over CAT, without waiting for the
  *  read-back: NULL, or why not (transmitting). */
 const char *ft8_tx_set_dial(long hz);
+/** The receive dial: the radio's dial, or while a split transmission has it
+ *  hopped to the FT8 dial, the dial it returns to. */
+uint32_t ft8_tx_rx_dial(void);
+/** The dial a transmission keys on, 0: none (refused). The receive dial when
+ *  it is 7.074 or 21.074 MHz; else, with the FPGA as the receiver, the FPGA FT8
+ *  channel's dial when that is 7.074 or 21.074 MHz within 48 kHz of the
+ *  receive dial: a split transmission (the dial hops there and back). */
+uint32_t ft8_tx_dial_for_tx(void);

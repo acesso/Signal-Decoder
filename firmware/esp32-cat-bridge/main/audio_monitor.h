@@ -354,6 +354,14 @@ typedef struct {
 bool audio_monitor_tx_buffer_upload(int slot, const int16_t *data, size_t byte_count,
                                     const char *message, const char *label, uint32_t audio_hz);
 
+// The upload in two steps, for audio made on the device (ft8_tx.c): reserve
+// returns the slot's buffer, at least byte_count (NULL: the slot is playing,
+// or out of PSRAM; the slot is empty until committed), the caller writes the
+// samples into it, commit makes them the slot's audio (the same metadata and
+// hash as an upload). No copy: the peak is the audio alone.
+int16_t *audio_monitor_tx_buffer_reserve(int slot, size_t byte_count);
+bool audio_monitor_tx_buffer_commit(int slot, size_t byte_count, const char *message, const char *label, uint32_t audio_hz);
+
 // True if slot has a buffer from audio_monitor_tx_buffer_upload() present
 // and ready for audio_monitor_tx_play() to start on — for POST /tx-play's
 // "no buffer uploaded yet" 400 check. False for an out-of-range slot.

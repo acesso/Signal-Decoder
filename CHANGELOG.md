@@ -24,7 +24,29 @@ them into a version section when cutting a release.
   passband without a client costs nothing (DSP load 22 % idle, was 31 %);
   two cost 44 %, the second's filter in PSRAM.
 
+### Added
+
+- Bridge (S3): split FT8 transmissions, the web app's Fake Split on the
+  bridge. The FPGA receiver keeps the radio's dial away from the FT8
+  sub-band (7.050 for 7.074); a transmission, and TUNE, now moves the dial
+  to the FPGA FT8 channel's dial before its window, read back from the radio
+  or nothing keys, and back right after key-up. The receive side keeps the
+  receive dial meanwhile, a reboot mid-transmission restores it, automation
+  watches the receive dial and logs the TX dial, and band changes park the
+  dial on the receive dial. Before, TX was refused unless the dial itself
+  sat on 7.074 or 21.074 MHz.
+
 ### Fixed
+
+- Bridge (S3): the dial the bridge knows came also from `FA` set commands
+  going to the radio (its own and clients'), so a read-back could never
+  fail and the bridge could show a dial the radio was not on. It comes
+  from the radio's reports only now.
+- Bridge (S3): FT8 TX was refused with "out of PSRAM" once the FPGA store
+  and the passbands had taken their share: the GFSK synthesis needed
+  1.2 MB at once (an 829 KB phase array, the audio, then a copy into the
+  TX slot), against 592 KB free. The phase is summed per sample now and the
+  audio is synthesized straight into the slot: 404 KB, bit-identical output.
 
 - Bridge (S3): firmware and page uploads (`/ota`, `/ota-storage`) failed
   with "failed to allocate receive buffer" when many pages were open: their

@@ -24,6 +24,8 @@
 #include "bridge_settings.h"
 #include "bridge_state.h"
 #include "cat_bridge.h"
+#include "fpga_ft8.h"
+#include "fpga_link.h"
 #include "ft8_rx.h"
 #include "time_sync.h"
 #include "tx_control.h"
@@ -47,6 +49,9 @@ static const char *TAG = "ft8_tx";
 #define GATED_EDGE_PCT 3            // more gating than this: the carrier dropped out (txReport.ts)
 #define NVS_CALL       "ft8_call"
 #define NVS_GRID       "ft8_grid"
+#define NVS_SPLIT_RX   "ft8_split_rx" // the receive dial while a split TX has the dial hopped, else 0
+#define HOP_READBACK_MS 1000        // the radio reads back a new dial in ~0.1 s
+#define SPLIT_REACH_HZ 48000        // a split TX dial within the I/Q span of the receive dial (the same band)
 
 typedef enum { TX_IDLE, TX_SCHEDULED, TX_KEYING, TX_SENDING, TX_FINISHING, TX_DONE, TX_FAILED } tx_state_t;
 static const char *const TX_STATE_NAMES[] = { "idle", "scheduled", "keying", "sending", "finishing", "done", "failed" };
@@ -69,6 +74,8 @@ static int s_ta[5];               // mic peak, envelope peak, clip %, envelope a
 static bool s_own_found;
 static float s_own_dt, s_own_hz;
 static int64_t s_audio_late_ms;   // audio start against its target
+static uint32_t s_tx_dial;        // the dial it keyed on
+static bool s_split;              // the dial hopped there from the receive dial
 // The newest TA report said no audio reached the radio (as in loop mode,
 // where the PCM5102A feeds the PCM1808 instead of the radio): on air is
 // refused until a transmission (a dry run) shows audio again.
@@ -166,38 +173,41 @@ static bool sender_is(const char *text, const char *call) {
     return !strcmp(w[1], call);
 }
 
-// GFSK as lib/ft8_lib/demo/gen_ft8.c (synth_gfsk), at RATE_HZ, into int16.
-static int16_t *synthesize(const uint8_t tones[FT8_NN], float f0, size_t *count) {
+// GFSK as lib/ft8_lib/demo/gen_ft8.c (synth_gfsk), at RATE_HZ, into out
+// (FT8_NN symbols of nsps samples). Its per-sample phase step (gen_ft8's dphi
+// array, 829 KB of floats) is summed per sample instead: the symbols whose
+// 3-symbol pulse covers it, and the first and last tones extended past the ends.
+static int synth_samples(void) { return FT8_NN * (int)(0.5f + RATE_HZ * FT8_SYMBOL_PERIOD); }
+
+static bool synthesize(const uint8_t tones[FT8_NN], float f0, int16_t *out) {
     const int nsps = (int)(0.5f + RATE_HZ * FT8_SYMBOL_PERIOD);
     const int nwave = FT8_NN * nsps;
     float *pulse = heap_caps_malloc(3 * nsps * sizeof(float), MALLOC_CAP_SPIRAM);
-    float *dphi = heap_caps_malloc((nwave + 2 * nsps) * sizeof(float), MALLOC_CAP_SPIRAM);
-    int16_t *out = heap_caps_malloc(nwave * sizeof(int16_t), MALLOC_CAP_SPIRAM);
-    if (!pulse || !dphi || !out) { free(pulse); free(dphi); free(out); return NULL; }
+    if (!pulse) return false;
     for (int i = 0; i < 3 * nsps; i++) {
         float t = i / (float)nsps - 1.5f;
         pulse[i] = (erff(GFSK_K * FT8_BT * (t + 0.5f)) - erff(GFSK_K * FT8_BT * (t - 0.5f))) / 2;
     }
     const float dphi_peak = 2 * (float)M_PI / nsps;  // modulation index 1
-    for (int i = 0; i < nwave + 2 * nsps; i++) dphi[i] = 2 * (float)M_PI * f0 / RATE_HZ;
-    for (int s = 0; s < FT8_NN; s++)
-        for (int j = 0; j < 3 * nsps; j++) dphi[j + s * nsps] += dphi_peak * tones[s] * pulse[j];
-    for (int j = 0; j < 2 * nsps; j++) {  // the first and last tones extended past the ends
-        dphi[j] += dphi_peak * pulse[j + nsps] * tones[0];
-        dphi[j + FT8_NN * nsps] += dphi_peak * pulse[j] * tones[FT8_NN - 1];
-    }
+    const float dphi_f0 = 2 * (float)M_PI * f0 / RATE_HZ;
     const int nramp = nsps / 8;
     float phi = 0;
     for (int k = 0; k < nwave; k++) {
         float env = k < nramp ? (1 - cosf((float)M_PI * k / nramp)) / 2
                   : k >= nwave - nramp ? (1 - cosf((float)M_PI * (nwave - 1 - k) / nramp)) / 2 : 1;
         out[k] = (int16_t)lroundf(AMPLITUDE * env * sinf(phi));
-        phi = fmodf(phi + dphi[k + nsps], 2 * (float)M_PI);
+        // gen_ft8's dphi[i], i = k + nsps: symbol s adds pulse[i - s * nsps] while 0 <= i - s * nsps < 3 * nsps
+        const int i = k + nsps;
+        float d = dphi_f0;
+        int s_lo = i >= 3 * nsps ? (i - 3 * nsps) / nsps + 1 : 0;
+        int s_hi = i / nsps < FT8_NN - 1 ? i / nsps : FT8_NN - 1;
+        for (int s = s_lo; s <= s_hi; s++) d += dphi_peak * tones[s] * pulse[i - s * nsps];
+        if (i < 2 * nsps) d += dphi_peak * pulse[i + nsps] * tones[0];
+        if (i >= FT8_NN * nsps) d += dphi_peak * pulse[i - FT8_NN * nsps] * tones[FT8_NN - 1];
+        phi = fmodf(phi + d, 2 * (float)M_PI);
     }
     free(pulse);
-    free(dphi);
-    *count = nwave;
-    return out;
+    return true;
 }
 
 // ── The transmission ───────────────────────────────────────────────────────
@@ -265,9 +275,90 @@ static void unkey(void) {
     if (atomic_load(&s_radio_tx)) ESP_LOGE(TAG, "the radio did not confirm RX0 after 3 s");
 }
 
+// ── Split: receive off the FT8 dial, transmit on it ────────────────────────
+// The FPGA receiver wants the radio's dial away from the FT8 sub-band (the
+// zero-IF noise near the dial), the transmitter wants it on the FT8 dial (TX =
+// dial + audio, the fence in refuse()). A split transmission moves the dial to
+// the FT8 channel's dial before keying and back after key-up, each move read
+// back from the radio (the web app's Fake Split, on the bridge). The receive
+// side keeps the receive dial meanwhile (fpga_link_vfo_hold), and the receive
+// dial is saved first: a reboot mid-transmission puts it back (tx_task).
+static volatile uint32_t s_split_rx;  // the receive dial while the dial is hopped, else 0
+
+static bool is_ft8_dial(uint32_t f) {
+    return (f >= 7074000 - 10 && f <= 7074000 + 10) || (f >= 21074000 - 10 && f <= 21074000 + 10);
+}
+
+uint32_t ft8_tx_rx_dial(void) {
+    uint32_t rx = s_split_rx;
+    if (rx) return rx;
+    bridge_state_t bs;
+    bridge_state_get(&bs);
+    return bs.last_vfo_hz;
+}
+
+uint32_t ft8_tx_dial_for_tx(void) {
+    uint32_t rx = ft8_tx_rx_dial();
+    if (is_ft8_dial(rx)) return rx;
+    if (!rx || !ft8_rx_source_fpga() || fpga_ft8_channel_out(0)) return 0;
+    uint32_t ch = fpga_ft8_channel_dial(0);  // the decodes' audio Hz count from this dial
+    int64_t d = (int64_t)ch - rx;
+    return is_ft8_dial(ch) && d >= -SPLIT_REACH_HZ && d <= SPLIT_REACH_HZ ? ch : 0;
+}
+
+// The dial to hz, read back from the radio.
+static bool hop_to(uint32_t hz) {
+    char cmd[24];
+    snprintf(cmd, sizeof(cmd), "FA%011lu;FA;", (unsigned long)hz);
+    cat(cmd);
+    for (int t = 0; t < HOP_READBACK_MS; t += 20) {
+        vTaskDelay(pdMS_TO_TICKS(20));
+        bridge_state_t bs;
+        bridge_state_get(&bs);
+        if (bs.last_vfo_hz == hz) return true;
+        if (t == 400) cat("FA;");
+    }
+    return false;
+}
+
+// Back to the receive dial; the receive side follows CAT again either way.
+static void split_end(void) {
+    uint32_t rx = s_split_rx;
+    if (!rx) return;
+    bool back = false;
+    for (int i = 0; i < 3 && !back; i++) back = hop_to(rx);
+    s_split_rx = 0;
+    fpga_link_vfo_hold(0);
+    if (back) {
+        bridge_settings_set_str(NVS_SPLIT_RX, "0");
+        ESP_LOGI(TAG, "split: dial back on %lu Hz", (unsigned long)rx);
+    } else ESP_LOGE(TAG, "split: the radio did not read back the receive dial %lu Hz", (unsigned long)rx);
+}
+
+// The dial to tx for a transmission (nothing when it is there): NULL, or why not (the dial back where it was).
+static const char *split_begin(uint32_t tx) {
+    bridge_state_t bs;
+    bridge_state_get(&bs);
+    uint32_t rx = bs.last_vfo_hz;
+    if (!tx || rx == tx) return NULL;
+    char v[12];
+    snprintf(v, sizeof(v), "%lu", (unsigned long)rx);
+    bridge_settings_set_str(NVS_SPLIT_RX, v);
+    fpga_link_vfo_hold(rx);
+    s_split_rx = rx;
+    if (hop_to(tx)) {
+        ESP_LOGI(TAG, "split: dial %lu -> %lu Hz for the transmission", (unsigned long)rx, (unsigned long)tx);
+        return NULL;
+    }
+    split_end();
+    return "split: the radio did not read back the TX dial: nothing keyed";
+}
+
 static void transmit(void) {
     const int64_t T = s_window_ms;
-    sleep_until_utc(T - 800);
+    uint32_t tx_dial = ft8_tx_dial_for_tx();
+    bool split = tx_dial && tx_dial != ft8_tx_rx_dial();
+    sleep_until_utc(T - (split ? 1500 : 800));
     if (atomic_load(&s_stop)) { fail("stopped before keying"); return; }
     audio_monitor_tx_status_t st;
     audio_monitor_tx_get_status(&st);
@@ -278,6 +369,13 @@ static void transmit(void) {
     }
     if (s_dry && atomic_load(&s_radio_diag) != 1) { fail("not in diagnostic mode: a dry run keys nothing"); return; }
     if (!s_dry && T - s_last_rf_ms < RF_MIN_GAP_MS) { fail(R_RATE); return; }
+    if (!tx_dial) { fail("the dial must be on 7.074 or 21.074 MHz, or the FPGA FT8 channel there"); goto undiag; }
+    const char *hop = split_begin(tx_dial);
+    if (hop) { fail(hop); goto undiag; }
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    s_tx_dial = tx_dial;
+    s_split = split;
+    xSemaphoreGive(s_lock);
     set_state(TX_KEYING);
     sleep_until_utc(T - 30);
     ft8_rx_loop_window(T / 1000);
@@ -326,6 +424,7 @@ static void transmit(void) {
     esp_timer_stop(s_hard_stop);
     set_state(TX_FINISHING);
     unkey();
+    if (!atomic_load(&s_radio_tx)) split_end();  // the dial back before the next window (never while keyed)
 
     // The radio's TX audio report, pushed after key-up.
     for (int t = 0; t < 1500 && atomic_load(&s_ta_seq) == ta0; t += 50) vTaskDelay(pdMS_TO_TICKS(50));
@@ -360,6 +459,7 @@ static void transmit(void) {
     ESP_LOGI(TAG, "sent \"%s\" at %d Hz%s: own decode %s (DT %+.2f)", s_msg, s_hz, s_dry ? " (dry)" : "",
              s_own_found ? "yes" : "no", (double)dt);
 undiag:
+    if (!atomic_load(&s_radio_tx)) split_end();
     if (s_dry && s_manage_diag) {
         cat("DG0;");
         wait_diag(0, 600);
@@ -367,6 +467,16 @@ undiag:
 }
 
 static void tx_task(void *arg) {
+    // A reboot during a split transmission: the dial back to the receive dial.
+    char v[12];
+    unsigned long rx = bridge_settings_get_str(NVS_SPLIT_RX, v, sizeof(v)) ? strtoul(v, NULL, 10) : 0;
+    if (rx) {
+        vTaskDelay(pdMS_TO_TICKS(5000));  // the CAT link up
+        bool back = false;
+        for (int i = 0; i < 5 && !back; i++) back = hop_to((uint32_t)rx);
+        if (back) bridge_settings_set_str(NVS_SPLIT_RX, "0");
+        ESP_LOGW(TAG, "split: a transmission's dial was left hopped; back to %lu Hz: %s", rx, back ? "done" : "the radio did not read it back");
+    }
     for (;;) {
         ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
         transmit();
@@ -384,11 +494,7 @@ static const char *refuse(const char *msg, int hz, bool dry) {
     int dt_n;
     float dt = ft8_rx_median_dt(&dt_n);
     if (dt_n >= DT_MIN_MESSAGES && fabsf(dt) > 0.5f) return R_DT;
-    bridge_state_t bs;
-    bridge_state_get(&bs);
-    uint32_t f = bs.last_vfo_hz;
-    bool band = (f >= 7074000 - 10 && f <= 7074000 + 10) || (f >= 21074000 - 10 && f <= 21074000 + 10);
-    if (!band) return "the dial must be on 7.074 or 21.074 MHz";
+    if (!ft8_tx_dial_for_tx()) return "the dial must be on 7.074 or 21.074 MHz, or the FPGA FT8 channel there (split)";
     if (atomic_load(&s_radio_mode) != 2) return "the radio must be in USB";
     if (!dry && s_no_audio_block)
         return "the last TX audio report: no audio at the radio (loop mode?). Route the TX audio to the radio, then a dry run";
@@ -446,7 +552,8 @@ static esp_err_t tx_get(httpd_req_t *req) {
     else n += snprintf(b + n, sizeof(b) - n, "\"ta\":null,");
     if (s_own_found) n += snprintf(b + n, sizeof(b) - n, "\"own_decode\":{\"dt\":%.2f,\"hz\":%.0f},", s_own_dt, s_own_hz);
     else n += snprintf(b + n, sizeof(b) - n, "\"own_decode\":null,");
-    n += snprintf(b + n, sizeof(b) - n, "\"on_air_blocked\":%s,", s_no_audio_block ? "true" : "false");
+    n += snprintf(b + n, sizeof(b) - n, "\"on_air_blocked\":%s,\"tx_dial_hz\":%lu,\"split\":%s,", s_no_audio_block ? "true" : "false",
+                  (unsigned long)s_tx_dial, s_split ? "true" : "false");
     n += snprintf(b + n, sizeof(b) - n, "\"radio\":{\"vfo_hz\":%lu,\"mode\":%d,\"keyed\":%s,\"diag\":%d}}",
                   (unsigned long)bs.last_vfo_hz, atomic_load(&s_radio_mode), atomic_load(&s_radio_tx) ? "true" : "false",
                   atomic_load(&s_radio_diag));
@@ -487,6 +594,8 @@ const char *ft8_tx_tune(int ms) {
     if (utc_ms() - s_last_rf_ms < RF_MIN_GAP_MS) return R_RATE;
     atomic_store(&s_service, true);
     const char *err = NULL;
+    // On the FT8 dial, the transmissions' own (a split hop from the receive dial): the tuner matches there.
+    if ((err = split_begin(ft8_tx_dial_for_tx()))) goto out;
     // As the web app's TUNE: CW, the tune flag (an unmodulated carrier), key, wait, un-key, back.
     cat("MD3;");
     if (!wait_int(&s_radio_mode, 3, 1000, "MD;")) { err = "TUNE: the radio did not go to CW"; goto out; }
@@ -503,6 +612,7 @@ const char *ft8_tx_tune(int ms) {
     if (atomic_load(&s_radio_tx)) err = "TUNE: the radio did not confirm RX0";
 out:
     service_cleanup();
+    if (!atomic_load(&s_radio_tx)) split_end();
     if (!err && atomic_load(&s_radio_mode) != 2) err = "TUNE: the radio did not return to USB";
     atomic_store(&s_service, false);
     if (err) ESP_LOGW(TAG, "%s", err);
@@ -588,12 +698,11 @@ const char *ft8_tx_send(const char *msg, int hz, int64_t window_ms, bool dry, bo
         return "not an FT8 message this encoder knows (standard messages only)";
     uint8_t tones[FT8_NN];
     ft8_encode(m.payload, tones);
-    size_t count = 0;
-    int16_t *audio = synthesize(tones, (float)hz, &count);
-    if (!audio) return "out of PSRAM";
-    bool up = audio_monitor_tx_buffer_upload(TX_SLOT, audio, count * sizeof(int16_t), msg, "BRIDGE FT8", hz);
-    free(audio);
-    if (!up) return "TX slot 3 is busy";
+    size_t bytes = synth_samples() * sizeof(int16_t);
+    int16_t *audio = audio_monitor_tx_buffer_reserve(TX_SLOT, bytes);  // synthesized in place: no copy
+    if (!audio) return "TX slot 3 is busy, or out of PSRAM";
+    if (!synthesize(tones, (float)hz, audio)) return "out of PSRAM";
+    if (!audio_monitor_tx_buffer_commit(TX_SLOT, bytes, msg, "BRIDGE FT8", hz)) return "TX slot 3 is busy";
     if (!window_ms) window_ms = (utc_ms() + PREP_MS) / 15000 * 15000 + 15000;
     xSemaphoreTake(s_lock, portMAX_DELAY);
     strlcpy(s_msg, msg, sizeof(s_msg));
@@ -604,6 +713,8 @@ const char *ft8_tx_send(const char *msg, int hz, int64_t window_ms, bool dry, bo
     s_error[0] = '\0';
     s_ptt_confirmed = s_rx_confirmed = s_ta_seen = s_own_found = false;
     s_audio_late_ms = 0;
+    s_tx_dial = 0;
+    s_split = false;
     s_state = TX_SCHEDULED;
     xSemaphoreGive(s_lock);
     atomic_store(&s_stop, false);
@@ -668,10 +779,11 @@ static esp_err_t tx_post(httpd_req_t *req) {
 static esp_err_t radio_get(httpd_req_t *req) {
     bridge_state_t bs;
     bridge_state_get(&bs);
-    char b[160];
-    int n = snprintf(b, sizeof(b), "{\"vfo_hz\":%lu,\"mode\":%d,\"usb\":%s,\"keyed\":%s,\"diag\":%d}",
+    char b[200];
+    int n = snprintf(b, sizeof(b), "{\"vfo_hz\":%lu,\"mode\":%d,\"usb\":%s,\"keyed\":%s,\"diag\":%d,\"rx_dial_hz\":%lu,\"tx_dial_hz\":%lu}",
                      (unsigned long)bs.last_vfo_hz, atomic_load(&s_radio_mode), atomic_load(&s_radio_mode) == 2 ? "true" : "false",
-                     atomic_load(&s_radio_tx) ? "true" : "false", atomic_load(&s_radio_diag));
+                     atomic_load(&s_radio_tx) ? "true" : "false", atomic_load(&s_radio_diag), (unsigned long)ft8_tx_rx_dial(),
+                     (unsigned long)ft8_tx_dial_for_tx());
     return send_json(req, NULL, b, n);
 }
 
@@ -681,7 +793,7 @@ static bool tx_now(void) {
     xSemaphoreTake(s_lock, portMAX_DELAY);
     bool busy = s_state == TX_SCHEDULED || s_state == TX_KEYING || s_state == TX_SENDING || s_state == TX_FINISHING;
     xSemaphoreGive(s_lock);
-    return busy || atomic_load(&s_radio_tx);
+    return busy || atomic_load(&s_radio_tx) || atomic_load(&s_service) || s_split_rx;
 }
 
 const char *ft8_tx_set_dial(long hz) {
