@@ -16,6 +16,8 @@
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "fpga_ft8.h"
+#include "fpga_demod.h"
+#include "fpga_ldpc.h"
 #include "fpga_link.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
@@ -169,8 +171,13 @@ static bool version_ok(void) {
 }
 
 static void monitor_task(void *arg) {
-    int64_t next_check = 0;
+    int64_t next_check = 0, next_probe = 0;
     for (;;) {
+        if (esp_timer_get_time() >= next_probe) {   // the deep decoder's FPGA engines (their own probes)
+            next_probe = esp_timer_get_time() + 5000000;
+            fpga_ldpc_probe();
+            fpga_demod_probe();
+        }
         if (!s_active) {
             if (esp_timer_get_time() >= next_check) {
                 next_check = esp_timer_get_time() + 5000000;

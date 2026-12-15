@@ -317,10 +317,11 @@ body.pdragging .zone:empty { display: flex; }
     <label>Dial <input type="number" id="rd-khz" min="1000" max="30000" step="0.1" placeholder="kHz" style="width:8em"></label>
     <button id="rd-set" type="button">Set</button>
     <button id="rd-usb" type="button">USB</button>
+    <button id="rd-tune" type="button" title="A 5 s carrier on the FT8 dial (CW tune: the PA is not keyed), for the antenna tuner. On air.">TUNE</button>
     <button id="txc-btn" type="button" title="Who may transmit through the bridge: this FT8 station or the web app, never both">TX: …</button>
     <label title="The bridge's I/Q spectrum and passband (the LCD spectrum view, the web app's I/Q mode). Off saves ~36 KB of internal RAM. Applied by a restart."><input type="checkbox" id="iq-on"> I/Q processing</label>
   </div>
-  <div class="status" id="rd-status">The radio's dial, over CAT. A new band needs a TUNE and the TX level set (web app) before transmitting on air.</div>
+  <div class="status" id="rd-status">The radio's dial, over CAT. A new band needs a TUNE (for the antenna tuner) and the TX level set before transmitting on air.</div>
 </section>
 
 <section class="card tx" id="p-tx" data-panel>

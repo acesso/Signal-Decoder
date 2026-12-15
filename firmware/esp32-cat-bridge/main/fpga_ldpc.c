@@ -122,8 +122,10 @@ int fpga_ldpc_bp(const int8_t *lq, int max_iters, bool early, uint8_t *plain) {
     return r;
 }
 
-static void probe_task(void *arg) {
-    for (;;) {
+// every 5 s from the monitor's task (fpga_monitor.c): no task of its own, its control block in
+// internal RAM was one too many at boot (2026-12-15: "no task for the probe", the engine unused)
+void fpga_ldpc_probe(void) {
+    {
         uint8_t caps = fpga_link_present() ? design_caps() : 0;
         bool p = caps & CAP_LDPC, po = caps & CAP_OSD;
         if (p != atomic_load(&s_present)) {
@@ -136,7 +138,6 @@ static void probe_task(void *arg) {
             ft8d_osd_hw = po ? fpga_osd_run : NULL;
             ESP_LOGI(TAG, "%s", po ? "the FPGA has the OSD engine: the deep decoder's OSD goes to it" : "no OSD engine in the FPGA design");
         }
-        vTaskDelay(pdMS_TO_TICKS(5000));
     }
 }
 
@@ -175,8 +176,6 @@ void fpga_ldpc_start(void) {
     s_mu = xSemaphoreCreateMutex();
     char v[4];
     if (bridge_settings_get_str(NVS_USE, v, sizeof v)) atomic_store(&s_use, v[0] == '1');
-    if (xTaskCreatePinnedToCoreWithCaps(probe_task, "fpga_ldpc", 3072, NULL, 1, NULL, 0, MALLOC_CAP_SPIRAM) != pdPASS)
-        ESP_LOGE(TAG, "no task for the probe");
     httpd_uri_t uris[] = {
         { .uri = "/fpga-ldpc", .method = HTTP_GET, .handler = ldpc_get },
         { .uri = "/fpga-ldpc", .method = HTTP_POST, .handler = ldpc_post },

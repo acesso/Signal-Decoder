@@ -21,6 +21,8 @@
 #include <stdint.h>
 
 void fpga_ldpc_start(void);
+/** Is the engine in the FPGA design (and so the deep decoder's)? Every 5 s, from fpga_monitor.c's task. */
+void fpga_ldpc_probe(void);
 /** The running design has the LDPC engine (CAPS bit 5). */
 bool fpga_ldpc_present(void);
 /** ft8_deep's BP on the engine (true) or on the S3 (false); saved, as POST /fpga-ldpc {"use"}. */

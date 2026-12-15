@@ -89,6 +89,11 @@ static const char *ta_verdict(const int ta[5]) {
 
 static atomic_bool s_stop;
 
+// What tx_task runs when notified: an FT8 transmission (ft8_tx_send), a TUNE by
+// hand (POST /tune), or the end of a voice over cut by its watchdog.
+enum { JOB_FT8, JOB_TUNE, JOB_VOICE_END };
+static atomic_int s_job;
+
 // What the radio said (frame observer, any task)
 static atomic_bool s_radio_tx;    // TX0 seen, RX0 not since
 static atomic_int s_radio_mode;   // MD digit, -1 unknown
@@ -466,6 +471,9 @@ undiag:
     }
 }
 
+static void tune_job(void);
+static void voice_end_job(void);
+
 static void tx_task(void *arg) {
     // A reboot during a split transmission: the dial back to the receive dial.
     char v[12];
@@ -479,7 +487,10 @@ static void tx_task(void *arg) {
     }
     for (;;) {
         ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
-        transmit();
+        int job = atomic_exchange(&s_job, JOB_FT8);
+        if (job == JOB_TUNE) tune_job();
+        else if (job == JOB_VOICE_END) voice_end_job();
+        else transmit();
     }
 }
 
@@ -588,14 +599,26 @@ static void service_cleanup(void) {
     if (atomic_load(&s_radio_mode) != 2) { cat("MD2;"); wait_int(&s_radio_mode, 2, 800, "MD;"); }
 }
 
-const char *ft8_tx_tune(int ms) {
+// A carrier frequency for TUNE or voice: in the band (40 m or 15 m) and within the I/Q span of the
+// receive dial (the radio's LPF the same, the signal on the waterfall). NULL, or why not.
+static const char *in_reach(uint32_t rf) {
+    bool band = (rf >= 7000000 && rf <= 7300000) || (rf >= 21000000 && rf <= 21450000);
+    if (!band) return "only on 40 m (7.000-7.300) or 15 m (21.000-21.450)";
+    int64_t d = (int64_t)rf - ft8_tx_rx_dial();
+    if (!ft8_tx_rx_dial() || d < -SPLIT_REACH_HZ || d > SPLIT_REACH_HZ) return "more than 48 kHz from the receive dial";
+    return NULL;
+}
+
+// TUNE on rf (0: the FT8 dial, the transmissions' own): a split hop there from the receive dial,
+// so the tuner matches where the station transmits.
+static const char *tune_at(uint32_t rf, int ms) {
     if (tx_control_owner() != TX_OWNER_BRIDGE) return R_OWNER;
     if (ft8_tx_busy() || atomic_load(&s_radio_tx)) return "the radio is transmitting";
     if (utc_ms() - s_last_rf_ms < RF_MIN_GAP_MS) return R_RATE;
+    if (rf && in_reach(rf)) return in_reach(rf);
     atomic_store(&s_service, true);
     const char *err = NULL;
-    // On the FT8 dial, the transmissions' own (a split hop from the receive dial): the tuner matches there.
-    if ((err = split_begin(ft8_tx_dial_for_tx()))) goto out;
+    if ((err = split_begin(rf ? rf : ft8_tx_dial_for_tx()))) goto out;
     // As the web app's TUNE: CW, the tune flag (an unmodulated carrier), key, wait, un-key, back.
     cat("MD3;");
     if (!wait_int(&s_radio_mode, 3, 1000, "MD;")) { err = "TUNE: the radio did not go to CW"; goto out; }
@@ -618,6 +641,31 @@ out:
     if (err) ESP_LOGW(TAG, "%s", err);
     return err;
 }
+
+const char *ft8_tx_tune(int ms) { return tune_at(0, ms); }
+
+// ── TUNE by hand (GET/POST /tune) ──────────────────────────────────────────
+// {"rf_hz":N} optional (default the FT8 dial), {"ms":N} 2-10 s (default 5):
+// run by tx_task, so the HTTP server is not held for the carrier; GET says
+// how it went. The same rules as automation's TUNE (the 20 s gap, the owner).
+#define TUNE_HAND_MS 5000
+static atomic_bool s_tune_req;
+static uint32_t s_tune_rf;
+static int s_tune_ms;
+static char s_tune_result[96];
+static int64_t s_tune_done_s;
+
+static void tune_job(void) {
+    const char *e = tune_at(s_tune_rf, s_tune_ms);
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    strlcpy(s_tune_result, e ? e : "ok", sizeof(s_tune_result));
+    s_tune_done_s = utc_ms() / 1000;
+    xSemaphoreGive(s_lock);
+    atomic_store(&s_tune_req, false);
+}
+
+static esp_err_t tune_get(httpd_req_t *req);
+static esp_err_t tune_post(httpd_req_t *req);
 
 // The TX level calibration of src/lib/cat/txLevelAuto.ts, on the bridge.
 #define CAL_ENV_MARGIN_DB 6
@@ -868,6 +916,188 @@ static esp_err_t station_post(httpd_req_t *req) {
     return station_get(req);
 }
 
+static esp_err_t tune_get(httpd_req_t *req) {
+    char b[200];
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    int n = snprintf(b, sizeof(b), "{\"running\":%s,\"result\":\"%s\",\"done_utc\":%lld,\"rf_hz\":%lu,\"ms\":%d,\"fpga_dial_hz\":%lu}",
+                     atomic_load(&s_tune_req) ? "true" : "false", s_tune_result, (long long)s_tune_done_s,
+                     (unsigned long)s_tune_rf, s_tune_ms, (unsigned long)ft8_tx_dial_for_tx());
+    xSemaphoreGive(s_lock);
+    return send_json(req, NULL, b, n);
+}
+
+static esp_err_t tune_post(httpd_req_t *req) {
+    char body[96] = { 0 };
+    httpd_req_recv(req, body, req->content_len < sizeof(body) - 1 ? req->content_len : sizeof(body) - 1);
+    const char *p = strstr(body, "\"rf_hz\"");
+    uint32_t rf = p && (p = strchr(p, ':')) ? (uint32_t)strtoul(p + 1, NULL, 10) : 0;
+    p = strstr(body, "\"ms\"");
+    int ms = p && (p = strchr(p, ':')) ? atoi(p + 1) : TUNE_HAND_MS;
+    ms = ms < 2000 ? 2000 : ms > 10000 ? 10000 : ms;
+    const char *why = tx_control_owner() != TX_OWNER_BRIDGE ? R_OWNER
+                    : atomic_load(&s_tune_req) ? "a TUNE is running"
+                    : ft8_tx_busy() || atomic_load(&s_radio_tx) ? "the radio is transmitting"
+                    : utc_ms() - s_last_rf_ms < RF_MIN_GAP_MS ? R_RATE
+                    : rf ? in_reach(rf) : !ft8_tx_dial_for_tx() ? "no FT8 dial to tune on: send rf_hz" : NULL;
+    if (why) return send_error(req, "409 Conflict", why);
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    s_tune_rf = rf;
+    s_tune_ms = ms;
+    s_tune_result[0] = '\0';
+    xSemaphoreGive(s_lock);
+    atomic_store(&s_tune_req, true);
+    atomic_store(&s_job, JOB_TUNE);
+    xTaskNotifyGive(s_task);
+    ESP_LOGI(TAG, "TUNE by hand: %lu Hz, %d ms", (unsigned long)(rf ? rf : ft8_tx_dial_for_tx()), ms);
+    return tune_get(req);
+}
+
+// ── Voice by hand (GET/POST /voice-tx) ─────────────────────────────────────
+// Push-to-talk for an SSB voice signal heard on /band: the microphone is the
+// browser's, streamed to /audio (16 kHz, to the DAC and the radio's mic input).
+//   {"on":true,"rf_hz":N,"side":"lsb"|"usb","dry":bool}: the dial to the
+//     signal's carrier (a split hop, read back), the radio to its sideband
+//     (read back), keyed (TX0); dry: diagnostic mode first, no RF.
+//   {"keep":true}: the page is still there and still talking: without one for
+//     3 s the over ends (a closed tab, a lost link). 2 minutes at most.
+//   {"on":false}: un-keyed (RX0), back to USB, the dial back.
+// Only in the phone segments of IARU Region 2 (7.050-7.300, 21.150-21.450
+// MHz) and within the receive dial's span; the licence holder checks their
+// own privileges. Not while anything else transmits; automation waits.
+#define VOICE_MAX_MS   120000
+#define VOICE_KEEP_MS  3000
+static SemaphoreHandle_t s_voice_lock;
+static atomic_bool s_voice_on;
+static volatile int64_t s_voice_keep_us, s_voice_t0_us;
+static uint32_t s_voice_rf;
+static bool s_voice_lsb, s_voice_dry;
+static char s_voice_end[64];              // why the last over ended
+static esp_timer_handle_t s_voice_dog;
+static unsigned s_voice_ta_seq;           // the TA count when the over began: its report is the next
+
+static const char *voice_fence(uint32_t rf, bool lsb) {
+    uint32_t lo = lsb ? rf - 3000 : rf, hi = lsb ? rf : rf + 3000;
+    if (!((lo >= 7050000 && hi <= 7300000) || (lo >= 21150000 && hi <= 21450000)))
+        return "voice only in the phone segments: 7.050-7.300 or 21.150-21.450 MHz";
+    return in_reach(rf);
+}
+
+// Ends the over (under s_voice_lock): un-keyed, USB, the dial back, out of diagnostic mode.
+static void voice_off_locked(const char *why) {
+    if (!atomic_load(&s_voice_on)) return;
+    esp_timer_stop(s_voice_dog);
+    unkey();
+    cat("MD2;");
+    wait_int(&s_radio_mode, 2, 800, "MD;");
+    if (!atomic_load(&s_radio_tx)) split_end();
+    if (s_voice_dry) { cat("DG0;"); wait_diag(0, 800); }
+    atomic_store(&s_voice_on, false);
+    atomic_store(&s_service, false);
+    strlcpy(s_voice_end, why, sizeof(s_voice_end));
+    ESP_LOGI(TAG, "voice: over ended (%s) after %lld ms", why, (long long)((esp_timer_get_time() - s_voice_t0_us) / 1000));
+}
+
+static const char *s_voice_cut_why;
+static void voice_end_job(void) {
+    xSemaphoreTake(s_voice_lock, portMAX_DELAY);
+    voice_off_locked(s_voice_cut_why ? s_voice_cut_why : "cut");
+    xSemaphoreGive(s_voice_lock);
+}
+
+// Every 250 ms while keyed (esp_timer task): the radio un-keyed at once when the page went quiet
+// or the over ran too long; the rest (USB, the dial back) in tx_task.
+static void voice_dog(void *arg) {
+    if (!atomic_load(&s_voice_on)) return;
+    int64_t now = esp_timer_get_time();
+    const char *why = now - s_voice_keep_us > VOICE_KEEP_MS * 1000LL ? "the page went quiet (no keep-alive for 3 s)"
+                    : now - s_voice_t0_us > VOICE_MAX_MS * 1000LL ? "2 minutes, the longest over" : NULL;
+    if (!why) return;
+    esp_timer_stop(s_voice_dog);
+    cat("RX;");
+    s_voice_cut_why = why;
+    atomic_store(&s_job, JOB_VOICE_END);
+    xTaskNotifyGive(s_task);
+}
+
+static const char *voice_on(uint32_t rf, bool lsb, bool dry) {
+    if (tx_control_owner() != TX_OWNER_BRIDGE) return R_OWNER;
+    if (atomic_load(&s_voice_on)) return NULL;  // already talking
+    if (ft8_tx_busy() || atomic_load(&s_radio_tx)) return "the radio is transmitting";
+    const char *why = voice_fence(rf, lsb);
+    if (why) return why;
+    if (!dry && s_no_audio_block) return "the last TX audio report: no audio at the radio. A dry run first";
+    atomic_store(&s_service, true);           // automation and FT8 wait (ft8_tx_busy)
+    s_voice_dry = dry;
+    s_voice_rf = rf;
+    s_voice_lsb = lsb;
+    const char *err = NULL;
+    if (dry) {
+        cat("DG1;");
+        if (!wait_diag(1, 800)) { err = "voice: the radio did not confirm diagnostic mode: nothing keyed"; goto fail; }
+    }
+    if ((err = split_begin(rf))) goto fail;
+    cat(lsb ? "MD1;" : "MD2;");
+    if (!wait_int(&s_radio_mode, lsb ? 1 : 2, 1000, "MD;")) { err = "voice: the radio did not take the sideband"; goto fail; }
+    s_voice_ta_seq = atomic_load(&s_ta_seq);
+    s_voice_t0_us = s_voice_keep_us = esp_timer_get_time();
+    if (!dry) s_last_rf_ms = utc_ms();
+    cat("TX;");
+    if (!wait_for(&s_radio_tx, true, 400, "TX;")) { err = "voice: the radio did not key (TX0)"; goto fail; }
+    atomic_store(&s_voice_on, true);
+    s_voice_end[0] = '\0';
+    esp_timer_start_periodic(s_voice_dog, 250000);
+    ESP_LOGI(TAG, "voice: keyed on %lu Hz %s%s", (unsigned long)rf, lsb ? "LSB" : "USB", dry ? " (dry)" : "");
+    return NULL;
+fail:
+    unkey();
+    cat("MD2;");
+    wait_int(&s_radio_mode, 2, 800, "MD;");
+    if (!atomic_load(&s_radio_tx)) split_end();
+    if (dry) { cat("DG0;"); wait_diag(0, 800); }
+    atomic_store(&s_service, false);
+    ESP_LOGW(TAG, "%s", err);
+    return err;
+}
+
+static esp_err_t voice_get(httpd_req_t *req) {
+    char b[400];
+    bool on = atomic_load(&s_voice_on);
+    int64_t since = on ? (esp_timer_get_time() - s_voice_t0_us) / 1000 : 0;
+    bool ta_new = atomic_load(&s_ta_seq) != s_voice_ta_seq;  // the radio's report of the last over
+    int n = snprintf(b, sizeof(b), "{\"on\":%s,\"dry\":%s,\"rf_hz\":%lu,\"side\":\"%s\",\"since_ms\":%lld,\"max_ms\":%d,"
+                     "\"ended\":\"%s\",\"keyed\":%s,\"mode\":%d,\"rx_dial_hz\":%lu,",
+                     on ? "true" : "false", s_voice_dry ? "true" : "false", (unsigned long)s_voice_rf, s_voice_lsb ? "lsb" : "usb",
+                     (long long)since, VOICE_MAX_MS, s_voice_end, atomic_load(&s_radio_tx) ? "true" : "false",
+                     atomic_load(&s_radio_mode), (unsigned long)ft8_tx_rx_dial());
+    if (ta_new && !on)
+        n += snprintf(b + n, sizeof(b) - n, "\"ta\":{\"mic_peak\":%d,\"env_peak\":%d,\"clip_pct\":%d,\"env_avg\":%d,\"gated_pct\":%d}}",
+                      s_ta_last[0], s_ta_last[1], s_ta_last[2], s_ta_last[3], s_ta_last[4]);
+    else n += snprintf(b + n, sizeof(b) - n, "\"ta\":null}");
+    return send_json(req, NULL, b, n);
+}
+
+static esp_err_t voice_post(httpd_req_t *req) {
+    char body[128] = { 0 };
+    httpd_req_recv(req, body, req->content_len < sizeof(body) - 1 ? req->content_len : sizeof(body) - 1);
+    const char *err = NULL;
+    xSemaphoreTake(s_voice_lock, portMAX_DELAY);
+    if (strstr(body, "\"on\":false")) voice_off_locked("released");
+    else if (strstr(body, "\"keep\":true")) {
+        if (atomic_load(&s_voice_on)) s_voice_keep_us = esp_timer_get_time();
+        else err = s_voice_end[0] ? s_voice_end : "not talking";
+    } else if (strstr(body, "\"on\":true")) {
+        const char *p = strstr(body, "\"rf_hz\"");
+        uint32_t rf = p && (p = strchr(p, ':')) ? (uint32_t)strtoul(p + 1, NULL, 10) : 0;
+        char side[8] = "";
+        json_str(body, "side", side, sizeof(side));
+        if (!rf || (strcmp(side, "LSB") && strcmp(side, "USB"))) err = "send rf_hz and side (lsb or usb)";
+        else err = voice_on(rf, !strcmp(side, "LSB"), !strstr(body, "\"dry\":false"));
+    } else err = "send on, keep or on:false";
+    xSemaphoreGive(s_voice_lock);
+    if (err) return send_error(req, "409 Conflict", err);
+    return voice_get(req);
+}
+
 void ft8_tx_start(void) {
     s_lock = xSemaphoreCreateMutex();
     atomic_store(&s_radio_mode, -1);
@@ -876,8 +1106,10 @@ void ft8_tx_start(void) {
     atomic_store(&s_radio_drive, -1);
     bridge_settings_get_str(NVS_CALL, s_call, sizeof(s_call));
     bridge_settings_get_str(NVS_GRID, s_grid, sizeof(s_grid));
+    s_voice_lock = xSemaphoreCreateMutex();
     const esp_timer_create_args_t ta = { .callback = hard_stop, .name = "ft8_tx_stop" };
-    if (!s_lock || esp_timer_create(&ta, &s_hard_stop) != ESP_OK ||
+    const esp_timer_create_args_t vd = { .callback = voice_dog, .name = "voice_dog" };
+    if (!s_lock || !s_voice_lock || esp_timer_create(&ta, &s_hard_stop) != ESP_OK || esp_timer_create(&vd, &s_voice_dog) != ESP_OK ||
         xTaskCreatePinnedToCoreWithCaps(tx_task, "ft8_tx", 8192, NULL, 5, &s_task, 1, MALLOC_CAP_SPIRAM) != pdPASS) {
         ESP_LOGE(TAG, "could not start: FT8 TX disabled");
         return;
@@ -891,6 +1123,10 @@ void ft8_tx_start(void) {
         { .uri = "/ft8/station", .method = HTTP_POST, .handler = station_post },
         { .uri = "/ft8/radio", .method = HTTP_GET, .handler = radio_get },
         { .uri = "/ft8/radio", .method = HTTP_POST, .handler = radio_post },
+        { .uri = "/tune", .method = HTTP_GET, .handler = tune_get },
+        { .uri = "/tune", .method = HTTP_POST, .handler = tune_post },
+        { .uri = "/voice-tx", .method = HTTP_GET, .handler = voice_get },
+        { .uri = "/voice-tx", .method = HTTP_POST, .handler = voice_post },
     };
     for (size_t i = 0; i < sizeof(uris) / sizeof(uris[0]); i++)
         if (httpd_register_uri_handler(server, &uris[i]) != ESP_OK) ESP_LOGE(TAG, "could not register %s", uris[i].uri);

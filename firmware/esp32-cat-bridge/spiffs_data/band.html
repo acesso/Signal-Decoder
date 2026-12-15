@@ -198,6 +198,13 @@ tbody tr.img td { color: var(--muted); }
 body.pdragging .zone-b:empty { display: flex; }
 .foot { margin-top: 10px; font-size: 12px; color: var(--muted); }
 .res { font-size: 12px; color: var(--fg2); font-variant-numeric: tabular-nums; }
+.talk .row-btns { align-items: center; margin-bottom: 6px; }
+button.ptt { min-width: 9em; font-weight: 700; }
+button.ptt.on { background: var(--bad); border-color: var(--bad); color: #fff; }
+button.ptt.on.dry { background: var(--warn); border-color: var(--warn); }
+.talk meter { width: 8em; }
+.talk .st { font-size: 12px; color: var(--fg2); }
+.talk .st .bad { color: var(--bad); } .talk .st .good { color: var(--good); }
 </style>
 </head>
 <body data-panels="band">
@@ -209,6 +216,8 @@ body.pdragging .zone-b:empty { display: flex; }
   <button id="vfoset" title="Tune the radio (CAT)">Set</button>
   <form id="vfoform" hidden><input id="vfoin" type="text" inputmode="decimal" size="9" title="kHz (or MHz below 100)" autocomplete="off"> kHz
     <button>Tune</button><button type="button" id="vfocancel" title="Cancel">✕</button><span id="vfomsg" class="sub"></span></form>
+  <button id="tunebtn" title="TUNE: a 5 s carrier on the FT8 dial for the antenna tuner (CW tune, the PA not keyed). On air.">TUNE</button>
+  <span id="tunemsg" class="sub"></span>
   <span id="listening" class="lbar" hidden></span>
   <span class="spacer"></span>
   <button type="button" data-layout-reset>Reset layout</button>

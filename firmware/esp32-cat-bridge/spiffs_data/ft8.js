@@ -561,6 +561,30 @@ async function setRadio(body, what) {
   } catch { $('rd-status').innerHTML = '<span class="bad">The bridge did not answer.</span>'; }
 }
 
+// TUNE by hand (POST /tune): a 5 s carrier for the antenna tuner, on the FT8 dial (the bridge hops
+// the dial there and back when the receiver sits off it) or on rf_hz; GET /tune says how it went.
+async function tuneNow(rfHz, out, btn) {
+  const where = rfHz ? `${(rfHz / 1e6).toFixed(4)} MHz` : 'the FT8 dial';
+  if (!confirm(`TUNE: a 5 s carrier on ${where}, on air, for the antenna tuner.\n\nThe radio sends CW tune (the PA is not keyed, about 5 W). Watch the tuner.`)) return;
+  btn.disabled = true;
+  out.textContent = 'TUNE: starting…';
+  try {
+    const r = await fetch('/tune', { method: 'POST', body: JSON.stringify(rfHz ? { rf_hz: rfHz } : {}) });
+    const d = await r.json();
+    if (!r.ok) { out.innerHTML = `<span class="bad">TUNE refused: ${esc(d.error || r.statusText)}</span>`; btn.disabled = false; return; }
+    out.textContent = 'TUNE: carrier on (5 s)…';
+    for (let i = 0; i < 30; i++) {
+      await new Promise(res => setTimeout(res, 500));
+      const t = await (await fetch('/tune', { cache: 'no-store' })).json();
+      if (!t.running) {
+        out.innerHTML = t.result === 'ok' ? `<span class="good">TUNE done on ${where}.</span>` : `<span class="bad">TUNE: ${esc(t.result)}</span>`;
+        break;
+      }
+    }
+  } catch { out.innerHTML = '<span class="bad">The bridge did not answer.</span>'; }
+  btn.disabled = false;
+}
+
 // TX control (GET/POST /tx-control): this station or the web app, never both.
 let txOwner = null;
 function showTxControl(c) {
@@ -599,6 +623,7 @@ $('iq-on').addEventListener('change', async () => {
 $('rd-40').addEventListener('click', () => setRadio({ band: '40m', mode: 'USB' }, '40 m'));
 $('rd-15').addEventListener('click', () => setRadio({ band: '15m', mode: 'USB' }, '15 m'));
 $('rd-usb').addEventListener('click', () => setRadio({ mode: 'USB' }, 'USB'));
+$('rd-tune').addEventListener('click', () => tuneNow(null, $('rd-status'), $('rd-tune')));
 $('rd-set').addEventListener('click', () => {
   const khz = Number($('rd-khz').value);
   if (!khz) return;

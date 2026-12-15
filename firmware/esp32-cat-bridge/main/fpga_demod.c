@@ -297,8 +297,9 @@ static bool design_has_it(void) {
     return status() & ST_PRESENT;
 }
 
-static void probe_task(void *arg) {
-    for (;;) {
+// every 5 s from the monitor's task (fpga_monitor.c), as fpga_ldpc_probe()
+void fpga_demod_probe(void) {
+    {
         bool p = fpga_link_present() && design_has_it();
         if (p != atomic_load(&s_present)) {
             atomic_store(&s_present, p);
@@ -306,7 +307,6 @@ static void probe_task(void *arg) {
             ft8d_dm_hw = p ? run : NULL;
             ESP_LOGI(TAG, "%s", p ? "the FPGA has the demodulator: the deep decoder's first pass goes to it" : "no demodulator in the FPGA design");
         }
-        vTaskDelay(pdMS_TO_TICKS(5000));
     }
 }
 
@@ -404,8 +404,6 @@ void fpga_demod_start(void) {
     s_mu = xSemaphoreCreateMutex();
     char v[4];
     if (bridge_settings_get_str(NVS_USE, v, sizeof v)) atomic_store(&s_use, v[0] == '1');
-    if (xTaskCreatePinnedToCoreWithCaps(probe_task, "fpga_demod", 3072, NULL, 1, NULL, 0, MALLOC_CAP_SPIRAM) != pdPASS)
-        ESP_LOGE(TAG, "no task for the probe");
     httpd_uri_t uris[] = {
         { .uri = "/fpga-demod", .method = HTTP_GET, .handler = dm_get },
         { .uri = "/fpga-demod", .method = HTTP_POST, .handler = dm_post },

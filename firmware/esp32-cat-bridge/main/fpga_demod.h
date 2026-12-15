@@ -22,6 +22,8 @@
 #include <stdint.h>
 
 void fpga_demod_start(void);
+/** Is the demodulator in the FPGA design? Every 5 s, from fpga_monitor.c's task. */
+void fpga_demod_probe(void);
 /** The running design has the demodulator. */
 bool fpga_demod_present(void);
 /** Get the window starting at win_ms ready on the FPGA (its samples found in the DDR3): true when the

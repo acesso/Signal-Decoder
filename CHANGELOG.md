@@ -35,6 +35,16 @@ them into a version section when cutting a release.
   watches the receive dial and logs the TX dial, and band changes park the
   dial on the receive dial. Before, TX was refused unless the dial itself
   sat on 7.074 or 21.074 MHz.
+- Bridge (S3): TUNE by hand (`POST /tune`), a button on `/ft8` and on
+  `/band` (on the FT8 dial, or on an SSB signal's carrier): the 5 s CW tune
+  carrier for the antenna tuner, as automation's, without starting it.
+- Bridge (S3): voice on `/band`. An SSB track or spot has a Talk section:
+  the PC's microphone through the browser, streamed to the bridge, and a
+  hold-to-talk button (or Space) that keys the radio on the signal's
+  carrier in its sideband (`POST /voice-tx`: the dial hops there and back,
+  each step read back). Dry by default (diagnostic mode); 3 s without the
+  page's keep-alive or 2 minutes end an over; only in the Region 2 phone
+  segments. The radio's TX audio report is shown after each over.
 
 ### Fixed
 

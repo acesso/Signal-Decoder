@@ -542,6 +542,7 @@ function sigAtWf(x) {                                                      // th
 
 // ── the panel ──
 function select(s) {
+  try { if (talk.keyed || talk.busy) { talk.up = true; pttUp(); } } catch { /* talk not set up yet */ }   // a new panel: never keyed without its button
   sel = s;
   placePanel();                                                            // in the open track's card, or the selection box (tracks.js)
   buildPanel();
@@ -576,8 +577,10 @@ function buildPanel() {
     <div id="p-secs-wrap"><canvas id="secs"></canvas>
       <div class="sub">When in each 15 s window it is on (FT8 is on 0.5–13 s, FT4 in two bursts).</div></div>
     <div class="section" id="p-msgs-wrap" style="display:none"><h2>Decodes</h2><div class="msgs" id="p-msgs"></div></div>
-    <div class="section"><h2>Tracking</h2><div id="p-track"></div></div>`;
+    <div class="section"><h2>Tracking</h2><div id="p-track"></div></div>
+    ${k.kind === 'ssb' ? '<div class="section talk"><h2>Talk</h2><div id="p-talk"></div></div>' : ''}`;
   $('p-close').onclick = () => select(null);
+  if ($('p-talk')) talkPanel($('p-talk'));
   if (k.spot) $('p-spot').onclick = e => {
     const c = e.target.closest('.chip'), x = selInfo();
     if (!c || !x) return;
@@ -779,6 +782,181 @@ function drawList() {
   }).join('') || '<tr><td colspan="7" style="color:var(--muted)">No signals mapped.</td></tr>';
 }
 $('list').onclick = e => { const tr = e.target.closest('tr[data-id]'); if (tr) select({ id: +tr.dataset.id }); };
+
+// ── TUNE (POST /tune): a 5 s carrier for the antenna tuner, on the FT8 dial or on rf_hz ──
+async function tuneNow(rfHz, out, btn) {
+  const where = rfHz ? fmtRf(rfHz) : 'the FT8 dial';
+  if (!confirm(`TUNE: a 5 s carrier on ${where}, on air, for the antenna tuner.\n\nThe radio sends CW tune (the PA is not keyed, about 5 W). Watch the tuner.`)) return;
+  if (btn) btn.disabled = true;
+  out.textContent = 'TUNE: starting…';
+  try {
+    const r = await fetch('/tune', { method: 'POST', body: JSON.stringify(rfHz ? { rf_hz: Math.round(rfHz) } : {}) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) out.innerHTML = `<span class="bad">TUNE refused: ${esc(d.error || r.status)}</span>`;
+    else {
+      out.textContent = 'TUNE: carrier on (5 s)…';
+      for (let i = 0; i < 30; i++) {
+        await new Promise(res => setTimeout(res, 500));
+        const t = await getJson('/tune');
+        if (!t.running) { out.innerHTML = t.result === 'ok' ? `<span class="good">TUNE done on ${esc(where)}</span>` : `<span class="bad">TUNE: ${esc(t.result)}</span>`; break; }
+      }
+    }
+  } catch { out.innerHTML = '<span class="bad">the bridge did not answer</span>'; }
+  if (btn) btn.disabled = false;
+}
+$('tunebtn').onclick = () => tuneNow(null, $('tunemsg'), $('tunebtn'));
+
+// ── Talk: SSB voice on a signal, the PC's microphone through the browser ──
+// The mic (getUserMedia) is filtered to 3 kHz and resampled to 16 kHz here, then streamed to the
+// bridge's /audio socket, which plays it into the radio's mic input (the DAC level applies). The
+// bridge keys it (POST /voice-tx): the dial hops to the signal's carrier in its sideband, back after
+// the over; a keep-alive every second, or the bridge ends the over after 3 s (and after 2 minutes).
+// Dry (the default): the radio's diagnostic mode, the whole TX path without RF.
+// The microphone needs a secure page: http://localhost (a relay to the bridge) or a browser setting.
+const MIC_RATE = 16000;
+const talk = { stream: null, ctx: null, proc: null, ws: null, keyed: false, busy: false, gain: 1, peak: 0, keepT: 0, t0: 0, k: null, onAirOk: false };
+const talkSide = k => { const m = listenModeOf(k); return m === 'usb' || m === 'lsb' ? m : bandSide((k.lo + k.hi) / 2); };
+const talkRf = (k, side) => Math.round(listen && listen.k && (listen.what === (k.lo + k.hi) / 2) && listen.mode === side ? listen.rf : carrierFor(k, side));
+function talkPanel(el) {
+  const k = selInfo();
+  talk.k = k;
+  const side = talkSide(k), rf = talkRf(k, side);
+  el.innerHTML = `<div class="sub">Your voice on ${fmtRf(rf)} ${side.toUpperCase()} (the carrier this signal is heard on), from this computer's microphone. Hold the button or Space to talk.</div>
+    <div class="row-btns"><button id="tk-mic">Microphone on</button>
+      <label title="The radio's diagnostic mode: the whole TX path, no RF"><input type="checkbox" id="tk-dry" checked> Dry run</label>
+      <button id="tk-tune" title="TUNE on this carrier for the antenna tuner (5 s, on air)">TUNE here</button></div>
+    <div class="row-btns"><button class="ptt" id="tk-ptt" disabled>Hold to talk</button>
+      <meter id="tk-lvl" min="0" max="1" low="0.5" high="0.85" optimum="0.3" value="0" title="The microphone's level, after the gain"></meter>
+      <label title="The microphone's gain here (the radio's own TX audio report after each over says what reached it)">Gain <input type="range" id="tk-gain" min="-20" max="20" value="0" style="width:6em"></label></div>
+    <div class="st" id="tk-st"></div>`;
+  $('tk-mic').onclick = () => talk.stream ? micOff() : micOn().catch(e => talkSay(`<span class="bad">${esc(e.message)}</span>`));
+  $('tk-tune').onclick = () => tuneNow(talkRf(talk.k, talkSide(talk.k)), $('tk-st'), $('tk-tune'));
+  $('tk-gain').value = Math.round(20 * Math.log10(talk.gain));
+  $('tk-gain').oninput = () => { talk.gain = Math.pow(10, $('tk-gain').value / 20); };
+  const ptt = $('tk-ptt');
+  ptt.onpointerdown = e => { e.preventDefault(); ptt.setPointerCapture(e.pointerId); pttDown(); };
+  ptt.onpointerup = ptt.onpointercancel = () => pttUp();
+  talkButtons();
+}
+const talkSay = h => { if ($('tk-st')) $('tk-st').innerHTML = h; };
+function talkButtons() {
+  if ($('tk-mic')) $('tk-mic').textContent = talk.stream ? 'Microphone off' : 'Microphone on';
+  const p = $('tk-ptt');
+  if (!p) return;
+  p.disabled = !talk.stream;
+  p.classList.toggle('on', talk.keyed);
+  p.classList.toggle('dry', talk.keyed && $('tk-dry').checked);
+  p.textContent = talk.keyed ? `${$('tk-dry').checked ? 'DRY' : 'ON AIR'} ${Math.round((Date.now() - talk.t0) / 1000)} s` : 'Hold to talk';
+}
+// a 3 kHz low-pass, then picked at 16 kHz (linear between neighbours)
+function micResampler(inRate) {
+  const N = 63, M = (N - 1) / 2, fc = 3200 / inRate, h = new Float32Array(N);
+  for (let n = 0; n < N; n++) {
+    const t = n - M, w = 0.42 - 0.5 * Math.cos(2 * Math.PI * n / (N - 1)) + 0.08 * Math.cos(4 * Math.PI * n / (N - 1));
+    h[n] = (t === 0 ? 2 * fc : Math.sin(2 * Math.PI * fc * t) / (Math.PI * t)) * w;
+  }
+  const hist = new Float32Array(N), step = inRate / MIC_RATE;
+  let hi = 0, pos = 0, prev = 0;
+  return x => {                                // a block in: Int16 at 16 kHz out
+    const out = [];
+    for (let i = 0; i < x.length; i++) {
+      hist[hi] = x[i]; hi = (hi + 1) % N;
+      let y = 0;
+      for (let j = 0; j < N; j++) y += h[j] * hist[(hi + j) % N];
+      while (pos < 1) { out.push(prev + (y - prev) * pos); pos += step; }
+      pos -= 1; prev = y;
+    }
+    const q = new Int16Array(out.length);
+    for (let i = 0; i < out.length; i++) { const v = out[i] * talk.gain; q[i] = Math.max(-32768, Math.min(32767, Math.round(v * 32767))); }
+    return q;
+  };
+}
+async function micOn() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia)
+    throw new Error('The browser gives the microphone only to secure pages. Open this page as http://localhost:8080/band through a relay on this computer (socat TCP-LISTEN:8080,fork,reuseaddr TCP:' + location.host + ':80), or in Firefox allow it in about:config (media.devices.insecure.enabled).');
+  talk.stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: false } });
+  talk.ctx = new AudioContext();
+  const src = talk.ctx.createMediaStreamSource(talk.stream);
+  talk.proc = talk.ctx.createScriptProcessor(2048, 1, 1);
+  const rs = micResampler(talk.ctx.sampleRate);
+  talk.proc.onaudioprocess = e => {
+    const x = e.inputBuffer.getChannelData(0);
+    let pk = 0;
+    for (let i = 0; i < x.length; i++) pk = Math.max(pk, Math.abs(x[i]));
+    talk.peak = Math.min(1, pk * talk.gain);
+    if ($('tk-lvl')) $('tk-lvl').value = talk.peak;
+    const q = rs(x);
+    if (talk.keyed && talk.ws && talk.ws.readyState === 1) talk.ws.send(q.buffer);
+  };
+  src.connect(talk.proc); talk.proc.connect(talk.ctx.destination);   // the processor runs only connected (it outputs silence)
+  talk.ws = new WebSocket(`ws://${location.host}/audio`);
+  talk.ws.binaryType = 'arraybuffer';
+  talk.ws.onmessage = () => {};                 // the radio's audio comes too: not used here
+  talk.ws.onclose = () => { talk.ws = null; if (talk.keyed) pttUp(); if (talk.stream) talkSay('<span class="bad">The bridge closed the audio socket (two at most).</span>'); };
+  talkSay('Microphone on: hold the button (or Space) to talk.');
+  talkButtons();
+}
+function micOff() {
+  if (talk.keyed) pttUp();
+  if (talk.stream) talk.stream.getTracks().forEach(t => t.stop());
+  if (talk.ctx) talk.ctx.close();
+  const ws = talk.ws;
+  talk.stream = talk.ctx = talk.proc = talk.ws = null;
+  if (ws) ws.close();
+  talkButtons();
+}
+async function pttDown() {
+  if (talk.keyed || talk.busy || !talk.stream || !talk.k) return;
+  const dry = $('tk-dry').checked, side = talkSide(talk.k), rf = talkRf(talk.k, side);
+  if (!dry && !talk.onAirOk && !confirm(`Talk ON AIR on ${fmtRf(rf)} ${side.toUpperCase()}?\n\nUnder your callsign, through the PA. Check your licence allows phone there. Release the button (or Space) to stop.`)) return;
+  if (!dry) talk.onAirOk = true;
+  talk.busy = true;
+  if (listen) listen.out.gain.value = 0;        // no listening to yourself (nor the mic hearing the speaker)
+  talkSay(`Keying ${dry ? '(dry)' : 'on air'}…`);
+  try {
+    const r = await fetch('/voice-tx', { method: 'POST', body: JSON.stringify({ on: true, rf_hz: rf, side, dry }) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { talkSay(`<span class="bad">${esc(d.error || r.status)}</span>`); if (listen) listen.out.gain.value = vol; }
+    else {
+      talk.keyed = true; talk.t0 = Date.now();
+      talkSay(`${dry ? 'Dry: the radio keyed in diagnostic mode, no RF' : '<span class="bad">On air</span>'} on ${fmtRf(rf)} ${side.toUpperCase()}.`);
+      talk.keepT = setInterval(async () => {
+        talkButtons();
+        try {
+          const k = await fetch('/voice-tx', { method: 'POST', body: '{"keep":true}' });
+          if (!k.ok && talk.keyed) { const e = await k.json().catch(() => ({})); talk.keyed = false; clearInterval(talk.keepT); talkSay(`<span class="bad">The over ended: ${esc(e.error || 'the bridge')}</span>`); talkEnded(); }
+        } catch { /* the next one, or the bridge's 3 s cut */ }
+      }, 1000);
+    }
+  } catch { talkSay('<span class="bad">the bridge did not answer</span>'); if (listen) listen.out.gain.value = vol; }
+  talk.busy = false;
+  talkButtons();
+  if (talk.up) { talk.up = false; pttUp(); }  // released while keying
+}
+async function pttUp() {
+  if (talk.busy) { talk.up = true; return; }
+  if (!talk.keyed) return;
+  talk.keyed = false;
+  clearInterval(talk.keepT);
+  talkButtons();
+  try { await fetch('/voice-tx', { method: 'POST', body: '{"on":false}' }); } catch { /* the bridge ends it after 3 s */ }
+  talkEnded();
+}
+async function talkEnded() {
+  if (listen) listen.out.gain.value = vol;
+  const secs = Math.round((Date.now() - talk.t0) / 1000);
+  await new Promise(res => setTimeout(res, 700));   // the radio's TX audio report comes after key-up
+  try {
+    const v = await getJson('/voice-tx'), t = v.ta;
+    const rep = t ? ` The radio heard: mic peak ${t.mic_peak} of 480${t.mic_peak > 300 ? ' (<span class="bad">too loud: less gain</span>)' : t.mic_peak < 40 ? ' (<span class="bad">very quiet: more gain</span>)' : ''}, power ${t.env_avg} average.` : '';
+    talkSay(`Over: ${secs} s${v.ended && v.ended !== 'released' ? ` (${esc(v.ended)})` : ''}.${rep}`);
+  } catch { talkSay(`Over: ${secs} s.`); }
+  talkButtons();
+}
+addEventListener('keydown', e => { if (e.code === 'Space' && !e.repeat && $('tk-ptt') && !$('tk-ptt').disabled && !/INPUT|SELECT|TEXTAREA|BUTTON/.test(document.activeElement.tagName)) { e.preventDefault(); pttDown(); } });
+addEventListener('keyup', e => { if (e.code === 'Space' && talk.keyed) { e.preventDefault(); pttUp(); } });
+addEventListener('blur', () => { if (talk.keyed) pttUp(); });
+addEventListener('pagehide', () => { if (talk.keyed) navigator.sendBeacon('/voice-tx', '{"on":false}'); });
 
 // ── polling ──
 async function getJson(u) { const r = await fetch(u, { cache: 'no-store' }); if (!r.ok) throw new Error(r.status); return r.json(); }
