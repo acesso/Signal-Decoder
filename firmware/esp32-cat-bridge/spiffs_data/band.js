@@ -814,6 +814,9 @@ $('tunebtn').onclick = () => tuneNow(null, $('tunemsg'), $('tunebtn'));
 // Dry (the default): the radio's diagnostic mode, the whole TX path without RF.
 // The microphone needs a secure page: http://localhost (a relay to the bridge) or a browser setting.
 const MIC_RATE = 16000;
+const MIC_HOW = 'The browser gives the microphone only to secure pages. Open this page as http://localhost:8080/band through a relay on this computer '
+  + '(socat TCP-LISTEN:8080,fork,reuseaddr TCP:' + location.host + ':80), or in Firefox set both media.devices.insecure.enabled and '
+  + 'media.getusermedia.insecure.enabled to true in about:config, then reload.';
 const talk = { stream: null, ctx: null, proc: null, ws: null, keyed: false, busy: false, gain: 1, peak: 0, keepT: 0, t0: 0, k: null, onAirOk: false };
 const talkSide = k => { const m = listenModeOf(k); return m === 'usb' || m === 'lsb' ? m : bandSide((k.lo + k.hi) / 2); };
 const talkRf = (k, side) => Math.round(listen && listen.k && (listen.what === (k.lo + k.hi) / 2) && listen.mode === side ? listen.rf : carrierFor(k, side));
@@ -873,8 +876,12 @@ function micResampler(inRate) {
 }
 async function micOn() {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia)
-    throw new Error('The browser gives the microphone only to secure pages. Open this page as http://localhost:8080/band through a relay on this computer (socat TCP-LISTEN:8080,fork,reuseaddr TCP:' + location.host + ':80), or in Firefox allow it in about:config (media.devices.insecure.enabled).');
-  talk.stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: false } });
+    throw new Error(MIC_HOW);
+  try {
+    talk.stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: false } });
+  } catch (e) {
+    throw new Error(e.name === 'NotAllowedError' && !window.isSecureContext ? MIC_HOW : e.message);
+  }
   talk.ctx = new AudioContext();
   const src = talk.ctx.createMediaStreamSource(talk.stream);
   talk.proc = talk.ctx.createScriptProcessor(2048, 1, 1);
