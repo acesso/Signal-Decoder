@@ -74,7 +74,7 @@ async function trackCreate(k, origin) {
     if (side === 'lsb') hi = c; else lo = c;
     if (hi - lo > 6000) { if (side === 'lsb') lo = hi - 6000; else hi = lo + 6000; }
   }
-  const named = side ? `${fmtRf(side === 'lsb' ? hi : lo)} ${side.toUpperCase()}` : fmtRf(Math.round((lo + hi) / 2));
+  const named = side ? `${fmtRf(side === 'lsb' ? hi : lo)} ${side.toUpperCase()}` : ['ft8', 'ft4', 'js8'].includes(type) ? fmtRf(lo) : fmtRf(Math.round((lo + hi) / 2));
   const before = new Set(tracks.map(t => t.id));
   const j = await tracksPost({ type, lo, hi, title: `${kindOf(type).n} ${named}`, origin: origin || (k.spot || k.drawn ? 'manual' : 'detected'),
                                follow: ['cw', 'data', 'unknown'].includes(type), skip: true, active: true,

@@ -45,8 +45,9 @@ them into a version section when cutting a release.
   hold-to-talk button (or Space) that keys the radio on the signal's
   carrier in its sideband (`POST /voice-tx`: the dial hops there and back,
   each step read back). Dry by default (diagnostic mode); 3 s without the
-  page's keep-alive or 2 minutes end an over; only in the Region 2 phone
-  segments. The radio's TX audio report is shown after each over.
+  page's keep-alive or 2 minutes end an over; anywhere on 40 m or 15 m
+  within reach of the receive dial, with no on-air prompt. The radio's TX
+  audio report is shown after each over.
 
 ### Fixed
 
@@ -59,6 +60,8 @@ them into a version section when cutting a release.
   300 Hz past the edge, so a voice set by its edge sounded off). A track
   made from a spot keeps the spot's carrier; from the map's signal or a
   drawn range, the carrier ~300 Hz past the voice.
+  FT8, FT4 and JS8 tracks and sub-bands read as their USB dial (the
+  bottom edge, "7.074.000 USB"), not their middle.
 
 - Bridge (S3): the dial the bridge knows came also from `FA` set commands
   going to the radio (its own and clients'), so a read-back could never

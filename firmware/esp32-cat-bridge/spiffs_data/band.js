@@ -829,7 +829,7 @@ const MIC_RATE = 16000;
 const MIC_HOW = 'The browser gives the microphone only to secure pages. Open this page as http://localhost:8080/band through a relay on this computer '
   + '(socat TCP-LISTEN:8080,fork,reuseaddr TCP:' + location.host + ':80), or in Firefox set both media.devices.insecure.enabled and '
   + 'media.getusermedia.insecure.enabled to true in about:config, then reload.';
-const talk = { stream: null, ctx: null, proc: null, ws: null, keyed: false, busy: false, gain: 1, peak: 0, keepT: 0, t0: 0, k: null, onAirOk: false };
+const talk = { stream: null, ctx: null, proc: null, ws: null, keyed: false, busy: false, gain: 1, peak: 0, keepT: 0, t0: 0, k: null };
 const talkSide = k => { const m = listenModeOf(k); return m === 'usb' || m === 'lsb' ? m : bandSide((k.lo + k.hi) / 2); };
 const talkRf = (k, side) => Math.round(listen && listen.k && (listen.what === (k.lo + k.hi) / 2) && listen.mode === side ? listen.rf : carrierFor(k, side));
 function talkPanel(el) {
@@ -927,8 +927,6 @@ function micOff() {
 async function pttDown() {
   if (talk.keyed || talk.busy || !talk.stream || !talk.k) return;
   const dry = $('tk-dry').checked, side = talkSide(talk.k), rf = talkRf(talk.k, side);
-  if (!dry && !talk.onAirOk && !confirm(`Talk ON AIR on ${fmtRf(rf)} ${side.toUpperCase()}?\n\nUnder your callsign, through the PA. Check your licence allows phone there. Release the button (or Space) to stop.`)) return;
-  if (!dry) talk.onAirOk = true;
   talk.busy = true;
   if (listen) listen.out.gain.value = 0;        // no listening to yourself (nor the mic hearing the speaker)
   talkSay(`Keying ${dry ? '(dry)' : 'on air'}…`);
@@ -1165,11 +1163,13 @@ function carrierFor(k, mode, s) {
   if (isFt(k)) return mode === 'lsb' ? k.hi : k.lo;                       // the sub-band's dial
   return mode === 'lsb' ? mid + 1500 : mid - 1500;                         // the signal heard at 1.5 kHz
 }
-// What a signal's frequency reads as: SSB at its carrier, as a radio's dial shows it (LSB: the top
-// edge, USB: the bottom; the same carrier listening and Talk use), anything else at its middle.
+// What a signal's frequency reads as, as a radio's dial shows it: SSB at its carrier (LSB: the top
+// edge, USB: the bottom; the same carrier listening and Talk use), an FT8/FT4/JS8 sub-band at its
+// USB dial (the bottom edge; not a spot), anything else at its middle.
 const ssbSide = k => { const m = listenModeOf(k); return m === 'lsb' || m === 'usb' ? m : bandSide((k.lo + k.hi) / 2); };
-const rfOf = k => k.kind === 'ssb' ? carrierFor(k, ssbSide(k)) : (k.lo + k.hi) / 2;
-const rfText = k => k.kind === 'ssb' ? `${fmtRf(rfOf(k))} ${ssbSide(k).toUpperCase()}` : fmtRf(rfOf(k));
+const dialShown = k => ['ft8', 'ft4', 'js8'].includes(k.kind) && !k.spot;
+const rfOf = k => k.kind === 'ssb' ? carrierFor(k, ssbSide(k)) : dialShown(k) ? k.lo : (k.lo + k.hi) / 2;
+const rfText = k => k.kind === 'ssb' ? `${fmtRf(rfOf(k))} ${ssbSide(k).toUpperCase()}` : dialShown(k) ? `${fmtRf(k.lo)} USB` : fmtRf(rfOf(k));
 function listenTaps(rate, mode) {              // a windowed-sinc low-pass moved up to the band's middle
   const [a, b] = BANDS[mode], f0 = (mode === 'lsb' ? -1 : 1) * (a + b) / 2, fc = (b - a) / 2 / rate;
   const re = new Float32Array(NTAP), im = new Float32Array(NTAP), M = (NTAP - 1) / 2;
@@ -1298,7 +1298,7 @@ function listenLabel() {
   if (h.dataset.key === key) return;
   h.dataset.key = key;
   if (!listen) { h.innerHTML = listenErr ? `<span class="sub">${esc(listenErr)}</span>` : ''; return; }
-  h.innerHTML = `<span class="mark lis">♪</span><button class="lt" title="Open it">${esc(listen.title)} · ${fmtRf(listen.k.kind === 'ssb' && (listen.mode === 'lsb' || listen.mode === 'usb') ? listen.rf : listen.what)}</button>` +
+  h.innerHTML = `<span class="mark lis">♪</span><button class="lt" title="Open it">${esc(listen.title)} · ${fmtRf((listen.k.kind === 'ssb' || dialShown(listen.k)) && (listen.mode === 'lsb' || listen.mode === 'usb') ? listen.rf : listen.what)}</button>` +
     (listen.slot === 's3' && !listen.k.track ? ['usb', 'lsb', 'cw', 'am'] : ['usb', 'lsb', 'cw']).map(m => `<button class="mark lm${m === listen.mode ? ' on' : ''}" data-m="${m}" title="Hear it as ${m.toUpperCase()}">${m.toUpperCase()}</button>`).join('') +
     '<button class="ls" title="Stop listening">■</button>';
 }

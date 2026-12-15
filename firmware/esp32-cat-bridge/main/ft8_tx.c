@@ -961,9 +961,8 @@ static esp_err_t tune_post(httpd_req_t *req) {
 //   {"keep":true}: the page is still there and still talking: without one for
 //     3 s the over ends (a closed tab, a lost link). 2 minutes at most.
 //   {"on":false}: un-keyed (RX0), back to USB, the dial back.
-// Only in the phone segments of IARU Region 2 (7.050-7.300, 21.150-21.450
-// MHz) and within the receive dial's span; the licence holder checks their
-// own privileges. Not while anything else transmits; automation waits.
+// The voice's 3 kHz inside 40 m or 15 m, within the receive dial's span.
+// Not while anything else transmits; automation waits.
 #define VOICE_MAX_MS   120000
 #define VOICE_KEEP_MS  3000
 static SemaphoreHandle_t s_voice_lock;
@@ -976,10 +975,8 @@ static esp_timer_handle_t s_voice_dog;
 static unsigned s_voice_ta_seq;           // the TA count when the over began: its report is the next
 
 static const char *voice_fence(uint32_t rf, bool lsb) {
-    uint32_t lo = lsb ? rf - 3000 : rf, hi = lsb ? rf : rf + 3000;
-    if (!((lo >= 7050000 && hi <= 7300000) || (lo >= 21150000 && hi <= 21450000)))
-        return "voice only in the phone segments: 7.050-7.300 or 21.150-21.450 MHz";
-    return in_reach(rf);
+    const char *e = in_reach(rf);
+    return e ? e : in_reach(lsb ? rf - 3000 : rf + 3000);   // its far edge in the band too
 }
 
 // Ends the over (under s_voice_lock): un-keyed, USB, the dial back, out of diagnostic mode.
