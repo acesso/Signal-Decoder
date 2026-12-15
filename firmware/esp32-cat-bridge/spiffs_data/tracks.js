@@ -66,11 +66,15 @@ async function trackCreate(k, origin) {
   if (DIGI.includes(type) && k.drawn) { lo = Math.round(lo / 1000) * 1000; hi = Math.max(lo + 1000, Math.round(hi / 1000) * 1000); }
   else { lo = Math.round(lo / 10) * 10; hi = Math.max(lo + 50, Math.round(hi / 10) * 10); }
   if (hi - lo > 6000) hi = lo + 6000;
-  // an SSB spot spans its whole channel, carrier to carrier - 3 kHz; a track spans the voice, which
-  // starts ~300 Hz off the carrier (carrierFor): the edge by the carrier moves in, the carrier stays
-  if (type === 'ssb' && k.spot) { if ((k.side || bandSide((lo + hi) / 2)) === 'lsb') hi -= 300; else lo += 300; }
+  // an SSB track's edge by the carrier is the carrier (as a radio's dial reads it; listening and Talk
+  // use it, and dragging it tunes): a spot's carrier, or the map's or a drawn voice's, ~300 Hz past it
   const side = type === 'ssb' ? k.side || bandSide((lo + hi) / 2) : null;
-  const named = side ? `${fmtRf(side === 'lsb' ? hi + 300 : lo - 300)} ${side.toUpperCase()}` : fmtRf(Math.round((lo + hi) / 2));
+  if (side) {
+    const c = Math.round(carrierFor({ lo: k.lo, hi: k.hi, kind: 'ssb', spot: k.spot }, side) / 10) * 10;
+    if (side === 'lsb') hi = c; else lo = c;
+    if (hi - lo > 6000) { if (side === 'lsb') lo = hi - 6000; else hi = lo + 6000; }
+  }
+  const named = side ? `${fmtRf(side === 'lsb' ? hi : lo)} ${side.toUpperCase()}` : fmtRf(Math.round((lo + hi) / 2));
   const before = new Set(tracks.map(t => t.id));
   const j = await tracksPost({ type, lo, hi, title: `${kindOf(type).n} ${named}`, origin: origin || (k.spot || k.drawn ? 'manual' : 'detected'),
                                follow: ['cw', 'data', 'unknown'].includes(type), skip: true, active: true,

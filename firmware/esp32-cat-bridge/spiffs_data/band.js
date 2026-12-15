@@ -1160,7 +1160,8 @@ function carrierFor(k, mode, s) {
   const mid = (k.lo + k.hi) / 2;
   if (isAm(mode)) return mid;                                              // the carrier
   if (mode === 'cw') return (s && s.peak_rf_hz ? s.peak_rf_hz : mid) - 700;
-  if (k.kind === 'ssb' && !k.spot) return mode === 'lsb' ? k.hi + 300 : k.lo - 300;   // the voice starts ~300 Hz off the carrier
+  if (k.kind === 'ssb' && k.track) return mode === 'lsb' ? k.hi : k.lo;  // a track's edge by the carrier is the carrier (its dial)
+  if (k.kind === 'ssb' && !k.spot) return mode === 'lsb' ? k.hi + 300 : k.lo - 300;   // the map's: the voice starts ~300 Hz off it
   if (isFt(k)) return mode === 'lsb' ? k.hi : k.lo;                       // the sub-band's dial
   return mode === 'lsb' ? mid + 1500 : mid - 1500;                         // the signal heard at 1.5 kHz
 }

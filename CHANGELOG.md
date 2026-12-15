@@ -54,8 +54,11 @@ them into a version section when cutting a release.
   dial reads. Spots, tracks, the map's signals, the list and the listening
   bar now show an SSB signal at its carrier with its sideband (LSB: the top
   edge, USB: the bottom), the carrier listening and Talk use; other kinds
-  keep their middle. A track made from an SSB spot keeps the spot's carrier
-  (it was 300 Hz off).
+  keep their middle. An SSB track's edge by the carrier is now the carrier
+  itself: setting or dragging it to 7.065.000 hears 7.065.000 (it heard
+  300 Hz past the edge, so a voice set by its edge sounded off). A track
+  made from a spot keeps the spot's carrier; from the map's signal or a
+  drawn range, the carrier ~300 Hz past the voice.
 
 - Bridge (S3): the dial the bridge knows came also from `FA` set commands
   going to the radio (its own and clients'), so a read-back could never
