@@ -400,11 +400,11 @@ function tracksOv(ctx) {
     const x0 = xOf(lo - vfo), x1 = Math.max(x0 + 2, xOf(hi - vfo));
     if (x1 < 0 || x0 > W) continue;
     const c = kindOf(t.type).c, open = t.id === openId;
-    ctx.globalAlpha = open ? 0.16 : 0.08; ctx.fillStyle = c; ctx.fillRect(x0, 0, x1 - x0, ROWS);
+    ctx.globalAlpha = open ? 0.16 : 0.08; ctx.fillStyle = c; ctx.fillRect(x0, 0, x1 - x0, WH);
     ctx.globalAlpha = 1; ctx.strokeStyle = c; ctx.lineWidth = open ? 2 : 1;
-    ctx.beginPath(); ctx.moveTo(Math.round(x0) + .5, 0); ctx.lineTo(Math.round(x0) + .5, ROWS);
-    ctx.moveTo(Math.round(x1) - .5, 0); ctx.lineTo(Math.round(x1) - .5, ROWS); ctx.stroke();
-    if (open) for (const x of [x0, x1]) { ctx.fillStyle = c; ctx.fillRect(x - 3, ROWS / 2 - 14, 6, 28); }
+    ctx.beginPath(); ctx.moveTo(Math.round(x0) + .5, 0); ctx.lineTo(Math.round(x0) + .5, WH);
+    ctx.moveTo(Math.round(x1) - .5, 0); ctx.lineTo(Math.round(x1) - .5, WH); ctx.stroke();
+    if (open) for (const x of [x0, x1]) { ctx.fillStyle = c; ctx.fillRect(x - 3, WH / 2 - 14, 6, 28); }
     const label = t.title, w = ctx.measureText(label).width + 8;
     const lx = Math.max(0, Math.min(W - w, x0));
     ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(lx, 2, w, 15);
@@ -412,10 +412,10 @@ function tracksOv(ctx) {
   }
   if (tDraw && tDraw.x1 !== undefined) {
     const a = Math.min(tDraw.x0, tDraw.x1), b = Math.max(tDraw.x0, tDraw.x1);
-    ctx.fillStyle = 'rgba(255,255,255,.12)'; ctx.fillRect(a, 0, b - a, ROWS);
-    ctx.strokeStyle = '#fff'; ctx.setLineDash([4, 4]); ctx.strokeRect(a + .5, .5, b - a - 1, ROWS - 1); ctx.setLineDash([]);
+    ctx.fillStyle = 'rgba(255,255,255,.12)'; ctx.fillRect(a, 0, b - a, WH);
+    ctx.strokeStyle = '#fff'; ctx.setLineDash([4, 4]); ctx.strokeRect(a + .5, .5, b - a - 1, WH - 1); ctx.setLineDash([]);
     const lo = vfo + offAt(a), hi = vfo + offAt(b);
-    ctx.fillStyle = '#fff'; ctx.fillText(`${fmtRf(lo)} – ${fmtRf(hi)} · ${fmtW(hi - lo)}${hi - lo > 6000 ? ' (6 kHz at most)' : ''}`, a + 4, ROWS - 8);
+    ctx.fillStyle = '#fff'; ctx.fillText(`${fmtRf(lo)} – ${fmtRf(hi)} · ${fmtW(hi - lo)}${hi - lo > 6000 ? ' (6 kHz at most)' : ''}`, a + 4, WH - 8);
   }
 }
 const wfX = e => (e.clientX - wfEl.getBoundingClientRect().left) * W / wfEl.clientWidth;

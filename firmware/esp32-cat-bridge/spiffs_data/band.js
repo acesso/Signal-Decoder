@@ -13,7 +13,8 @@
 'use strict';
 const $ = id => document.getElementById(id);
 const NB = 4096, BIN = 96000 / NB, EDGE = 48000;
-const ROWS = 440;                               // rows kept = the waterfall's height
+const ROWS = 1200;                              // rows kept: the tallest waterfall
+let WH = 440;                                   // rows shown: the waterfall's height (px), down to the window's bottom
 const KINDS = {
   ft8:     { c: '#6ea2ff', n: 'FT8' },
   ft4:     { c: '#4fc3d9', n: 'FT4' },
@@ -106,10 +107,19 @@ function binRange(lo, span, w, a0, a1) {                                   // pi
     a1[x] = Math.max(a0[x] + 1, Math.min(NB, b1));
   }
 }
+function wfHeight() {                       // the waterfall down to the window's bottom, the card's hint under it
+  const wf = canv.wf.getBoundingClientRect(), card = $('viewcard').getBoundingClientRect();
+  const below = card.bottom - wf.bottom + 10;
+  const doc = wf.top + scrollY;                                      // from the page's top; a card too far down fits the window
+  const top = doc + below + 240 <= innerHeight ? doc : wf.top - card.top + 8;
+  return Math.max(240, Math.min(ROWS, Math.floor(innerHeight - top - below)));
+}
 function layout() {
   W = Math.max(200, Math.round(canv.wf.clientWidth));
-  canv.wf.width = W; canv.wf.height = ROWS;
-  canv.ov.width = W; canv.ov.height = ROWS;
+  WH = wfHeight();
+  canv.wf.style.height = canv.ov.style.height = WH + 'px';
+  canv.wf.width = W; canv.wf.height = WH;
+  canv.ov.width = W; canv.ov.height = WH;
   for (const c of [canv.top, canv.spec]) { c.width = Math.round(c.clientWidth * dpr()); c.height = Math.round(c.clientHeight * dpr()); }
   px0 = new Int32Array(W); px1 = new Int32Array(W);
   zx0 = new Int32Array(W); zx1 = new Int32Array(W);
@@ -168,16 +178,16 @@ function blackRow(img, y) { for (let x = 0; x < W; x++) img.data[(y * W + x) * 4
 function redrawWf() {
   if (wfGl()) { glDraw(); resLabel(); return; }
   const ctx = canv.wf.getContext('2d');
-  const img = ctx.createImageData(W, ROWS);
-  for (let y = 0; y < ROWS; y++) wfRow(img, y);
+  const img = ctx.createImageData(W, WH);
+  for (let y = 0; y < WH; y++) wfRow(img, y);
   ctx.putImageData(img, 0, 0);
   resLabel();
 }
 function addRows(k) {                                                      // k new rows at the top
   if (wfGl()) return glDraw();
   const ctx = canv.wf.getContext('2d');
-  k = Math.min(k, ROWS);
-  if (k < ROWS) ctx.drawImage(canv.wf, 0, 0, W, ROWS - k, 0, k, W, ROWS - k);
+  k = Math.min(k, WH);
+  if (k < WH) ctx.drawImage(canv.wf, 0, 0, W, WH - k, 0, k, W, WH - k);
   const img = ctx.createImageData(W, k);
   for (let y = 0; y < k; y++) wfRow(img, y);
   ctx.putImageData(img, 0, 0);
@@ -201,11 +211,11 @@ in vec2 p; void main() { gl_Position = vec4(p, 0.0, 1.0); }`;
 const GL_FS = `#version 300 es
 precision highp float; precision highp int; precision highp usampler2D;
 uniform usampler2D rt; uniform sampler2D pal;
-uniform int head, n, rows, nb, clampB;
+uniform int head, n, rows, vh, nb, clampB;
 uniform float lo, span, w, base, binHz;
 out vec4 o;
 void main() {
-  int y = rows - 1 - int(gl_FragCoord.y), x = int(gl_FragCoord.x);
+  int y = vh - 1 - int(gl_FragCoord.y), x = int(gl_FragCoord.x);
   if (y >= n) { o = vec4(0.0, 0.0, 0.0, 1.0); return; }
   int r = (head - y + rows) % rows;
   int b0 = int(floor((lo + float(x) / w * span + base) / binHz)), b1 = int(floor((lo + float(x + 1) / w * span + base) / binHz));
@@ -244,7 +254,7 @@ function glInit() {
   if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
   gl.useProgram(p);
   const u = {};
-  for (const k of ['rt', 'pal', 'head', 'n', 'rows', 'nb', 'clampB', 'lo', 'span', 'w', 'base', 'binHz']) u[k] = gl.getUniformLocation(p, k);
+  for (const k of ['rt', 'pal', 'head', 'n', 'rows', 'vh', 'nb', 'clampB', 'lo', 'span', 'w', 'base', 'binHz']) u[k] = gl.getUniformLocation(p, k);
   glP = u;
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);   // one triangle covers it
@@ -286,9 +296,10 @@ function glDraw() {
   }
   gl.activeTexture(gl.TEXTURE1); glRows(glTex.ring, ring, NB, ringHead, ringW, 'ring');
   gl.activeTexture(gl.TEXTURE2); glRows(glTex.zring, zring, ZB, z ? zoom.head : -1, zringW, 'zring');
-  gl.viewport(0, 0, W, ROWS);
+  gl.viewport(0, 0, W, WH);
   gl.uniform1i(u.rt, z ? 2 : 1);
   gl.uniform1i(u.rows, ROWS);
+  gl.uniform1i(u.vh, WH);
   gl.uniform1i(u.head, z ? zoom.head : ringHead);
   gl.uniform1i(u.n, z ? zoom.n : ringN);
   gl.uniform1i(u.nb, z ? ZB : NB);
@@ -487,13 +498,13 @@ function roundRect(ctx, x, y, w, h, r) {
 let hoverId = null;
 function drawOv() {
   const ctx = canv.ov.getContext('2d');
-  ctx.clearRect(0, 0, W, ROWS);
+  ctx.clearRect(0, 0, W, WH);
   const band = (lo, hi, col, fill) => {
     const x0 = xOf(lo - vfo), x1 = Math.max(x0 + 2, xOf(hi - vfo));
-    if (fill) { ctx.fillStyle = fill; ctx.fillRect(x0, 0, x1 - x0, ROWS); }
+    if (fill) { ctx.fillStyle = fill; ctx.fillRect(x0, 0, x1 - x0, WH); }
     ctx.strokeStyle = col; ctx.lineWidth = 1; ctx.setLineDash([4, 4]);
-    ctx.beginPath(); ctx.moveTo(Math.round(x0) - .5, 0); ctx.lineTo(Math.round(x0) - .5, ROWS);
-    ctx.moveTo(Math.round(x1) + .5, 0); ctx.lineTo(Math.round(x1) + .5, ROWS); ctx.stroke(); ctx.setLineDash([]);
+    ctx.beginPath(); ctx.moveTo(Math.round(x0) - .5, 0); ctx.lineTo(Math.round(x0) - .5, WH);
+    ctx.moveTo(Math.round(x1) + .5, 0); ctx.lineTo(Math.round(x1) + .5, WH); ctx.stroke(); ctx.setLineDash([]);
   };
   const h = hoverId && known.get(hoverId);
   if (h && (!sel || sel.id !== h.id)) band(h.lo, h.hi, 'rgba(255,255,255,.45)');
@@ -1445,7 +1456,10 @@ $('kinds').onclick = e => {
   c.classList.toggle('off', !shown.has(k));
   drawTop(); drawList(); saveSettings();
 };
-addEventListener('resize', () => { layout(); redrawWf(); drawSpec(); drawTop(); drawOv(); });
+const relayout = () => { layout(); redrawWf(); drawSpec(); drawTop(); drawOv(); };
+addEventListener('resize', relayout);
+// the header and the panels above grow as they fill: the waterfall's bottom follows (stable: its own height changes nothing above it)
+addEventListener('load', () => new ResizeObserver(() => { if (wfHeight() !== WH) relayout(); }).observe(document.body));
 
 // after tracks.js and engines.js have loaded (they hook into the drawing and the panel)
 addEventListener('DOMContentLoaded', () => {

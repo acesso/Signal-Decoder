@@ -23,6 +23,8 @@ them into a version section when cutting a release.
   Clients that set nothing (the web app) follow `/iq-config` as before. A
   passband without a client costs nothing (DSP load 22 % idle, was 31 %);
   two cost 44 %, the second's filter in PSRAM.
+- Bridge (S3): the `/band` waterfall reaches the window's bottom (240 to
+  1200 rows; was 440 rows), and follows window resizes and panel moves.
 
 ### Added
 
