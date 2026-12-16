@@ -45,6 +45,7 @@
 #include "bridge_settings.h"
 #include "iq_dsp.h"
 #include "ws_server.h"
+#include "json_flag.h"
 
 static const char *TAG = "audio_s3";
 
@@ -460,7 +461,7 @@ static esp_err_t iq_tone_post(httpd_req_t *req) {
     int hz = atomic_load(&s_iqt_hz), milli = atomic_load(&s_iqt_milli) > 0 ? atomic_load(&s_iqt_milli) : 100;
     if ((v = strstr(body, "\"hz\"")) && (v = strchr(v, ':'))) hz = atoi(v + 1);
     if ((v = strstr(body, "\"amp\"")) && (v = strchr(v, ':'))) milli = (int)lrintf(strtof(v + 1, NULL) * 1000.0f);
-    if (strstr(body, "\"on\":false")) milli = 0;
+    if (json_flag(body, "on") == 0) milli = 0;
     hz = hz < -23000 ? -23000 : hz > 23000 ? 23000 : hz;
     milli = milli < 0 ? 0 : milli > 1000 ? 1000 : milli;
     atomic_store(&s_iqt_hz, hz);
@@ -489,8 +490,8 @@ static esp_err_t dac_level_post(httpd_req_t *req) {
         atomic_store(&s_dac_db, db);
         bridge_settings_set_dac_level_db((int8_t)db);
     }
-    if (strstr(body, "\"muted\":true")) atomic_store(&s_dac_muted, true);
-    else if (strstr(body, "\"muted\":false")) atomic_store(&s_dac_muted, false);
+    if (json_flag(body, "muted") == 1) atomic_store(&s_dac_muted, true);
+    else if (json_flag(body, "muted") == 0) atomic_store(&s_dac_muted, false);
     if (s_started) gpio_set_level(S3_DAC_XSMT_PIN, atomic_load(&s_dac_muted) ? 0 : 1);
     return dac_level_get(req);
 }

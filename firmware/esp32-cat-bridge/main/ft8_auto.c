@@ -26,6 +26,7 @@
 #include "time_sync.h"
 #include "tx_control.h"
 #include "ws_server.h"
+#include "json_flag.h"
 
 static const char *TAG = "ft8_auto";
 
@@ -375,8 +376,8 @@ static esp_err_t auto_post(httpd_req_t *req) {
     httpd_req_recv(req, body, req->content_len < sizeof(body) - 1 ? req->content_len : sizeof(body) - 1);
     int v;
     bool sched_set = false;
-    if (strstr(body, "\"schedule\":true")) { s_sched = true; sched_set = true; }
-    else if (strstr(body, "\"schedule\":false")) { s_sched = false; sched_set = true; }
+    if (json_flag(body, "schedule") == 1) { s_sched = true; sched_set = true; }
+    else if (json_flag(body, "schedule") == 0) { s_sched = false; sched_set = true; }
     if (sched_set) bridge_settings_set_str(NVS_SCHED, s_sched ? "1" : "0");
     if (json_int(body, "cq_every_min", &v)) {
         if (v < 0 || v > 60) return send_error(req, "400 Bad Request", "cq_every_min is 0-60");
@@ -426,11 +427,11 @@ static esp_err_t auto_post(httpd_req_t *req) {
         ESP_LOGI(TAG, "answering %s by hand at %lld", them, (long long)w);
         return auto_get(req);
     }
-    if (strstr(body, "\"on\":false")) {
+    if (json_flag(body, "on") == 0) {
         stop("stopped by hand");
         return auto_get(req);
     }
-    if (!strstr(body, "\"on\":true")) return auto_get(req);
+    if (json_flag(body, "on") != 1) return auto_get(req);
     if (s_on) return send_error(req, "409 Conflict", "already on");
 
     char w[12];
@@ -444,7 +445,7 @@ static esp_err_t auto_post(httpd_req_t *req) {
     }
     bool cq_even = s_cq_even;
     if (json_word(body, "cq", w, sizeof(w))) cq_even = strcmp(w, "odd") != 0;
-    bool dry = !strstr(body, "\"dry\":false");  // dry unless asked otherwise
+    bool dry = json_flag(body, "dry") != 0;  // dry unless asked otherwise
 
     cat_bridge_write((const uint8_t *)"FA;MD;", 6);  // the dial and mode, fresh
     vTaskDelay(pdMS_TO_TICKS(300));

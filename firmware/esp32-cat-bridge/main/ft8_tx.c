@@ -30,6 +30,7 @@
 #include "time_sync.h"
 #include "tx_control.h"
 #include "ws_server.h"
+#include "json_flag.h"
 
 static const char *TAG = "ft8_tx";
 
@@ -794,7 +795,7 @@ void ft8_tx_locator(char *grid) { strlcpy(grid, s_grid, 7); }
 static esp_err_t tx_post(httpd_req_t *req) {
     char body[256] = { 0 };
     httpd_req_recv(req, body, req->content_len < sizeof(body) - 1 ? req->content_len : sizeof(body) - 1);
-    if (strstr(body, "\"stop\":true")) {
+    if (json_flag(body, "stop") == 1) {
         ft8_tx_stop();
         return tx_get(req);
     }
@@ -805,7 +806,7 @@ static esp_err_t tx_post(httpd_req_t *req) {
     json_str(body, "parity", parity, sizeof(parity));
     const char *h = strstr(body, "\"hz\"");
     int hz = h && (h = strchr(h, ':')) ? atoi(h + 1) : 1500;
-    bool dry = !strstr(body, "\"dry\":false");  // dry unless asked otherwise
+    bool dry = json_flag(body, "dry") != 0;  // dry unless asked otherwise
 
     // The radio's dial and mode, fresh.
     cat("FA;MD;");
@@ -1078,17 +1079,17 @@ static esp_err_t voice_post(httpd_req_t *req) {
     httpd_req_recv(req, body, req->content_len < sizeof(body) - 1 ? req->content_len : sizeof(body) - 1);
     const char *err = NULL;
     xSemaphoreTake(s_voice_lock, portMAX_DELAY);
-    if (strstr(body, "\"on\":false")) voice_off_locked("released");
-    else if (strstr(body, "\"keep\":true")) {
+    if (json_flag(body, "on") == 0) voice_off_locked("released");
+    else if (json_flag(body, "keep") == 1) {
         if (atomic_load(&s_voice_on)) s_voice_keep_us = esp_timer_get_time();
         else err = s_voice_end[0] ? s_voice_end : "not talking";
-    } else if (strstr(body, "\"on\":true")) {
+    } else if (json_flag(body, "on") == 1) {
         const char *p = strstr(body, "\"rf_hz\"");
         uint32_t rf = p && (p = strchr(p, ':')) ? (uint32_t)strtoul(p + 1, NULL, 10) : 0;
         char side[8] = "";
         json_str(body, "side", side, sizeof(side));
         if (!rf || (strcmp(side, "LSB") && strcmp(side, "USB"))) err = "send rf_hz and side (lsb or usb)";
-        else err = voice_on(rf, !strcmp(side, "LSB"), !strstr(body, "\"dry\":false"));
+        else err = voice_on(rf, !strcmp(side, "LSB"), json_flag(body, "dry") != 0);
     } else err = "send on, keep or on:false";
     xSemaphoreGive(s_voice_lock);
     if (err) return send_error(req, "409 Conflict", err);

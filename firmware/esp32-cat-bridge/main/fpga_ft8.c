@@ -21,6 +21,7 @@
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "ws_server.h"
+#include "json_flag.h"
 
 static const char *TAG = "fpga_ft8";
 
@@ -660,14 +661,14 @@ static esp_err_t status_post(httpd_req_t *req) {
     s_align_ms = json_num(body, "align_ms", s_align_ms);
     s_target = (int)json_num(body, "target", s_target);
     // the lock: {"lock":true} holds the FT8 dial where it is now, {"lock_hz":N} at N, {"lock":false} off
-    if (strstr(body, "\"lock\":false")) s_lock_hz = 0;
-    else if (strstr(body, "\"lock\":true")) {
+    if (json_flag(body, "lock") == 0) s_lock_hz = 0;
+    else if (json_flag(body, "lock") == 1) {
         uint32_t vfo = fpga_link_vfo_hz();
         if (!vfo) return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "no VFO (CAT or manual) to lock to");
         s_lock_hz = vfo + (uint32_t)s_eff_offset_hz;
     }
-    if (strstr(body, "\"iq_swap\":true")) s_iq_swap = true;
-    else if (strstr(body, "\"iq_swap\":false")) s_iq_swap = false;
+    if (json_flag(body, "iq_swap") == 1) s_iq_swap = true;
+    else if (json_flag(body, "iq_swap") == 0) s_iq_swap = false;
     wr_control();
     float lk = json_num(body, "lock_hz", -1);
     if (lk >= 1000000 && lk <= 30000000) s_lock_hz = (uint32_t)lk;

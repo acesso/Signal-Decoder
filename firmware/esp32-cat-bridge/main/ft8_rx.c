@@ -33,6 +33,7 @@
 #include "psk_report.h"
 #include "time_sync.h"
 #include "ws_server.h"
+#include "json_flag.h"
 
 static const char *TAG = "ft8_rx";
 
@@ -1277,8 +1278,8 @@ static esp_err_t rx_post(httpd_req_t *req) {
     httpd_req_recv(req, body, req->content_len < sizeof(body) - 1 ? req->content_len : sizeof(body) - 1);
     bool on = s_rx_on;
     bool any = false;
-    if (strstr(body, "\"on\":true")) { on = true; any = true; }
-    else if (strstr(body, "\"on\":false")) { on = false; any = true; }
+    if (json_flag(body, "on") == 1) { on = true; any = true; }
+    else if (json_flag(body, "on") == 0) { on = false; any = true; }
     for (int i = 0; i < 3; i++) {
         char pat[32];
         snprintf(pat, sizeof(pat), "\"source\":\"%s\"", SRC_NAMES[i]);
@@ -1288,8 +1289,8 @@ static esp_err_t rx_post(httpd_req_t *req) {
             any = true;
         }
     }
-    if (strstr(body, "\"deep\":true") || strstr(body, "\"deep\":false")) {
-        s_deep = strstr(body, "\"deep\":true") != NULL;
+    if (json_flag(body, "deep") >= 0) {
+        s_deep = json_flag(body, "deep") == 1;
         bridge_settings_set_str(NVS_RX_DEEP, s_deep ? "1" : "0");
         any = true;
     }

@@ -24,6 +24,7 @@
 #include "bridge_state.h"
 #include "ft8_tx.h"
 #include "ws_server.h"
+#include "json_flag.h"
 
 static const char *TAG = "psk_report";
 
@@ -367,7 +368,7 @@ static bool json_str(const char *body, const char *key, char *out, size_t cap) {
 static esp_err_t psk_post(httpd_req_t *req) {
     char body[160] = { 0 };
     httpd_req_recv(req, body, req->content_len < sizeof(body) - 1 ? req->content_len : sizeof(body) - 1);
-    if (strstr(body, "\"test\":true")) {
+    if (json_flag(body, "test") == 1) {
         // The queue as it is, with templates, to the test listener; nothing consumed.
         xSemaphoreTake(s_lock, portMAX_DELAY);
         int taken = 0;
@@ -395,8 +396,8 @@ static esp_err_t psk_post(httpd_req_t *req) {
         xSemaphoreGive(s_lock);
         bridge_settings_set_str(NVS_ANT, s_ant);
     }
-    if (strstr(body, "\"on\":true")) { if (!s_on) s_first_after = now_s() + 60; s_on = true; }
-    else if (strstr(body, "\"on\":false")) { s_on = false; xSemaphoreTake(s_lock, portMAX_DELAY); s_queued = 0; xSemaphoreGive(s_lock); }
+    if (json_flag(body, "on") == 1) { if (!s_on) s_first_after = now_s() + 60; s_on = true; }
+    else if (json_flag(body, "on") == 0) { s_on = false; xSemaphoreTake(s_lock, portMAX_DELAY); s_queued = 0; xSemaphoreGive(s_lock); }
     bridge_settings_set_str(NVS_ON, s_on ? "1" : "0");
     return psk_get(req);
 }

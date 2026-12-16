@@ -20,6 +20,7 @@
 #include "freertos/task.h"
 #include "ft8_deep.h"
 #include "ws_server.h"
+#include "json_flag.h"
 
 static const char *TAG = "fpga_demod";
 
@@ -392,8 +393,8 @@ static esp_err_t dm_get(httpd_req_t *req) {
 static esp_err_t dm_post(httpd_req_t *req) {
     char body[48] = { 0 };
     if (httpd_req_recv(req, body, sizeof(body) - 1) <= 0) return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "body");
-    if (strstr(body, "\"use\":false")) atomic_store(&s_use, false);
-    else if (strstr(body, "\"use\":true")) atomic_store(&s_use, true);
+    if (json_flag(body, "use") == 0) atomic_store(&s_use, false);
+    else if (json_flag(body, "use") == 1) atomic_store(&s_use, true);
     bridge_settings_set_str(NVS_USE, atomic_load(&s_use) ? "1" : "0");
     return dm_get(req);
 }

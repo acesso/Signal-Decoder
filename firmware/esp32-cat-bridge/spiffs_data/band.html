@@ -200,6 +200,11 @@ body.pdragging .zone-b:empty { display: flex; }
 .res { font-size: 12px; color: var(--fg2); font-variant-numeric: tabular-nums; }
 .talk .row-btns { align-items: center; margin-bottom: 6px; }
 button.ptt { min-width: 9em; font-weight: 700; }
+.tk-side { display: inline-flex; margin-left: 8px; }
+.tk-side button { border-radius: 0; padding: 2px 10px; }
+.tk-side button:first-child { border-radius: 6px 0 0 6px; }
+.tk-side button:last-child { border-radius: 0 6px 6px 0; border-left: 0; }
+.tk-side button.on { background: var(--mark); border-color: var(--mark); color: #fff; }
 button.ptt.on { background: var(--bad); border-color: var(--bad); color: #fff; }
 button.ptt.on.dry { background: var(--warn); border-color: var(--warn); }
 .talk meter { width: 8em; }

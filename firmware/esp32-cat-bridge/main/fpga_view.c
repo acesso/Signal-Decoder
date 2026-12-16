@@ -31,6 +31,7 @@
 #include "time_sync.h"
 #include "wifi_net.h"
 #include "ws_server.h"
+#include "json_flag.h"
 
 static const char *TAG = "fpga_view";
 
@@ -1100,7 +1101,7 @@ static esp_err_t view_post(httpd_req_t *req) {
     int len = httpd_req_recv(req, body, sizeof(body) - 1);
     if (len <= 0) return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "body");
     int key = (int)json_num(body, "key", 0);
-    bool held = strstr(body, "\"long\":true") != NULL;
+    bool held = json_flag(body, "long") == 1;
     if (key >= 1 && key <= 4) atomic_fetch_or(&s_http_keys, (key == 4 || !held ? 1 : 16) << (key - 1));
     xSemaphoreTake(s_lock, portMAX_DELAY);
     int old = s_view;

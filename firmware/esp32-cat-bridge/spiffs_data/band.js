@@ -829,14 +829,24 @@ const MIC_RATE = 16000;
 const MIC_HOW = 'The browser gives the microphone only to secure pages. Open this page as http://localhost:8080/band through a relay on this computer '
   + '(socat TCP-LISTEN:8080,fork,reuseaddr TCP:' + location.host + ':80), or in Firefox set both media.devices.insecure.enabled and '
   + 'media.getusermedia.insecure.enabled to true in about:config, then reload.';
-const talk = { stream: null, ctx: null, proc: null, ws: null, keyed: false, busy: false, gain: 1, peak: 0, keepT: 0, t0: 0, k: null };
-const talkSide = k => { const m = listenModeOf(k); return m === 'usb' || m === 'lsb' ? m : bandSide((k.lo + k.hi) / 2); };
+const talk = { stream: null, ctx: null, proc: null, ws: null, keyed: false, busy: false, gain: 1, peak: 0, keepT: 0, t0: 0, k: null,
+               pick: null };                                // { what, side }: the sideband last chosen for a signal (Talk or listening)
+const isSb = m => m === 'usb' || m === 'lsb';
+// The sideband a voice goes out on: the one last chosen for this signal (here or by listening to it), else as it is
+// heard now, else a track's own, else the band's (LSB below 10 MHz). What is heard is what is sent.
+const talkSide = k => {
+  const mid = (k.lo + k.hi) / 2;
+  if (talk.pick && talk.pick.what === mid) return talk.pick.side;
+  if (listen && listen.what === mid && isSb(listen.mode)) return listen.mode;
+  const m = listenModeOf(k); return isSb(m) ? m : k.side || bandSide(mid);
+};
 const talkRf = (k, side) => Math.round(listen && listen.k && (listen.what === (k.lo + k.hi) / 2) && listen.mode === side ? listen.rf : carrierFor(k, side));
 function talkPanel(el) {
   const k = selInfo();
   talk.k = k;
-  const side = talkSide(k), rf = talkRf(k, side);
-  el.innerHTML = `<div class="sub">Your voice on ${fmtRf(rf)} ${side.toUpperCase()} (the carrier this signal is heard on), from this computer's microphone. Hold the button or Space to talk.</div>
+  el.innerHTML = `<div class="row-btns"><span id="tk-on"></span>
+      <span class="tk-side" title="The sideband: heard and sent on it"><button data-s="usb">USB</button><button data-s="lsb">LSB</button></span></div>
+    <div class="sub">On this signal's carrier in that sideband, from this computer's microphone. Hold the button or Space to talk.</div>
     <div class="row-btns"><button id="tk-mic">Microphone on</button>
       <label title="The radio's diagnostic mode: the whole TX path, no RF"><input type="checkbox" id="tk-dry" checked> Dry run</label>
       <button id="tk-tune" title="TUNE on this carrier for the antenna tuner (5 s, on air)">TUNE here</button></div>
@@ -844,6 +854,8 @@ function talkPanel(el) {
       <meter id="tk-lvl" min="0" max="1" low="0.5" high="0.85" optimum="0.3" value="0" title="The microphone's level, after the gain"></meter>
       <label title="The microphone's gain here (the radio's own TX audio report after each over says what reached it)">Gain <input type="range" id="tk-gain" min="-20" max="20" value="0" style="width:6em"></label></div>
     <div class="st" id="tk-st"></div>`;
+  el.querySelector('.tk-side').onclick = e => { const b = e.target.closest('button'); if (b && !talk.keyed && !talk.busy) talkPick(b.dataset.s); };
+  talkWhere();
   $('tk-mic').onclick = () => talk.stream ? micOff() : micOn().catch(e => talkSay(`<span class="bad">${esc(e.message)}</span>`));
   $('tk-tune').onclick = () => tuneNow(talkRf(talk.k, talkSide(talk.k)), $('tk-st'), $('tk-tune'));
   $('tk-gain').value = Math.round(20 * Math.log10(talk.gain));
@@ -853,8 +865,26 @@ function talkPanel(el) {
   ptt.onpointerup = ptt.onpointercancel = () => pttUp();
   talkButtons();
 }
+// a sideband chosen in Talk: kept for the signal (a track saves it), and the listening switched to it
+function talkPick(side) {
+  const k = talk.k;
+  if (!k) return;
+  const mid = (k.lo + k.hi) / 2;
+  listenKeep(k, side);
+  if (listen && listen.what === mid && listen.mode !== side) listenStart(listen.slot, listen.k, side);
+  else if ($('p-mode')) $('p-mode').value = side;             // heard that way when listening starts
+}
+// the carrier and sideband the voice goes out on, and the side buttons
+function talkWhere() {
+  const k = talk.k, on = $('tk-on');
+  if (!k || !on) return;
+  const side = talkSide(k);
+  on.innerHTML = `Your voice on <b>${fmtRf(talkRf(k, side))} ${side.toUpperCase()}</b>`;
+  for (const b of document.querySelectorAll('.tk-side button')) { b.classList.toggle('on', b.dataset.s === side); b.disabled = talk.keyed || talk.busy; }
+}
 const talkSay = h => { if ($('tk-st')) $('tk-st').innerHTML = h; };
 function talkButtons() {
+  talkWhere();
   if ($('tk-mic')) $('tk-mic').textContent = talk.stream ? 'Microphone off' : 'Microphone on';
   const p = $('tk-ptt');
   if (!p) return;
@@ -1149,7 +1179,8 @@ const BANDS = { usb: [250, 2900], lsb: [250, 2900], cw: [450, 950], am: [-5000, 
 let listen = null, listenErr = '', vol = 0.6;
 const modeFor = k => isAm(k.kind) ? 'am' : k.kind === 'ssb' ? (k.side || bandSide((k.lo + k.hi) / 2)) : (k.kind === 'cw' || k.kind === 'carrier') ? 'cw' : 'usb';
 const listenModeOf = k => k.track && (trackById(k.track.id) || k.track).listen || modeFor(k);   // a track's own, else by its type
-function listenKeep(k, mode) {                     // a track remembers how it is heard (on the bridge)
+function listenKeep(k, mode) {                     // a track remembers how it is heard (on the bridge); Talk sends on it
+  if (k && k.kind === 'ssb' && isSb(mode)) { talk.pick = { what: (k.lo + k.hi) / 2, side: mode }; talkWhere(); }
   const t = k && k.track && trackById(k.track.id);
   if (t && (t.listen || '') !== mode) tracksPost({ id: t.id, listen: mode });
 }
@@ -1217,6 +1248,7 @@ async function listenStart(slot, k, mode) {
              ua: new Float32Array(16), phase: 0, env: 1e-4, next: null, playAt: 0, gen: 0,
              car: 0, fill: NTAP, quiet: 0 };              // AM: its carrier's level; the band-pass's start, muted
   listenLabel(); renderCards();                              // the cards' ♪ / ■ at once
+  if (isSb(mode) && k.kind === 'ssb') { talk.pick = { what: (k.lo + k.hi) / 2, side: mode }; talkWhere(); }   // Talk sends on the side heard
   if (slot === 's3') listenS3(listen, Math.round((k.lo + k.hi) / 2 - vfo));
   else listenPoll(listen);
 }

@@ -48,8 +48,18 @@ them into a version section when cutting a release.
   page's keep-alive or 2 minutes end an over; anywhere on 40 m or 15 m
   within reach of the receive dial, with no on-air prompt. The radio's TX
   audio report is shown after each over.
+- Bridge (S3): Talk has USB and LSB buttons. The voice goes out on the
+  sideband last chosen for the signal, there or by listening to it (the
+  Listen menu, the listening bar), so what is heard is what is sent; the
+  carrier moves with it (an SSB track: its top edge on LSB, its bottom on
+  USB). Before, Talk took a spot's side from the band only.
 
 ### Fixed
+
+- Bridge (S3): the POST handlers read true/false only when written without
+  spaces (`"on":true`): `{"on": true}` from a script was refused or taken
+  as absent (`"dry": false` stayed dry). They now take any spacing
+  (`main/json_flag.h`).
 
 - Bridge (S3): `/band` showed SSB signals at their middle, which no radio
   dial reads. Spots, tracks, the map's signals, the list and the listening
