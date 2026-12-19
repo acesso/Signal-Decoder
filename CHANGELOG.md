@@ -56,6 +56,14 @@ them into a version section when cutting a release.
 
 ### Fixed
 
+- Bridge (S3): automation did not answer a reply that only the deep
+  decoder found (a third of the messages, seconds after the quick ones).
+  A window's late messages were merged into the next window's decision,
+  which picks a transmission in the sender's own half of the minute, so
+  the sequencer skipped them; the QSO went on calling as if unanswered
+  (PT7BI's report sent twice, never answered). They are now kept per half
+  of the minute and merged 30 s on, where the reply can go out.
+
 - Bridge (S3): the POST handlers read true/false only when written without
   spaces (`"on":true`): `{"on": true}` from a script was refused or taken
   as absent (`"dry": false` stayed dry). They now take any spacing

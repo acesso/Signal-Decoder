@@ -181,6 +181,26 @@ static void test_answer_by_hand(void) {
     CHECK(!strcmp(t, "ZS6ABC PU7FTW 73") && lg && q.rst_rcvd == -14 && q.rst_sent == -13, "73, logged: %s %d", t, lg);
 }
 
+// The reply found late (the deep decoder, seconds into the next window): ft8_auto merges window L's late
+// messages into window L+30's decodes, the same half as the sender, which decides the TX in L+45.
+static void test_late_reply(void) {
+    printf("run: a reply the deep decoder found late, answered 30 s on\n");
+    seq_cfg_t cfg = CFG;
+    cfg.cq_every_s = 600;
+    seq_t s; seq_qso_t q; bool lg;
+    char tx[36];
+    seq_init(&s, &cfg);
+    step(&s, T0 - 15, NULL, 0, &q, &lg);
+    CHECK(seq_answer(&s, "PT7BI", "HI21", -5, T0 + 15, tx), "answer");      // ours at T0+15 (odd)
+    // T0+30 (even): their -09, found late: the quick decode has nothing, so we call again at T0+45
+    CHECK(!strcmp(step(&s, T0 + 30, NULL, 0, &q, &lg), "PT7BI PU7FTW HI22"),
+          "call again: %s", s.last_tx);
+    // T0+45: our own TX (the loop), never given to the sequencer. T0+60 (even): the late -09 of T0+30 merged
+    rx_t late[] = { { "PU7FTW PT7BI -09", 6 } };
+    CHECK(!strcmp(step(&s, T0 + 60, late, 1, &q, &lg), "PT7BI PU7FTW R+06"), "R+report: %s", s.last_tx);
+    CHECK(s.step == STEP_R_REPORT && s.rpt_rcvd == -9, "step %s, rcvd %d", seq_step_name(s.step), s.rpt_rcvd);
+}
+
 int main(void) {
     test_run_qso();
     test_run_retries();
@@ -189,6 +209,7 @@ int main(void) {
     test_alternate();
     test_cq_every();
     test_answer_by_hand();
+    test_late_reply();
     printf(failures ? "%d FAILED\n" : "all passed\n", failures);
     return failures ? 1 : 0;
 }
