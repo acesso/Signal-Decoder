@@ -417,7 +417,7 @@ void psk_report_start(void) {
     httpd_handle_t server = ws_server_get_httpd();
     httpd_uri_t get = { .uri = "/ft8/psk", .method = HTTP_GET, .handler = psk_get };
     httpd_uri_t post = { .uri = "/ft8/psk", .method = HTTP_POST, .handler = psk_post };
-    if (httpd_register_uri_handler(server, &get) != ESP_OK || httpd_register_uri_handler(server, &post) != ESP_OK)
+    if (ws_server_register_on(server, &get) != ESP_OK || ws_server_register_on(server, &post) != ESP_OK)
         ESP_LOGE(TAG, "could not register /ft8/psk");
     ESP_LOGI(TAG, "PSK Reporter uploads %s", s_on ? "on" : "off");
 }

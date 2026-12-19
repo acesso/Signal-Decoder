@@ -194,6 +194,6 @@ void qso_log_start(void) {
     httpd_handle_t server = ws_server_get_httpd();
     httpd_uri_t adi = { .uri = "/ft8/log.adi", .method = HTTP_GET, .handler = adi_get };
     httpd_uri_t log = { .uri = "/ft8/log", .method = HTTP_GET, .handler = log_get };
-    if (httpd_register_uri_handler(server, &adi) != ESP_OK || httpd_register_uri_handler(server, &log) != ESP_OK)
+    if (ws_server_register_on(server, &adi) != ESP_OK || ws_server_register_on(server, &log) != ESP_OK)
         ESP_LOGE(TAG, "could not register /ft8/log");
 }

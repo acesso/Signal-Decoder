@@ -73,5 +73,5 @@ static esp_err_t log_get(httpd_req_t *req) {
 
 void log_ring_register(void) {
     httpd_uri_t g = { .uri = "/log", .method = HTTP_GET, .handler = log_get };
-    httpd_register_uri_handler(ws_server_get_httpd(), &g);
+    ws_server_register_on(ws_server_get_httpd(), &g);
 }

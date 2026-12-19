@@ -1,4 +1,5 @@
 #include "audio_sniff.h"
+#include "ws_server.h"
 
 #include <string.h>
 #include <unistd.h>
@@ -256,7 +257,7 @@ void audio_sniff_start(httpd_handle_t server) {
         .handler = audio_sniff_handler,
         .is_websocket = true,
     };
-    ESP_ERROR_CHECK(httpd_register_uri_handler(server, &sniff_uri));
+    ESP_ERROR_CHECK(ws_server_register_on(server, &sniff_uri));
 
     ESP_LOGI(TAG, "WebSocket mic-sniff endpoint listening on ws://<device>/audio-mic-sniff (up to %d clients)",
              AUDIO_SNIFF_MAX_CLIENTS);

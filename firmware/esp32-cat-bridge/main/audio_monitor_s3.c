@@ -590,15 +590,15 @@ void audio_monitor_start(void) {
     httpd_handle_t server = ws_server_get_httpd();
     httpd_uri_t get = { .uri = "/audio-source", .method = HTTP_GET, .handler = audio_source_get };
     httpd_uri_t post = { .uri = "/audio-source", .method = HTTP_POST, .handler = audio_source_post };
-    if (httpd_register_uri_handler(server, &get) != ESP_OK || httpd_register_uri_handler(server, &post) != ESP_OK)
+    if (ws_server_register_on(server, &get) != ESP_OK || ws_server_register_on(server, &post) != ESP_OK)
         ESP_LOGE(TAG, "could not register /audio-source");
     httpd_uri_t dget = { .uri = "/dac-level", .method = HTTP_GET, .handler = dac_level_get };
     httpd_uri_t dpost = { .uri = "/dac-level", .method = HTTP_POST, .handler = dac_level_post };
-    if (httpd_register_uri_handler(server, &dget) != ESP_OK || httpd_register_uri_handler(server, &dpost) != ESP_OK)
+    if (ws_server_register_on(server, &dget) != ESP_OK || ws_server_register_on(server, &dpost) != ESP_OK)
         ESP_LOGE(TAG, "could not register /dac-level");
     httpd_uri_t tget = { .uri = "/iq-tone", .method = HTTP_GET, .handler = iq_tone_get };
     httpd_uri_t tpost = { .uri = "/iq-tone", .method = HTTP_POST, .handler = iq_tone_post };
-    if (httpd_register_uri_handler(server, &tget) != ESP_OK || httpd_register_uri_handler(server, &tpost) != ESP_OK)
+    if (ws_server_register_on(server, &tget) != ESP_OK || ws_server_register_on(server, &tpost) != ESP_OK)
         ESP_LOGE(TAG, "could not register /iq-tone");
     ESP_LOGI(TAG, "free internal RAM: %u KB", (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) >> 10));
 }

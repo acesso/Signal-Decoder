@@ -1,5 +1,6 @@
 // Bridge-side I/Q processing — see iq_dsp.h.
 #include "iq_dsp.h"
+#include "ws_server.h"
 
 #include <inttypes.h>
 #include <math.h>
@@ -888,7 +889,7 @@ static void register_routes(httpd_handle_t server) {
         { .uri = "/iq-config", .method = HTTP_GET, .handler = config_get },
         { .uri = "/iq-config", .method = HTTP_POST, .handler = config_post },
     };
-    for (size_t i = 0; i < sizeof(uris) / sizeof(uris[0]); i++) ESP_ERROR_CHECK(httpd_register_uri_handler(server, &uris[i]));
+    for (size_t i = 0; i < sizeof(uris) / sizeof(uris[0]); i++) ESP_ERROR_CHECK(ws_server_register_on(server, &uris[i]));
 }
 
 void iq_dsp_start(httpd_handle_t server) {

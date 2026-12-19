@@ -11,6 +11,7 @@
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
+#include "freertos/task.h"
 
 #include "audio_sniff.h"
 #include "audio_iq.h"
@@ -409,7 +410,7 @@ void ws_server_start(void) {
     // rather than inching it up by exactly 4 — cheap insurance (this only
     // costs a bit of static handler-table memory, not a scarce resource
     // worth rationing tightly).
-    config.max_uri_handlers = 224;  // 192 filled up 2026-12-19 (POST /ft8/log: POST /fpga-demod refused); 144 filled up 2026-12-06 (the tracking slots), 128 on 2026-12-05 (the station display, the link test); ~100 registered on the S3 with the FT8 station (its tx, station, radio, auto, log, psk, tx-control routes on top of the I/Q, LCD and control ones): past 96 the last ones were refused (seen 2026-11-04). Cheap: a pointer per slot.
+    config.max_uri_handlers = 224;  // headroom over ~192 (2026-12-19); 144 filled up 2026-12-06 (the tracking slots), 128 on 2026-12-05 (the station display, the link test); ~100 registered on the S3 with the FT8 station (its tx, station, radio, auto, log, psk, tx-control routes on top of the I/Q, LCD and control ones): past 96 the last ones were refused (seen 2026-11-04). Cheap: a pointer per slot.
     // Wildcard matching so http_control.c can register a single "/*" OPTIONS
     // handler for CORS preflight instead of one per concrete route — exact
     // routes (/cat, /status, /reset) still match themselves first under this
@@ -432,4 +433,19 @@ void ws_server_start(void) {
 
 httpd_handle_t ws_server_get_httpd(void) {
     return s_server;
+}
+
+esp_err_t ws_server_register(const httpd_uri_t *uri) { return ws_server_register_on(s_server, uri); }
+
+esp_err_t ws_server_register_on(httpd_handle_t server, const httpd_uri_t *uri) {
+    esp_err_t e = ESP_ERR_INVALID_STATE;
+    for (int i = 0; server && i < 50; i++) {
+        e = httpd_register_uri_handler(server, uri);
+        if (e != ESP_ERR_HTTPD_ALLOC_MEM) break;
+        vTaskDelay(pdMS_TO_TICKS(200));
+    }
+    if (e != ESP_OK)
+        ESP_LOGE(TAG, "could not register %s %s: %s", uri->method == HTTP_GET ? "GET" : uri->method == HTTP_POST ? "POST" : "route",
+                 uri->uri, esp_err_to_name(e));
+    return e;
 }

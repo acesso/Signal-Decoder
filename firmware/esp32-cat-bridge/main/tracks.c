@@ -283,5 +283,5 @@ void tracks_start(void) {
         { .uri = "/tracks", .method = HTTP_POST, .handler = tracks_post },
     };
     for (size_t i = 0; i < sizeof uris / sizeof *uris; i++)
-        if (httpd_register_uri_handler(ws_server_get_httpd(), &uris[i]) != ESP_OK) ESP_LOGE(TAG, "could not register %s", uris[i].uri);
+        if (ws_server_register_on(ws_server_get_httpd(), &uris[i]) != ESP_OK) ESP_LOGE(TAG, "could not register %s", uris[i].uri);
 }

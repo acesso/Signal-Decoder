@@ -85,7 +85,7 @@ void tx_control_start(void) {
     httpd_handle_t server = ws_server_get_httpd();
     httpd_uri_t g = { .uri = "/tx-control", .method = HTTP_GET, .handler = get };
     httpd_uri_t p = { .uri = "/tx-control", .method = HTTP_POST, .handler = post };
-    if (httpd_register_uri_handler(server, &g) != ESP_OK || httpd_register_uri_handler(server, &p) != ESP_OK)
+    if (ws_server_register_on(server, &g) != ESP_OK || ws_server_register_on(server, &p) != ESP_OK)
         ESP_LOGE(TAG, "could not register /tx-control");
     ESP_LOGI(TAG, "TX control: %s", atomic_load(&s_owner) == TX_OWNER_BRIDGE ? "the bridge" : "clients");
 }

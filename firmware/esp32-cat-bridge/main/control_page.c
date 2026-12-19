@@ -152,28 +152,28 @@ void control_page_start(void) {
     httpd_uri_t index_uri = { .uri = "/",          .method = HTTP_GET, .handler = index_handler };
     httpd_uri_t style_uri = { .uri = "/style.css", .method = HTTP_GET, .handler = style_handler };
     httpd_uri_t app_js_uri = { .uri = "/app.js",   .method = HTTP_GET, .handler = app_js_handler };
-    ESP_ERROR_CHECK(httpd_register_uri_handler(server, &index_uri));
-    ESP_ERROR_CHECK(httpd_register_uri_handler(server, &style_uri));
-    ESP_ERROR_CHECK(httpd_register_uri_handler(server, &app_js_uri));
+    ESP_ERROR_CHECK(ws_server_register_on(server, &index_uri));
+    ESP_ERROR_CHECK(ws_server_register_on(server, &style_uri));
+    ESP_ERROR_CHECK(ws_server_register_on(server, &app_js_uri));
     httpd_uri_t panels_uri = { .uri = "/panels.js", .method = HTTP_GET, .handler = panels_js_handler };
-    ESP_ERROR_CHECK(httpd_register_uri_handler(server, &panels_uri));
+    ESP_ERROR_CHECK(ws_server_register_on(server, &panels_uri));
 #if CONFIG_BRIDGE_BOARD_S3
     httpd_uri_t ft8_uri = { .uri = "/ft8", .method = HTTP_GET, .handler = ft8_page_handler };
     httpd_uri_t ft8_js_uri = { .uri = "/ft8.js", .method = HTTP_GET, .handler = ft8_js_handler };
-    ESP_ERROR_CHECK(httpd_register_uri_handler(server, &ft8_uri));
-    ESP_ERROR_CHECK(httpd_register_uri_handler(server, &ft8_js_uri));
+    ESP_ERROR_CHECK(ws_server_register_on(server, &ft8_uri));
+    ESP_ERROR_CHECK(ws_server_register_on(server, &ft8_js_uri));
     httpd_uri_t band_uri = { .uri = "/band", .method = HTTP_GET, .handler = band_page_handler };
     httpd_uri_t band_js_uri = { .uri = "/band.js", .method = HTTP_GET, .handler = band_js_handler };
-    ESP_ERROR_CHECK(httpd_register_uri_handler(server, &band_uri));
-    ESP_ERROR_CHECK(httpd_register_uri_handler(server, &band_js_uri));
+    ESP_ERROR_CHECK(ws_server_register_on(server, &band_uri));
+    ESP_ERROR_CHECK(ws_server_register_on(server, &band_js_uri));
     httpd_uri_t mode_uri = { .uri = "/mode", .method = HTTP_GET, .handler = mode_page_handler };
     httpd_uri_t tang_js_uri = { .uri = "/tang.js", .method = HTTP_GET, .handler = tang_js_handler };
-    ESP_ERROR_CHECK(httpd_register_uri_handler(server, &mode_uri));
-    ESP_ERROR_CHECK(httpd_register_uri_handler(server, &tang_js_uri));
+    ESP_ERROR_CHECK(ws_server_register_on(server, &mode_uri));
+    ESP_ERROR_CHECK(ws_server_register_on(server, &tang_js_uri));
     for (size_t i = 0; i < sizeof BAND_FILES / sizeof *BAND_FILES; i++) {
         httpd_uri_t u = { .uri = BAND_FILES[i].path + 7, .method = HTTP_GET, .handler = static_file_handler,
                           .user_ctx = (void *)&BAND_FILES[i] };       // the path without "/spiffs"
-        if (httpd_register_uri_handler(server, &u) != ESP_OK) ESP_LOGE(TAG, "could not register %s", u.uri);
+        if (ws_server_register_on(server, &u) != ESP_OK) ESP_LOGE(TAG, "could not register %s", u.uri);
     }
 #endif
     ESP_LOGI(TAG, "control page routes registered at GET /");

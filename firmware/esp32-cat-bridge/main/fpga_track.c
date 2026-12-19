@@ -892,5 +892,5 @@ void fpga_track_start(void) {
         { .uri = "/fpga-track/zoom", .method = HTTP_POST, .handler = zoom_post },
     };
     for (size_t i = 0; i < sizeof(uris) / sizeof(uris[0]); i++)
-        if (httpd_register_uri_handler(ws_server_get_httpd(), &uris[i]) != ESP_OK) ESP_LOGE(TAG, "could not register %s", uris[i].uri);
+        if (ws_server_register_on(ws_server_get_httpd(), &uris[i]) != ESP_OK) ESP_LOGE(TAG, "could not register %s", uris[i].uri);
 }

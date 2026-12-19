@@ -737,7 +737,7 @@ void fpga_ft8_start(void) {
         { .uri = "/fpga-iq", .method = HTTP_GET, .handler = iq_get },
     };
     for (size_t i = 0; i < sizeof(uris) / sizeof(uris[0]); i++)
-        if (httpd_register_uri_handler(ws_server_get_httpd(), &uris[i]) != ESP_OK) ESP_LOGE(TAG, "could not register %s", uris[i].uri);
+        if (ws_server_register_on(ws_server_get_httpd(), &uris[i]) != ESP_OK) ESP_LOGE(TAG, "could not register %s", uris[i].uri);
 }
 
 bool fpga_ft8_last_align(int64_t *win_ms, float *align_ms) {

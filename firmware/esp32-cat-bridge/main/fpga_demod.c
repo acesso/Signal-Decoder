@@ -403,7 +403,8 @@ static esp_err_t dm_post(httpd_req_t *req) {
 bool fpga_demod_present(void) { return atomic_load(&s_present); }
 
 void fpga_demod_start(void) {
-    s_mu = xSemaphoreCreateMutex();
+    static StaticSemaphore_t mu;   // static: the internal heap is next to empty here
+    s_mu = xSemaphoreCreateMutexStatic(&mu);
     char v[4];
     if (bridge_settings_get_str(NVS_USE, v, sizeof v)) atomic_store(&s_use, v[0] == '1');
     httpd_uri_t uris[] = {
@@ -411,5 +412,5 @@ void fpga_demod_start(void) {
         { .uri = "/fpga-demod", .method = HTTP_POST, .handler = dm_post },
     };
     for (size_t i = 0; i < sizeof(uris) / sizeof(uris[0]); i++)
-        if (httpd_register_uri_handler(ws_server_get_httpd(), &uris[i]) != ESP_OK) ESP_LOGE(TAG, "could not register %s", uris[i].uri);
+        ws_server_register(&uris[i]);
 }

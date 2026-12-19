@@ -1224,6 +1224,6 @@ void ft8_tx_start(void) {
         { .uri = "/voice-tx", .method = HTTP_POST, .handler = voice_post },
     };
     for (size_t i = 0; i < sizeof(uris) / sizeof(uris[0]); i++)
-        if (httpd_register_uri_handler(server, &uris[i]) != ESP_OK) ESP_LOGE(TAG, "could not register %s", uris[i].uri);
+        if (ws_server_register_on(server, &uris[i]) != ESP_OK) ESP_LOGE(TAG, "could not register %s", uris[i].uri);
     ESP_LOGI(TAG, "FT8 TX ready, station %s", s_call[0] ? s_call : "(not set)");
 }

@@ -28,3 +28,10 @@ void ws_server_send_to_client(const uint8_t *data, size_t len);
 // of standing up a second one on a different port. NULL until
 // ws_server_start() has run.
 httpd_handle_t ws_server_get_httpd(void);
+
+// Registers a route on that server, again for up to 10 s while it fails for memory: the end of
+// bringup has next to no internal RAM (the S3 allocates internally by default), and the last
+// routes registered there were refused. Logs a failure with its reason.
+esp_err_t ws_server_register(const httpd_uri_t *uri);
+// The same on a given server handle (every route of the bridge's goes through it).
+esp_err_t ws_server_register_on(httpd_handle_t server, const httpd_uri_t *uri);

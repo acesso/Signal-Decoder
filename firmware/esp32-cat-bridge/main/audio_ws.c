@@ -1,4 +1,5 @@
 #include "audio_ws.h"
+#include "ws_server.h"
 
 #include <string.h>
 #include <unistd.h>
@@ -301,7 +302,7 @@ void audio_ws_start(httpd_handle_t server) {
         .handler = audio_ws_handler,
         .is_websocket = true,
     };
-    ESP_ERROR_CHECK(httpd_register_uri_handler(server, &audio_ws_uri));
+    ESP_ERROR_CHECK(ws_server_register_on(server, &audio_ws_uri));
 
     ESP_LOGI(TAG, "WebSocket audio endpoint listening on ws://<device>/audio (up to %d clients)",
              AUDIO_WS_MAX_CLIENTS);

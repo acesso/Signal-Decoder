@@ -458,7 +458,7 @@ void ft4_rx_need(void) {
         { .uri = "/ft4/iq", .method = HTTP_GET, .handler = ft4_iq_get },
     };
     for (size_t i = 0; i < sizeof uris / sizeof uris[0]; i++)
-        if (httpd_register_uri_handler(ws_server_get_httpd(), &uris[i]) != ESP_OK) ESP_LOGE(TAG, "could not register %s", uris[i].uri);
+        if (ws_server_register_on(ws_server_get_httpd(), &uris[i]) != ESP_OK) ESP_LOGE(TAG, "could not register %s", uris[i].uri);
     atomic_store(&s_ready, true);
     ESP_LOGI(TAG, "FT4 receiver started");
 }

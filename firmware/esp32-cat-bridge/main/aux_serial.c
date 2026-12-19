@@ -1,5 +1,6 @@
 // Generic serial lines — see aux_serial.h.
 #include "aux_serial.h"
+#include "ws_server.h"
 
 #include <inttypes.h>
 #include <stdatomic.h>
@@ -306,9 +307,9 @@ void aux_serial_start(httpd_handle_t server) {
     httpd_uri_t ws = { .uri = "/serial", .method = HTTP_GET, .handler = serial_ws_handler, .is_websocket = true };
     httpd_uri_t st = { .uri = "/serial-status", .method = HTTP_GET, .handler = status_handler };
     httpd_uri_t cf = { .uri = "/serial-config", .method = HTTP_POST, .handler = config_handler };
-    ESP_ERROR_CHECK(httpd_register_uri_handler(server, &ws));
-    ESP_ERROR_CHECK(httpd_register_uri_handler(server, &st));
-    ESP_ERROR_CHECK(httpd_register_uri_handler(server, &cf));
+    ESP_ERROR_CHECK(ws_server_register_on(server, &ws));
+    ESP_ERROR_CHECK(ws_server_register_on(server, &st));
+    ESP_ERROR_CHECK(ws_server_register_on(server, &cf));
 }
 
 #else  // A1S: no extra serial lines

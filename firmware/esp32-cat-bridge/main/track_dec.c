@@ -158,5 +158,5 @@ static esp_err_t text_get(httpd_req_t *req) {
 void track_dec_start(void) {
     s_mu = xSemaphoreCreateMutex();
     httpd_uri_t u = { .uri = "/tracks/text", .method = HTTP_GET, .handler = text_get };
-    if (httpd_register_uri_handler(ws_server_get_httpd(), &u) != ESP_OK) ESP_LOGE(TAG, "could not register /tracks/text");
+    if (ws_server_register_on(ws_server_get_httpd(), &u) != ESP_OK) ESP_LOGE(TAG, "could not register /tracks/text");
 }

@@ -1,5 +1,6 @@
 // Bridge self-description and routing — see io_routing.h.
 #include "esp_attr.h"
+#include "ws_server.h"
 #include "io_routing.h"
 
 #include <stdio.h>
@@ -274,7 +275,7 @@ void io_routing_start(httpd_handle_t server) {
         { .uri = "/routing", .method = HTTP_POST, .handler = routing_post },
     };
     for (size_t i = 0; i < sizeof(uris) / sizeof(uris[0]); i++) {
-        if (httpd_register_uri_handler(server, &uris[i]) != ESP_OK) ESP_LOGE(TAG, "could not register %s", uris[i].uri);
+        if (ws_server_register_on(server, &uris[i]) != ESP_OK) ESP_LOGE(TAG, "could not register %s", uris[i].uri);
     }
     ESP_LOGI(TAG, "ready: GET /capabilities, GET/POST /routing");
 }

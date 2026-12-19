@@ -678,5 +678,5 @@ void fpga_monitor_start(void) {
         { .uri = "/fpga-monitor/rows", .method = HTTP_GET, .handler = rows_get },
     };
     for (size_t i = 0; i < sizeof(uris) / sizeof(uris[0]); i++)
-        if (httpd_register_uri_handler(ws_server_get_httpd(), &uris[i]) != ESP_OK) ESP_LOGE(TAG, "could not register %s", uris[i].uri);
+        if (ws_server_register_on(ws_server_get_httpd(), &uris[i]) != ESP_OK) ESP_LOGE(TAG, "could not register %s", uris[i].uri);
 }

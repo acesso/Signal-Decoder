@@ -1490,7 +1490,7 @@ void ft8_rx_start(void) {
         { .uri = "/ft8-bench/wav", .method = HTTP_GET, .handler = bench_wav },
     };
     for (size_t i = 0; i < sizeof(uris) / sizeof(uris[0]); i++)
-        if (httpd_register_uri_handler(server, &uris[i]) != ESP_OK) ESP_LOGE(TAG, "could not register %s", uris[i].uri);
+        if (ws_server_register_on(server, &uris[i]) != ESP_OK) ESP_LOGE(TAG, "could not register %s", uris[i].uri);
     ESP_LOGI(TAG, "FT8 receiver %s", s_rx_on ? "on" : "off");
 }
 

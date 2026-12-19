@@ -126,6 +126,7 @@ int fpga_ldpc_bp(const int8_t *lq, int max_iters, bool early, uint8_t *plain) {
 // every 5 s from the monitor's task (fpga_monitor.c): no task of its own, its control block in
 // internal RAM was one too many at boot (2026-12-15: "no task for the probe", the engine unused)
 void fpga_ldpc_probe(void) {
+    if (!s_mu) return;   // before fpga_ldpc_start(): the monitor starts first, and present lets the decoder in
     {
         uint8_t caps = fpga_link_present() ? design_caps() : 0;
         bool p = caps & CAP_LDPC, po = caps & CAP_OSD;
@@ -174,7 +175,8 @@ void fpga_ldpc_set_use(bool on) {
 }
 
 void fpga_ldpc_start(void) {
-    s_mu = xSemaphoreCreateMutex();
+    static StaticSemaphore_t mu;   // static: the internal heap is next to empty here
+    s_mu = xSemaphoreCreateMutexStatic(&mu);
     char v[4];
     if (bridge_settings_get_str(NVS_USE, v, sizeof v)) atomic_store(&s_use, v[0] == '1');
     httpd_uri_t uris[] = {
@@ -182,5 +184,5 @@ void fpga_ldpc_start(void) {
         { .uri = "/fpga-ldpc", .method = HTTP_POST, .handler = ldpc_post },
     };
     for (size_t i = 0; i < sizeof(uris) / sizeof(uris[0]); i++)
-        if (httpd_register_uri_handler(ws_server_get_httpd(), &uris[i]) != ESP_OK) ESP_LOGE(TAG, "could not register %s", uris[i].uri);
+        ws_server_register(&uris[i]);
 }

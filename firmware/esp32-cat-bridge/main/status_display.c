@@ -10,6 +10,7 @@
 // is quiet; a beating heart; a radiating mast on air). A view change slides
 // the content across, like a phone's home screens.
 #include "status_display.h"
+#include "ws_server.h"
 
 #include <ctype.h>
 #include <math.h>
@@ -1825,7 +1826,7 @@ void status_display_start(httpd_handle_t server) {
         { .uri = "/display-ws", .method = HTTP_GET, .handler = feed_ws, .is_websocket = true },
     };
     for (size_t i = 0; i < sizeof(uris) / sizeof(uris[0]); i++)
-        if (httpd_register_uri_handler(server, &uris[i]) != ESP_OK) ESP_LOGE(TAG, "could not register %s", uris[i].uri);
+        if (ws_server_register_on(server, &uris[i]) != ESP_OK) ESP_LOGE(TAG, "could not register %s", uris[i].uri);
     ESP_LOGI(TAG, "status display started (view %s), internal RAM used: %d bytes", VIEW_NAMES[s_cfg.view],
              (int)internal_before - (int)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
 }

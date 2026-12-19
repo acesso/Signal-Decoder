@@ -1,4 +1,5 @@
 #include "audio_iq.h"
+#include "ws_server.h"
 
 #include <string.h>
 #include <unistd.h>
@@ -326,7 +327,7 @@ void audio_iq_start(httpd_handle_t server, size_t max_bytes_per_frame) {
         .handler = audio_iq_handler,
         .is_websocket = true,
     };
-    ESP_ERROR_CHECK(httpd_register_uri_handler(server, &iq_uri));
+    ESP_ERROR_CHECK(ws_server_register_on(server, &iq_uri));
 
     ESP_LOGI(TAG, "WebSocket I/Q endpoint listening on ws://<device>/iq-data (up to %d clients, %d x %u bytes/frame ring buffer each)",
              AUDIO_IQ_MAX_CLIENTS, IQ_RING_DEPTH, (unsigned)max_bytes_per_frame);
