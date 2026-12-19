@@ -102,8 +102,10 @@ them into a version section when cutting a release.
 - Bridge (S3): routes missing after a boot (`/tracks`, `/fpga-track`,
   `/ft4`, `/fpga-demod`...: the band view showed no tracks). The end of
   bringup has next to no internal RAM, with the pages reconnecting at
-  once, and a route refused for memory stayed missing; every route now
-  tries again for up to 10 s, and a failure is logged with its reason.
+  once, and a route refused for memory stayed missing. Clients are let in
+  only once bringup is done (a connection before is closed at once; the
+  pages poll again), and every route tries again for up to 10 s, a
+  failure logged with its reason.
 - Bridge (S3): the ↩ by a CQ answered words that are not callsigns
   (EN35UARL), sending a message no standard FT8 message
   carries. The sequencer and the ↩ by a CQ take only callsigns a standard

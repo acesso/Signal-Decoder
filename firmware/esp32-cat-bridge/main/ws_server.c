@@ -320,6 +320,17 @@ static void on_client_close(httpd_handle_t hd, int sockfd) {
     close(sockfd);
 }
 
+// Clients wait for the end of bringup: the pages open in browsers reconnect the moment the server
+// listens, and their sessions took the last internal RAM while modules still registered routes and
+// created tasks (a different set missing each boot). Until ws_server_set_ready() a connection is
+// closed at once; the pages poll again.
+static volatile bool s_ready;
+void ws_server_set_ready(void) { s_ready = true; }
+static esp_err_t on_client_open(httpd_handle_t hd, int sockfd) {
+    (void)hd; (void)sockfd;
+    return s_ready ? ESP_OK : ESP_FAIL;
+}
+
 void ws_server_start(void) {
     s_client_mutex = xSemaphoreCreateMutex();
     for (int i = 0; i < WS_MAX_CLIENTS; i++) s_client_fds[i] = -1;
@@ -378,6 +389,7 @@ void ws_server_start(void) {
     config.max_open_sockets = WS_MAX_CLIENTS + AUDIO_WS_MAX_CLIENTS + 6;
 #endif
     config.close_fn = on_client_close;
+    config.open_fn = on_client_open;
     // Default is disabled — there's no WS-level ping/pong anywhere in this
     // server either, so without this a socket whose peer vanished without a
     // clean FIN (laptop WiFi roam/sleep, router NAT table timeout) would sit

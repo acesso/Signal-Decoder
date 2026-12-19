@@ -140,5 +140,6 @@ void app_main(void) {
                      esp_err_to_name(mark_err));
         }
     }
+    ws_server_set_ready();   // clients in only now (ws_server.c)
     ESP_LOGI(TAG, "bridge running");
 }

@@ -33,5 +33,8 @@ httpd_handle_t ws_server_get_httpd(void);
 // bringup has next to no internal RAM (the S3 allocates internally by default), and the last
 // routes registered there were refused. Logs a failure with its reason.
 esp_err_t ws_server_register(const httpd_uri_t *uri);
+
+// The end of bringup (app_main): clients are let in from here on, closed at once before.
+void ws_server_set_ready(void);
 // The same on a given server handle (every route of the bridge's goes through it).
 esp_err_t ws_server_register_on(httpd_handle_t server, const httpd_uri_t *uri);
