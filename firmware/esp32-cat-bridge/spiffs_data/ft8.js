@@ -374,7 +374,7 @@ function showStations() {
       const snrCls = s.snr === null ? '' : s.snr >= -10 ? ' strong' : s.snr < -18 ? ' weak' : '';
       const p = pskCalls.get(s.call);
       const pm = p ? ` <span class="pskmark" title="${p.sent ? `Spotted to PSK Reporter at ${hm(p.sent * 1000)}` : 'Queued for PSK Reporter'}">PSK</span>` : '';
-      return `<tr><td class="msg"><span style="color:${callColor(s.call)}">${esc(s.call)}</span>${s.cq ? ' <span class="cqmark" title="Called CQ">CQ</span>' : ''}${pm}</td>` +
+      return `<tr><td class="msg">${callHtml(s.call)}${s.cq ? ' <span class="cqmark" title="Called CQ">CQ</span>' : ''}${pm}</td>` +
         `<td class="grid">${esc(s.grid)}</td><td class="num${snrCls}">${s.snr === null ? '' : signed(s.snr, 0)}</td><td class="num">${s.n}</td><td class="num">${hm(s.last * 1000)}</td></tr>`;
     }).join('')
     : '<tr><td colspan="5" class="empty">None yet.</td></tr>';
@@ -418,7 +418,7 @@ function showPsk() {
     const snrCls = r.snr >= -10 ? ' strong' : r.snr < -18 ? ' weak' : '';
     return `<tr data-call="${esc(r.call)}" title="Show its messages"><td>${hm(r.utc_s * 1000)}</td>` +
       `<td class="trk"><span style="--c:${srcColor(src)}" title="FT8 channel ${r.ch}">${esc(srcName(src))}</span></td>` +
-      `<td class="msg"><span style="color:${callColor(r.call)}">${esc(r.call)}</span>${r.mode && r.mode !== 'FT8' ? `<span class="tag">${esc(r.mode)}</span>` : ''}</td><td class="grid">${esc(r.grid)}</td>` +
+      `<td class="msg">${callHtml(r.call)}${r.mode && r.mode !== 'FT8' ? `<span class="tag">${esc(r.mode)}</span>` : ''}</td><td class="grid">${esc(r.grid)}</td>` +
       `<td class="num">${(r.rf_hz / 1e6).toFixed(6)}</td><td class="num${snrCls}">${signed(r.snr, 0)}</td>` +
       (r.sent ? `<td>${hm(r.sent * 1000)}</td>` : '<td class="qd">queued</td>') + '</tr>';
   }).join('') : `<tr><td colspan="7" class="empty">${d.on ? 'No spots yet: the next decoded windows bring them.' : 'Reporting is off.'}</td></tr>`;
@@ -480,7 +480,7 @@ function showTx(t) {
   if (t.error && t.state === 'failed') { el.innerHTML = `<span class="bad">${esc(t.error)}</span>`; return; }
   if (t.state === 'idle') { el.textContent = 'Idle.'; return; }
   const when = t.window_utc ? hms(t.window_utc * 1000) : '';
-  const what = `<b>${esc(t.msg)}</b> at ${t.hz} Hz${t.dry ? ' (dry, no RF)' : ' <b>on air</b>'}`;
+  const what = `<b>${colorMessage(t.msg)}</b> at ${t.hz} Hz${t.dry ? ' (dry, no RF)' : ' <b>on air</b>'}`;
   const label = { scheduled: `Scheduled for ${when}`, keying: `Keying for ${when}`, sending: 'Sending', finishing: 'Un-keying, checking', done: `Sent at ${when}` }[t.state] || t.state;
   const parts = [`${label}: ${what}`];
   if (t.state !== 'scheduled' && t.state !== 'keying') {
@@ -503,6 +503,10 @@ async function pollTx() {
     const t = await (await fetch('/ft8/tx', { cache: 'no-store' })).json();
     showTx(t);
     txActive = ACTIVE.has(t.state);
+    $('tx-stop').disabled = $('au-txstop').disabled = !txActive;   // Stop only interrupts a transmission
+    // what this station sent, once on its way: my card in Contacts
+    if (t.msg && t.window_utc && ['sending', 'finishing', 'done'].includes(t.state) && typeof ftMyTx === 'function')
+      ftMyTx(t.call || $('st-call').value.trim().toUpperCase(), { utc: t.window_utc, text: t.msg, hz: t.hz, dry: !!t.dry });
     if (!$('st-call').value && t.call) $('st-call').value = t.call;
     if (!$('st-grid').value && t.grid) $('st-grid').value = t.grid;
   } catch { /* the next poll */ }
@@ -538,6 +542,7 @@ $('tx-send').addEventListener('click', async () => {
   if (!r.ok) { $('tx-status').innerHTML = `<span class="bad">Refused: ${esc(d.error || r.statusText)}</span>`; return; }
   showTx(d);
   txActive = true;
+  $('tx-stop').disabled = $('au-txstop').disabled = false;
 });
 $('tx-stop').addEventListener('click', async () => {
   const r = await fetch('/ft8/tx', { method: 'POST', body: JSON.stringify({ stop: true }) });
@@ -655,6 +660,10 @@ function showSchedule(s) {
 function showAuto(a) {
   auOn = a.on;
   showSchedule(a.schedule);
+  const tb = $('au-on');
+  tb.textContent = a.on ? (a.dry ? 'Automation: on (dry)' : 'Automation: on air') : 'Automation: off';
+  tb.classList.toggle('on', a.on);
+  tb.classList.toggle('air', a.on && !a.dry);
   const el = $('au-status');
   if (!a.on) {
     el.innerHTML = a.stopped_because ? `Off: <span class="bad">${esc(a.stopped_because)}</span>` : 'Off.';
@@ -662,8 +671,8 @@ function showAuto(a) {
   }
   if (document.activeElement !== $('au-every')) $('au-every').value = a.cq_every_min;
   const nextCq = !a.them && a.next_cq ? ` · next CQ ${hms(a.next_cq * 1000)}` : '';
-  const qso = a.them ? `QSO with <b>${esc(a.them)}</b>: ${esc(a.step)} (${a.tries}/${a.repeats})` : `${esc(a.step)}${nextCq}`;
-  el.innerHTML = `<span class="good">On${a.dry ? ' (dry, no RF)' : ', on air'}</span> · ${qso} · last sent <b>${esc(a.last_tx || '–')}</b> · ${esc(a.why)} · ${a.qsos} QSOs this session`;
+  const qso = a.them ? `QSO with <b>${callHtml(a.them)}</b>: ${esc(a.step)} (${a.tries}/${a.repeats})` : `${esc(a.step)}${nextCq}`;
+  el.innerHTML = `<span class="good">On${a.dry ? ' (dry, no RF)' : ', on air'}</span> · ${qso} · last sent <b>${a.last_tx ? colorMessage(a.last_tx) : '–'}</b> · ${esc(a.why)} · ${a.qsos} QSOs this session`;
 }
 
 async function pollAuto() {
@@ -677,18 +686,21 @@ async function postAuto(body) {
   showAuto(d);
 }
 
-$('au-start').addEventListener('click', () => {
+$('au-on').addEventListener('click', () => {
+  if (auOn) { postAuto({ on: false }); return; }
   const dry = $('au-dry').checked;
   const tuneNote = $('au-sched').checked ? '\n\nWith the band schedule it first tunes (a 5 s carrier) and sets the TX level, and again at each band change.' : '';
   if (!dry && !confirm(`Start automatic QSOs on air?\n\nThe bridge will call and answer stations by itself under your callsign until stopped.${tuneNote}`)) return;
   postAuto({ on: true, dry, cq_every_min: Number($('au-every').value), tx_hz: Number($('au-hz').value) || 1500, cq: $('au-cq').value, schedule: $('au-sched').checked });
 });
-$('au-stop').addEventListener('click', () => postAuto({ on: false }));
+$('au-txstop').addEventListener('click', async () => {        // the transmission only: automation stays on
+  const r = await fetch('/ft8/tx', { method: 'POST', body: JSON.stringify({ stop: true }) });
+  showTx(await r.json());
+});
 $('au-sched').addEventListener('change', () => postAuto({ schedule: $('au-sched').checked }));
 $('au-every').addEventListener('change', () => postAuto({ cq_every_min: Number($('au-every').value) }));
 $('au-after').addEventListener('change', () => postAuto({ after_min: Number($('au-after').value) }));
 $('au-before').addEventListener('change', () => postAuto({ before_min: Number($('au-before').value) }));
-$('au-dry').addEventListener('change', () => $('au-start').classList.toggle('air', !$('au-dry').checked));
 
 const adif = (rec, f) => { const m = rec.match(new RegExp(`<${f}:(\\d+)>`, 'i')); return m ? rec.substr(m.index + m[0].length, Number(m[1])) : ''; };
 async function pollLog() {
@@ -699,7 +711,7 @@ async function pollLog() {
     const rows = [...d.records].reverse().map((r) => {
       const date = adif(r, 'QSO_DATE'), time = adif(r, 'TIME_OFF');
       return `<tr><td class="num">${esc(`${date.slice(6, 8)}/${date.slice(4, 6)} ${time.slice(0, 2)}:${time.slice(2, 4)}`)}</td>` +
-        `<td class="msg" style="color:${callColor(adif(r, 'CALL'))}">${esc(adif(r, 'CALL'))}</td><td>${esc(adif(r, 'GRIDSQUARE'))}</td><td class="num">${esc(adif(r, 'RST_SENT'))}</td>` +
+        `<td class="msg">${adif(r, 'CALL') ? callHtml(adif(r, 'CALL')) : ''}</td><td>${esc(adif(r, 'GRIDSQUARE'))}</td><td class="num">${esc(adif(r, 'RST_SENT'))}</td>` +
         `<td class="num">${esc(adif(r, 'RST_RCVD'))}</td><td>${esc(adif(r, 'BAND'))}</td></tr>`;
     });
     $('log').innerHTML = rows.length ? rows.join('') : '<tr><td colspan="6" class="empty">No QSOs yet.</td></tr>';
@@ -764,6 +776,25 @@ $('tz-btn').addEventListener('click', async () => {
 });
 
 $('mycall').value = store.get('ft8_mycall', '');
+// the transmit and automation panels' Hz and Dry, kept in this browser (a reload or a firmware upgrade keeps them)
+for (const [id, key] of [['tx-hz', 'ft8_tx_hz'], ['au-hz', 'ft8_au_hz']]) {
+  const v = store.get(key, '');
+  if (v) $(id).value = v;
+  $(id).addEventListener('change', () => store.set(key, $(id).value));
+}
+for (const [id, key] of [['tx-dry', 'ft8_tx_dry'], ['au-dry', 'ft8_au_dry']]) {
+  const v = store.get(key, '');
+  if (v) $(id).checked = v === '1';
+  $(id).addEventListener('change', () => store.set(key, $(id).checked ? '1' : '0'));
+}
+$('tx-send').classList.toggle('air', !$('tx-dry').checked);
+// a callsign anywhere (messages, stations, PSK, log, the transmit and automation lines): its card, open
+document.addEventListener('click', (e) => {
+  const c = e.target.closest('.callk');
+  if (!c || !c.dataset.call || (e.target.closest('.cc') && !e.target.closest('.cc table'))) return;
+  e.stopPropagation();
+  if (typeof ctOpen === 'function') ctOpen(c.dataset.call);
+}, true);
 $('mycall').addEventListener('input', () => { store.set('ft8_mycall', $('mycall').value.trim().toUpperCase()); showMessages(); });
 $('filter').addEventListener('input', showMessages);
 $('cq-only').addEventListener('change', showMessages);

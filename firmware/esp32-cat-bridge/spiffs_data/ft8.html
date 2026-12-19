@@ -140,6 +140,15 @@ button.answer:hover { background: var(--cq); color: var(--card); }
 .pstats b { color: var(--fg); font-variant-numeric: tabular-nums; }
 .pstats .bad { color: var(--bad); }
 #psk-on.on { background: var(--good); border-color: var(--good); color: #fff; }
+#au-on.on { background: var(--good); border-color: var(--good); color: #fff; }
+#au-on.on.air { background: var(--bad); border-color: var(--bad); }
+.tx button:disabled { opacity: .45; cursor: default; }
+.callk { cursor: pointer; }
+.callk:hover { text-decoration: underline; }
+.cc.mine { border-color: var(--mark); border-left-color: var(--mark); background: color-mix(in srgb, var(--mark) 9%, var(--card)); }
+.cc.mine .mymark { font-size: 10px; font-weight: 700; color: #fff; background: var(--mark); border-radius: 3px; padding: 0 4px; margin-left: 4px; }
+.cc.flash { animation: ccflash 1.2s ease-out; }
+@keyframes ccflash { from { box-shadow: 0 0 0 4px var(--c); } }
 #psk-spots tr { cursor: pointer; }
 td.qd { color: var(--muted); font-style: italic; }
 .pskmark { font-size: 10px; font-weight: 700; color: var(--mark); border: 1px solid currentColor; border-radius: 3px; padding: 0 3px; margin-left: 4px; }
@@ -338,7 +347,7 @@ body.pdragging .zone:empty { display: flex; }
     <label>Window <select id="tx-parity"><option value="next">next</option><option value="even">even (00/30)</option><option value="odd">odd (15/45)</option></select></label>
     <label title="Diagnostic mode: the radio runs its whole TX path with no RF"><input type="checkbox" id="tx-dry" checked> Dry run (no RF)</label>
     <button id="tx-send" type="button" class="send">Send</button>
-    <button id="tx-stop" type="button">Stop</button>
+    <button id="tx-stop" type="button" disabled title="Interrupts the transmission going on now">Stop</button>
   </div>
   <div class="status" id="tx-status">Idle.</div>
 </section>
@@ -350,8 +359,8 @@ body.pdragging .zone:empty { display: flex; }
     <label>Hz <input type="number" id="au-hz" min="200" max="2900" step="10" value="1500"></label>
     <label>CQ in <select id="au-cq"><option value="even">even (00/30)</option><option value="odd">odd (15/45)</option></select></label>
     <label title="The radio's diagnostic mode for the whole session: no RF, nothing logged"><input type="checkbox" id="au-dry" checked> Dry (no RF)</label>
-    <button id="au-start" type="button" class="send">Start</button>
-    <button id="au-stop" type="button">Stop</button>
+    <button id="au-on" type="button" title="Automatic QSOs on or off (on air asks first; Dry: the radio's diagnostic mode, no RF)">Automation: off</button>
+    <button id="au-txstop" type="button" disabled title="Interrupts the transmission going on now; automation stays on">Stop</button>
   </div>
   <div class="row">
     <label title="15 m by day, 40 m by night, from sunrise and sunset at the station's grid. Each change: dial, TUNE (5 s carrier, on air only), TX level, then 2 windows of listening. The same tuning runs when automation starts."><input type="checkbox" id="au-sched" checked> Band schedule: 15 m by day, 40 m by night</label>

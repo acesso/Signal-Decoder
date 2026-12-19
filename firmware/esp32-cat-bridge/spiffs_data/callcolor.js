@@ -24,14 +24,17 @@
     return c;
   }
   const isCallWord = w => /\d/.test(w) && /[A-Z]/.test(w) && w.length >= 3 && !GRID.test(w) && !/^R?[+-]\d+$/.test(w) && !['RR73', 'RRR', '73'].includes(w);
+  // a callsign as HTML in its colour; class callk + data-call: /ft8 opens its card on a click
+  const callHtml = (call, shown) => `<span class="callk" data-call="${esc(call)}" style="color:${callColor(call)}">${esc(shown ?? call)}</span>`;
   // a message as HTML, each callsign in its colour (hashed <...> calls left plain)
   function colorMessage(text) {
     return String(text).trim().split(/\s+/).map(w => {
       const bare = w.replace(/^<|>$/g, '');
       if (w.startsWith('<...')) return esc(w);
-      return isCallWord(bare) ? `<span style="color:${callColor(bare)}">${esc(w)}</span>` : esc(w);
+      return isCallWord(bare) ? callHtml(bare, w) : esc(w);
     }).join(' ');
   }
   self.callColor = callColor;
+  self.callHtml = callHtml;
   self.colorMessage = colorMessage;
 })();

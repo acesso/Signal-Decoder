@@ -55,6 +55,27 @@ function ftContactsAdd(list) {
   if (changed) { ctDirty = true; ftContactsShow(); }
 }
 
+// What this station sent (GET /ft8/tx, once on its way), as my own card: first in the list, its own colour.
+function ftMyTx(call, m) {
+  if (!call) return;
+  let c = contacts.get(call);
+  if (!c) { c = { call, grid: '', first: m.utc, last: m.utc, n: 0, snr: null, best: null, srcs: {}, cq: false, msgs: [] }; contacts.set(call, c); }
+  c.mine = true;
+  if (c.msgs.some((x) => x.utc === m.utc && x.text === m.text)) return;
+  c.msgs.push({ utc: m.utc, text: m.text, hz: Math.round(m.hz), tx: true, dry: m.dry });
+  c.msgs.sort((a, b) => a.utc - b.utc);
+  if (c.msgs.length > CT_MSGS) c.msgs.splice(0, c.msgs.length - CT_MSGS);
+  c.n++;
+  c.last = Math.max(c.last, m.utc);
+  c.first = Math.min(c.first, m.utc);
+  const g = gridOf(m.text);
+  if (g) c.grid = g;
+  if (m.text.trim().startsWith('CQ ')) c.cq = true;
+  ctDirty = true;
+  ctSave();
+  ftContactsShow();
+}
+
 function ctPrune() {
   const now = Date.now() / 1000;
   for (const [k, c] of contacts) if (now - c.last > CT_KEEP_S) contacts.delete(k);
@@ -79,6 +100,8 @@ function ctLoad() {
 const lastSrc = (c) => Object.entries(c.srcs).sort((a, b) => b[1] - a[1])[0][0];
 const where = (c) => geoGrid(c.grid);
 function ctColor(c, now) {
+  if (c.mine) return 'var(--mark)';
+  if (!Object.keys(c.srcs).length) return '#8a909c';
   if (mapState.color === 'snr') {
     const v = c.snr ?? -30;
     return v >= -5 ? '#1b7837' : v >= -12 ? '#5aae61' : v >= -18 ? '#d9a03f' : '#c2410c';
@@ -100,6 +123,7 @@ function visibleContacts() {
   const now = Date.now() / 1000;
   const f = $('ct-find').value.trim().toUpperCase(), cqOnly = $('ct-cq').checked;
   return [...contacts.values()].filter((c) => {
+    if (c.mine) return false;                                  // my own card: first, apart (renderCards)
     if (now - c.last > mapState.span) return false;
     if (!Object.keys(c.srcs).some((s) => !hidden.has(s))) return false;
     if (cqOnly && !c.cq) return false;
@@ -130,12 +154,20 @@ function renderCards() {
   };
   list.sort(sorts[$('ct-sort').value] || sorts.last);
   const placed = list.filter(where).length;
+  // first my own card (what this station sent), then a card opened from elsewhere that the filters hide
+  // (or one not heard in this browser: what is known of it)
+  const mine = [...contacts.values()].filter((c) => c.mine).sort((a, b) => b.last - a.last).slice(0, 1);
+  const front = [...mine];
+  if (ctSel && !list.some((c) => c.call === ctSel) && !mine.some((c) => c.call === ctSel))
+    front.push(contacts.get(ctSel) || { call: ctSel, grid: '', first: 0, last: 0, n: 0, snr: null, best: null, srcs: {}, cq: false, msgs: [], stub: true });
+  list.unshift(...front);
   $('ct-count').textContent = `· ${list.length} heard in ${spanName()}${list.length > CT_CARDS ? `, the first ${CT_CARDS} shown` : ''}`;
   $('map-count').textContent = `· ${placed} of ${list.length} placed (a locator heard)`;
   const html = list.slice(0, CT_CARDS).map((c) => {
     const p = where(c), co = geoCountry(c.call), col = ctColor(c, now);
     const km = p && home ? geoKm(home, p) : null;
-    const marks = [c.cq ? '<span class="cqmark" title="Called CQ">CQ</span>' : '',
+    const marks = [c.mine ? '<span class="mymark" title="What this station sent">MY TX</span>' : '',
+      c.cq && !c.mine ? '<span class="cqmark" title="Called CQ">CQ</span>' : '',
       pskCalls.has(c.call) ? '<span class="pskmark" title="Spotted to PSK Reporter">PSK</span>' : '',
       workedCalls.has(c.call) ? '<span class="wkd" title="In the bridge\'s QSO log">QSO</span>' : ''].join('');
     const srcs = Object.keys(c.srcs).sort((a, b) => c.srcs[b] - c.srcs[a])
@@ -144,15 +176,17 @@ function renderCards() {
     let more = '';
     if (c.call === ctSel) {
       more = '<table>' + c.msgs.slice().reverse().map((m) => `<tr><td>${hms(m.utc * 1000)}</td><td class="num">${m.snr === undefined ? '' : signed(m.snr, 0)}</td>` +
-        `<td class="num">${m.hz}</td><td class="trk"><span style="--c:${srcColor(m.src)}">${esc(srcName(m.src))}</span></td><td class="msg">${colorMessage(m.text)}</td></tr>`).join('') + '</table>' +
+        `<td class="num">${m.hz}</td><td class="trk">${m.tx ? `<span class="tag" title="${m.dry ? 'Dry run: no RF' : 'Sent on air'}">${m.dry ? 'DRY' : 'TX'}</span>` : `<span style="--c:${srcColor(m.src)}">${esc(srcName(m.src))}</span>`}</td><td class="msg">${colorMessage(m.text)}</td></tr>`).join('') + '</table>' +
         `<div class="cc-act"><button type="button" data-act="msgs">Its messages</button>` +
         `<a href="https://www.qrz.com/db/${encodeURIComponent(c.call)}" target="_blank" rel="noopener">QRZ ↗</a>` +
         `<a href="https://pskreporter.info/pskmap.html?preset&callsign=${encodeURIComponent(c.call)}&timerange=3600" target="_blank" rel="noopener">PSK Reporter ↗</a></div>`;
     }
-    return `<div class="cc${c.call === ctSel ? ' sel' : ''}" data-call="${esc(c.call)}" style="--c:${col}">` +
-      `<div class="cc-h"><span class="cc-call" style="color:${callColor(c.call)}">${esc(c.call)}</span>${co ? `<span title="${esc(co.name)}">${co.flag}</span>` : ''}${marks}<span class="cc-age" title="Last heard ${hms(c.last * 1000)}; first ${hms(c.first * 1000)}">${ctAgo(now - c.last)}</span></div>` +
-      `<div class="cc-l">${co ? esc(co.name) : 'Unknown prefix'}${c.grid ? ` · <b>${esc(c.grid)}</b>` : ' · no locator heard'}</div>` +
-      `<div class="cc-l">${km !== null ? `<b>${fmtKm(km)}</b> · ${Math.round(geoBearing(home, p))}° · ` : ''}SNR <b>${c.snr === null ? '–' : signed(c.snr, 0)}</b>${c.best !== null && c.best !== c.snr ? ` (best ${signed(c.best, 0)})` : ''} · ${c.n} msg${c.n === 1 ? '' : 's'}</div>` +
+    return `<div class="cc${c.call === ctSel ? ' sel' : ''}${c.mine ? ' mine' : ''}" data-call="${esc(c.call)}" style="--c:${col}">` +
+      `<div class="cc-h"><span class="cc-call" style="color:${callColor(c.call)}">${esc(c.call)}</span>${co ? `<span title="${esc(co.name)}">${co.flag}</span>` : ''}${marks}<span class="cc-age" title="${c.last ? `Last ${c.mine ? 'sent' : 'heard'} ${hms(c.last * 1000)}; first ${hms(c.first * 1000)}` : 'Not heard in this browser'}">${c.last ? ctAgo(now - c.last) : '–'}</span></div>` +
+      `<div class="cc-l">${co ? esc(co.name) : 'Unknown prefix'}${c.grid ? ` · <b>${esc(c.grid)}</b>` : c.mine ? '' : ' · no locator heard'}</div>` +
+      (c.mine ? `<div class="cc-l">${c.n} message${c.n === 1 ? '' : 's'} sent while a page was open</div>`
+        : c.stub ? '<div class="cc-l">Not heard in this browser</div>'
+        : `<div class="cc-l">${km !== null ? `<b>${fmtKm(km)}</b> · ${Math.round(geoBearing(home, p))}° · ` : ''}SNR <b>${c.snr === null ? '–' : signed(c.snr, 0)}</b>${c.best !== null && c.best !== c.snr ? ` (best ${signed(c.best, 0)})` : ''} · ${c.n} msg${c.n === 1 ? '' : 's'}</div>`) +
       `<div class="cc-m" title="${esc(last ? last.text : '')}">${last ? colorMessage(last.text) : ''}</div>` +
       `<div class="trk">${srcs}</div>${more}</div>`;
   }).join('');
@@ -161,6 +195,19 @@ function renderCards() {
 }
 
 function spanName() { const o = $('map-span').selectedOptions[0]; return o ? `the last ${o.textContent}` : ''; }
+
+// a callsign clicked anywhere on the page: its card, open (Contacts expanded), scrolled to and flashed
+function ctOpen(call) {
+  const panel = $('p-contacts');
+  if (panel && panel.classList.contains('pcollapsed')) { const b = panel.querySelector('.phead button[title="Expand"]'); if (b) b.click(); }
+  ctSel = call;
+  renderCards();
+  renderMap();
+  const card = [...$('ct-cards').querySelectorAll('.cc')].find((x) => x.dataset.call === call);
+  if (!card) return;
+  card.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  card.classList.remove('flash'); void card.offsetWidth; card.classList.add('flash');
+}
 
 function selectCall(call, scroll) {
   ctSel = ctSel === call ? null : call;
@@ -233,7 +280,7 @@ function tipHtml(c) {
 }
 function showLegend() {
   const L = {
-    track: () => [...new Set([...contacts.values()].map(lastSrc))].map((s) => `<span class="dot" style="--c:${srcColor(s)}">${esc(srcName(s))}</span>`),
+    track: () => [...new Set([...contacts.values()].filter((c) => Object.keys(c.srcs).length).map(lastSrc))].map((s) => `<span class="dot" style="--c:${srcColor(s)}">${esc(srcName(s))}</span>`),
     snr: () => [['#1b7837', '≥ −5 dB'], ['#5aae61', '−6 … −12'], ['#d9a03f', '−13 … −18'], ['#c2410c', '< −18']].map(([c, t]) => `<span class="dot" style="--c:${c}">${t}</span>`),
     age: () => [['#1d4ed8', '< 2 min'], ['#4f7fe0', '< 10 min'], ['#8aa8e6', '< 1 h'], ['#a7b0bf', 'older']].map(([c, t]) => `<span class="dot" style="--c:${c}">${t}</span>`),
   };

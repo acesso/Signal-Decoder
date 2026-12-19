@@ -1105,6 +1105,10 @@ void ft8_tx_start(void) {
     bridge_settings_get_str(NVS_CALL, s_call, sizeof(s_call));
     bridge_settings_get_str(NVS_GRID, s_grid, sizeof(s_grid));
     s_voice_lock = xSemaphoreCreateMutex();
+    // The TX audio's buffer (~1.2 MB of PSRAM), taken now and kept: the first transmission after a boot
+    // asked for it as its window began, while the deep decoder held most of the PSRAM ("out of PSRAM").
+    if (!audio_monitor_tx_buffer_reserve(TX_SLOT, synth_samples() * sizeof(int16_t)))
+        ESP_LOGE(TAG, "no PSRAM for the TX audio (%u bytes): transmissions will try again", (unsigned)(synth_samples() * sizeof(int16_t)));
     const esp_timer_create_args_t ta = { .callback = hard_stop, .name = "ft8_tx_stop" };
     const esp_timer_create_args_t vd = { .callback = voice_dog, .name = "voice_dog" };
     if (!s_lock || !s_voice_lock || esp_timer_create(&ta, &s_hard_stop) != ESP_OK || esp_timer_create(&vd, &s_voice_dog) != ESP_OK ||

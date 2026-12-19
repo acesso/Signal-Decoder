@@ -28,6 +28,15 @@ them into a version section when cutting a release.
 
 ### Added
 
+- Bridge (S3): `/ft8` has my own card in Contacts, first and in its own
+  colour, with what this station sent (each message once on its way, dry
+  runs marked). A callsign anywhere on the page (messages, stations, PSK
+  spots, the log, the transmit and automation lines) opens its card, the
+  Contacts panel expanded; one the filters hide, or not heard here, too.
+  Automation is an on/off toggle, with a Stop that only interrupts the
+  transmission going on; both Stops are greyed out when nothing is sent.
+  The transmit and automation Hz and Dry are kept in the browser.
+
 - Bridge (S3): `/inform`. Something on the LAN POSTs there about once a
   second (a TR-069/CWMP client's path; not this project's). POST answers
   404 and logs the sender once a minute (address, User-Agent, the device
@@ -60,6 +69,11 @@ them into a version section when cutting a release.
   USB). Before, Talk took a spot's side from the band only.
 
 ### Fixed
+
+- Bridge (S3): the first transmission after a boot could fail with "TX
+  slot 3 is busy, or out of PSRAM": its ~1.2 MB audio buffer was taken as
+  the window began, while the deep decoder holds most of the PSRAM. It is
+  taken at boot now, and kept (as it was after a first transmission).
 
 - Bridge (S3): automation did not answer a reply that only the deep
   decoder found (a third of the messages, seconds after the quick ones).
