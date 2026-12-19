@@ -288,8 +288,9 @@ bool seq_on_window(seq_t *s, int64_t window_s, const seq_msg_t *m, int n, char *
         break;
     }
 
-    // Nothing in progress: an answer to my CQ first, then a CQ to answer, then CQ.
-    if (s->cfg.mode != SEQ_POUNCE && !strncmp(s->last_tx, "CQ ", 3)) {
+    // Nothing in progress: a station calling me first (an answer to my CQ, whenever it comes, or one
+    // carrying on a QSO dropped here), then a CQ to answer, then CQ. Always in the other half from them.
+    if (s->cfg.mode != SEQ_POUNCE) {
         const seq_msg_t *best = NULL;
         words_t bw;
         for (int i = 0; i < n; i++) {
@@ -303,7 +304,19 @@ bool seq_on_window(seq_t *s, int64_t window_s, const seq_msg_t *m, int n, char *
         }
         if (best) {
             s->cq_unanswered = 0;
-            start(s, bw.w[1], is_grid(bw.w[2]) ? bw.w[2] : "", best->snr, window_s, STEP_REPORT);
+            int rpt; bool isr;
+            if (parse_report(bw.w[2], &rpt, &isr)) {
+                // they began with my report (no grid): R+report back, then their RR73 (WSJT-X's Tx3)
+                start(s, bw.w[1], "", best->snr, window_s, STEP_R_REPORT);
+                s->rpt_rcvd = rpt;
+                s->have_rcvd = true;
+                fmt_report(r, sizeof(r), true, s->rpt_sent);
+                snprintf(t, sizeof(t), "%s %s %s", s->them, s->cfg.call, r);
+                s->tries = 1;
+                say(s, "called with a report: R+report");
+                return send(s, tx, t);
+            }
+            start(s, bw.w[1], bw.w[2], best->snr, window_s, STEP_REPORT);
             fmt_report(r, sizeof(r), false, s->rpt_sent);
             snprintf(t, sizeof(t), "%s %s %s", s->them, s->cfg.call, r);
             s->tries = 1;

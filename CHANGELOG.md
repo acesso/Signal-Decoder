@@ -28,6 +28,11 @@ them into a version section when cutting a release.
 
 ### Added
 
+- Bridge (S3): `/inform`. Something on the LAN POSTs there about once a
+  second (a TR-069/CWMP client's path; not this project's). POST answers
+  404 and logs the sender once a minute (address, User-Agent, the device
+  its Inform names); GET shows the last one.
+
 - Bridge (S3): split FT8 transmissions, the web app's Fake Split on the
   bridge. The FPGA receiver keeps the radio's dial away from the FT8
   sub-band (7.050 for 7.074); a transmission, and TUNE, now moves the dial
@@ -63,6 +68,14 @@ them into a version section when cutting a release.
   the sequencer skipped them; the QSO went on calling as if unanswered
   (PT7BI's report sent twice, never answered). They are now kept per half
   of the minute and merged 30 s on, where the reply can go out.
+- Bridge (S3): automation takes up a station calling it at any time, not
+  only right after its own CQ (one still sending its report after the
+  QSO was dropped here is carried on), and answers a caller that begins
+  with a report (no grid) with R+report, as WSJT-X does, instead of a plain
+  report. Always in the other half of the minute from the caller.
+- Bridge (S3): `/ft8`'s Send with "Window: next" to a station heard goes in
+  the other half of the minute from that station's last window (it does
+  not listen while it sends); before, simply the next window.
 
 - Bridge (S3): the POST handlers read true/false only when written without
   spaces (`"on":true`): `{"on": true}` from a script was refused or taken

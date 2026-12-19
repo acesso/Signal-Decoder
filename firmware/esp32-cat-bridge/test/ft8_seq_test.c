@@ -201,6 +201,45 @@ static void test_late_reply(void) {
     CHECK(s.step == STEP_R_REPORT && s.rpt_rcvd == -9, "step %s, rcvd %d", seq_step_name(s.step), s.rpt_rcvd);
 }
 
+// A caller that begins with my report (no grid): R+report back in the other half, RR73, 73, logged.
+static void test_report_first(void) {
+    printf("run: called with a report, R+report back, logged\n");
+    seq_cfg_t cfg = CFG;
+    cfg.cq_every_s = 600;
+    seq_t s; seq_qso_t q; bool lg;
+    seq_init(&s, &cfg);
+    step(&s, T0 - 15, NULL, 0, &q, &lg);                                     // our CQ at T0 (even)
+    rx_t a[] = { { "PU7FTW PT7BI -09", 6 } };
+    CHECK(!strcmp(step(&s, T0 + 15, a, 1, &q, &lg), "PT7BI PU7FTW R+06"), "R+report: %s", s.last_tx);
+    CHECK(s.tx_even && s.step == STEP_R_REPORT, "even (they sent odd), %s", seq_step_name(s.step));
+    rx_t b[] = { { "PU7FTW PT7BI RR73", 5 } };
+    const char *t = step(&s, T0 + 45, b, 1, &q, &lg);
+    CHECK(!strcmp(t, "PT7BI PU7FTW 73") && lg, "73: %s logged %d", t, lg);
+    CHECK(!strcmp(q.call, "PT7BI") && q.rst_sent == 6 && q.rst_rcvd == -9 && q.start_s == T0 + 30 && q.end_s == T0 + 60,
+          "logged %s %d %d %lld-%lld", q.call, q.rst_sent, q.rst_rcvd, (long long)q.start_s, (long long)q.end_s);
+}
+
+// PT7BI's evening: answered by hand, its report never seen in time, dropped after the repeats; it goes on
+// sending the report, now taken up: R+report, RR73, 73, logged. Every reply in the other half from it.
+static void test_dropped_then_carried_on(void) {
+    printf("run: a QSO dropped here, carried on when they call again\n");
+    seq_cfg_t cfg = CFG;
+    cfg.cq_every_s = 600;
+    seq_t s; seq_qso_t q; bool lg;
+    char tx[36];
+    seq_init(&s, &cfg);
+    step(&s, T0 - 15, NULL, 0, &q, &lg);
+    CHECK(seq_answer(&s, "PT7BI", "HI21", -5, T0 + 15, tx), "answer");      // ours odd, theirs even
+    int64_t w = T0 + 30;
+    for (int i = 0; i < 6; i++, w += 30) step(&s, w, NULL, 0, &q, &lg);       // nothing seen: repeats, then dropped
+    CHECK(s.step == STEP_CQ && !s.them[0], "dropped: %s", seq_step_name(s.step));
+    rx_t a[] = { { "PU7FTW PT7BI -09", 6 } };
+    CHECK(!strcmp(step(&s, w, a, 1, &q, &lg), "PT7BI PU7FTW R+06"), "taken up: %s (%s)", s.last_tx, s.why);
+    CHECK(!s.tx_even, "they send even, we odd");
+    rx_t b[] = { { "PU7FTW PT7BI RR73", 5 } };
+    CHECK(!strcmp(step(&s, w + 30, b, 1, &q, &lg), "PT7BI PU7FTW 73") && lg && !strcmp(q.call, "PT7BI"), "logged: %s", s.last_tx);
+}
+
 int main(void) {
     test_run_qso();
     test_run_retries();
@@ -210,6 +249,8 @@ int main(void) {
     test_cq_every();
     test_answer_by_hand();
     test_late_reply();
+    test_report_first();
+    test_dropped_then_carried_on();
     printf(failures ? "%d FAILED\n" : "all passed\n", failures);
     return failures ? 1 : 0;
 }

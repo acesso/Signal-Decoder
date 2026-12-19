@@ -20,6 +20,7 @@
 #include "esp_image_format.h"
 #include "nvs.h"
 #include "esp_timer.h"
+#include "lwip/sockets.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
@@ -2088,6 +2089,65 @@ static esp_err_t options_handler(httpd_req_t *req) {
     return httpd_resp_send(req, NULL, 0);
 }
 
+// POST /inform: something on the LAN posts here about once a second (the path of a TR-069/CWMP
+// client's Inform, pointed at this address; not this project's). Who: its address, User-Agent and the
+// device it names (CWMP's DeviceId), logged once a minute and kept for GET /inform; answered 404.
+static struct { unsigned count; int64_t last_us, logged_us; char ip[48], ua[72], dev[96]; } s_inform;
+
+static void xml_tag(const char *body, const char *tag, char *out, size_t cap) {
+    char open[32];
+    snprintf(open, sizeof(open), "%s>", tag);          // <Manufacturer> or <cwmp:Manufacturer>
+    const char *p = strstr(body, open);
+    if (!p) return;
+    p += strlen(open);
+    size_t n = 0;
+    while (*p && *p != '<' && n + 1 < cap) out[n++] = *p++;
+    out[n] = '\0';
+}
+
+static esp_err_t inform_post(httpd_req_t *req) {
+    int64_t now = esp_timer_get_time();
+    s_inform.count++;
+    s_inform.last_us = now;
+    struct sockaddr_storage a;
+    socklen_t al = sizeof(a);
+    if (getpeername(httpd_req_to_sockfd(req), (struct sockaddr *)&a, &al) == 0) {
+        if (a.ss_family == AF_INET) inet_ntop(AF_INET, &((struct sockaddr_in *)&a)->sin_addr, s_inform.ip, sizeof(s_inform.ip));
+        else if (a.ss_family == AF_INET6) inet_ntop(AF_INET6, &((struct sockaddr_in6 *)&a)->sin6_addr, s_inform.ip, sizeof(s_inform.ip));
+    }
+    httpd_req_get_hdr_value_str(req, "User-Agent", s_inform.ua, sizeof(s_inform.ua));
+    if (!s_inform.logged_us || now - s_inform.logged_us > 60000000) {
+        s_inform.logged_us = now;
+        char *body = heap_caps_calloc(1, 1537, MALLOC_CAP_SPIRAM);   // DeviceId comes early in an Inform
+        if (body) {
+            int got = 0, r;
+            while (got < 1536 && (r = httpd_req_recv(req, body + got, 1536 - got)) > 0) got += r;
+            char man[32] = "", cls[32] = "", oui[12] = "";
+            xml_tag(body, "Manufacturer", man, sizeof(man));
+            xml_tag(body, "ProductClass", cls, sizeof(cls));
+            xml_tag(body, "OUI", oui, sizeof(oui));
+            if (man[0] || cls[0]) snprintf(s_inform.dev, sizeof(s_inform.dev), "%s %s (OUI %s)", man, cls, oui);
+            else snprintf(s_inform.dev, sizeof(s_inform.dev), "%.60s", got ? body : "(no body)");
+            for (char *c = s_inform.dev; *c; c++) if (*c == '"' || *c == '\\' || (unsigned char)*c < 32) *c = ' ';
+            free(body);
+        }
+        for (char *c = s_inform.ua; *c; c++) if (*c == '"' || *c == '\\') *c = ' ';
+        ESP_LOGW(TAG, "POST /inform from %s (%u so far): User-Agent \"%s\", %s, %d bytes",
+                 s_inform.ip, s_inform.count, s_inform.ua, s_inform.dev, (int)req->content_len);
+    }
+    httpd_resp_set_status(req, "404 Not Found");
+    return httpd_resp_send(req, NULL, 0);
+}
+
+static esp_err_t inform_get(httpd_req_t *req) {
+    char b[320];
+    int n = snprintf(b, sizeof(b), "{\"count\":%u,\"last_s_ago\":%lld,\"from\":\"%s\",\"user_agent\":\"%s\",\"device\":\"%s\"}",
+                     s_inform.count, s_inform.last_us ? (long long)((esp_timer_get_time() - s_inform.last_us) / 1000000) : -1LL,
+                     s_inform.ip, s_inform.ua, s_inform.dev);
+    httpd_resp_set_type(req, "application/json");
+    return httpd_resp_send(req, b, n);
+}
+
 void http_control_start(void) {
     httpd_handle_t server = ws_server_get_httpd();
     if (!server) {
@@ -2142,6 +2202,10 @@ void http_control_start(void) {
     ESP_ERROR_CHECK(httpd_register_uri_handler(server, &coredump_post_uri));
 #endif
     ESP_ERROR_CHECK(httpd_register_uri_handler(server, &bench_uri));
+    httpd_uri_t inform_post_uri = { .uri = "/inform", .method = HTTP_POST, .handler = inform_post };
+    httpd_uri_t inform_get_uri = { .uri = "/inform", .method = HTTP_GET, .handler = inform_get };
+    ESP_ERROR_CHECK(httpd_register_uri_handler(server, &inform_post_uri));
+    ESP_ERROR_CHECK(httpd_register_uri_handler(server, &inform_get_uri));
     ESP_ERROR_CHECK(httpd_register_uri_handler(server, &info_uri));
     ESP_ERROR_CHECK(httpd_register_uri_handler(server, &wifi_scan_uri));
     ESP_ERROR_CHECK(httpd_register_uri_handler(server, &reset_uri));

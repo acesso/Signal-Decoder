@@ -524,8 +524,15 @@ $('tx-send').addEventListener('click', async () => {
   const msg = $('tx-msg').value.trim().toUpperCase();
   const dry = $('tx-dry').checked;
   if (!msg) return;
-  if (!dry && !confirm(`Transmit on air?\n\n${msg}\n\nThe radio keys at the next window.`)) return;
-  const body = { msg, hz: Number($('tx-hz').value) || 1500, parity: $('tx-parity').value, dry };
+  // "next" to a station heard: the next window of the other half from its own (it does not listen while it sends)
+  let parity = $('tx-parity').value, half = '';
+  const to = msg.split(/\s+/)[0];
+  if (parity === 'next' && to !== 'CQ') {
+    const heard = rows.find((r) => !r.own && sender(r.text) === to);   // newest first
+    if (heard) { parity = (heard.utc / 15) % 2 === 0 ? 'odd' : 'even'; half = ` (${to} sends in the ${parity === 'odd' ? 'even' : 'odd'} half)`; }
+  }
+  if (!dry && !confirm(`Transmit on air?\n\n${msg}\n\nThe radio keys at the next ${parity === 'next' ? '' : parity + ' '}window${half}.`)) return;
+  const body = { msg, hz: Number($('tx-hz').value) || 1500, parity, dry };
   const r = await fetch('/ft8/tx', { method: 'POST', body: JSON.stringify(body) });
   const d = await r.json();
   if (!r.ok) { $('tx-status').innerHTML = `<span class="bad">Refused: ${esc(d.error || r.statusText)}</span>`; return; }
