@@ -3,9 +3,9 @@
 //
 // Partition "qsolog", 1 MB at 0xC00000 (in partitions_s3.csv; registered at
 // run time when the table on the board predates it, since OTA cannot change
-// the table). 256-byte slots: magic, length, CRC32, then one ADIF record;
-// never rewritten, so a power cut loses at most the record being written.
-// 4096 records. Separate from the web app's QSO log until it is validated.
+// the table). 512-byte slots: magic, length, CRC32, then one ADIF record
+// (main/qso_adif.c); never rewritten, so a power cut loses at most the record
+// being written. 2048 records. Separate from the web app's QSO log until it is validated.
 //
 //   GET /ft8/log.adi           the whole log as an ADIF file
 //   GET /ft8/log?last=N        {"count":N,"capacity":N,"records":["<CALL:..>..."]},

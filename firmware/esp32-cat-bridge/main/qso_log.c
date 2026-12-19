@@ -15,6 +15,7 @@
 #include "freertos/semphr.h"
 
 #include "bridge_config.h"
+#include "qso_adif.h"
 #include "ws_server.h"
 
 static const char *TAG = "qso_log";
@@ -22,7 +23,7 @@ static const char *TAG = "qso_log";
 #define LOG_LABEL    "qsolog"
 #define LOG_OFFSET   0xC00000
 #define LOG_SIZE     0x100000
-#define SLOT         256
+#define SLOT         512  // a record is ~300 bytes (test/qso_adif_test.c); 256 held none
 #define SLOTS        (LOG_SIZE / SLOT)
 #define MAGIC        0x31534F51u  // "QSO1"
 #define DATA_MAX     (SLOT - 12)
@@ -45,62 +46,12 @@ static bool slot_valid(const slot_t *s) {
            esp_rom_crc32_le(0, (const uint8_t *)s->data, s->len) == s->crc;
 }
 
-static const char *band_of(uint32_t hz) {
-    static const struct { uint32_t lo, hi; const char *band; } B[] = {
-        { 1800000, 2000000, "160m" }, { 3500000, 4000000, "80m" }, { 5250000, 5450000, "60m" }, { 7000000, 7300000, "40m" },
-        { 10100000, 10150000, "30m" }, { 14000000, 14350000, "20m" }, { 18068000, 18168000, "17m" },
-        { 21000000, 21450000, "15m" }, { 24890000, 24990000, "12m" }, { 28000000, 29700000, "10m" },
-    };
-    for (size_t i = 0; i < sizeof(B) / sizeof(B[0]); i++) if (hz >= B[i].lo && hz <= B[i].hi) return B[i].band;
-    return "";
-}
-
-static int field(char *out, size_t cap, const char *name, const char *v) {
-    if (!v || !v[0]) return 0;
-    return snprintf(out, cap, "<%s:%u>%s ", name, (unsigned)strlen(v), v);
-}
-
-// One QSO as an ADIF record (without the header).
-static int format(const qso_record_t *q, char *out, size_t cap) {
-    char d_on[9], t_on[7], d_off[9], t_off[7], freq[16], ss[8], sr[8];
-    struct tm tm;
-    time_t t = (time_t)q->start_s;
-    gmtime_r(&t, &tm);
-    strftime(d_on, sizeof(d_on), "%Y%m%d", &tm);
-    strftime(t_on, sizeof(t_on), "%H%M%S", &tm);
-    t = (time_t)q->end_s;
-    gmtime_r(&t, &tm);
-    strftime(d_off, sizeof(d_off), "%Y%m%d", &tm);
-    strftime(t_off, sizeof(t_off), "%H%M%S", &tm);
-    snprintf(freq, sizeof(freq), "%.6f", (q->dial_hz + q->tx_hz) / 1e6);
-    snprintf(ss, sizeof(ss), "%+03d", q->rst_sent);
-    snprintf(sr, sizeof(sr), "%+03d", q->rst_rcvd);
-    int n = 0;
-    n += field(out + n, cap - n, "CALL", q->call);
-    n += field(out + n, cap - n, "GRIDSQUARE", q->grid);
-    n += field(out + n, cap - n, "MODE", "FT8");
-    n += field(out + n, cap - n, "QSO_DATE", d_on);
-    n += field(out + n, cap - n, "TIME_ON", t_on);
-    n += field(out + n, cap - n, "QSO_DATE_OFF", d_off);
-    n += field(out + n, cap - n, "TIME_OFF", t_off);
-    n += field(out + n, cap - n, "BAND", band_of(q->dial_hz));
-    n += field(out + n, cap - n, "FREQ", freq);
-    n += field(out + n, cap - n, "RST_SENT", ss);
-    n += field(out + n, cap - n, "RST_RCVD", sr);
-    n += field(out + n, cap - n, "STATION_CALLSIGN", q->station);
-    n += field(out + n, cap - n, "OPERATOR", q->station);
-    n += field(out + n, cap - n, "MY_GRIDSQUARE", q->my_grid);
-    n += field(out + n, cap - n, "COMMENT", "bridge standalone");
-    n += snprintf(out + n, cap - n, "<EOR>");
-    return n;
-}
-
 bool qso_log_append(const qso_record_t *q) {
     if (!s_part) return false;
     slot_t s;
     memset(&s, 0xFF, sizeof(s));
-    int n = format(q, s.data, sizeof(s.data));
-    if (n <= 0 || n >= DATA_MAX) return false;
+    int n = qso_adif_format(q, s.data, sizeof(s.data));
+    if (n <= 0) { ESP_LOGE(TAG, "could not log %s: the record does not fit a slot", q->call); return false; }
     s.magic = MAGIC;
     s.len = (uint16_t)n;
     s.reserved = 0;

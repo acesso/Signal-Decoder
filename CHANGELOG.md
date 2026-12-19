@@ -77,6 +77,13 @@ them into a version section when cutting a release.
 
 ### Fixed
 
+- Bridge (S3): the QSO log logged nothing. A QSO's ADIF record is about
+  300 bytes and the log's slots held 244, so every completed QSO was
+  refused (the `/ft8` log stayed at "No QSOs yet" after real QSOs), and
+  the formatter wrote past its buffer while trying. Slots are 512 bytes
+  now (2048 records; the log was empty, so nothing moves), and the record
+  is built by `main/qso_adif.c`, which refuses one that does not fit
+  without writing past it, with a host test (`test/qso_adif_test.c`).
 - Bridge (S3): the first transmission after a boot could fail with "TX
   slot 3 is busy, or out of PSRAM": its ~1.2 MB audio buffer was taken as
   the window began, while the deep decoder holds most of the PSRAM. It is

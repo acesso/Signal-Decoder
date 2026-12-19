@@ -751,7 +751,7 @@ Phases 3 and 4 of standalone FT8. `main/ft8_seq.c` is the QSO sequencer, pure lo
 
 **The band schedule** (`main/band_sched.c`, host-tested; on by default): 15 m from 1 h after sunrise to 1 h before sunset at the station's grid (NOAA's solar formulas), 40 m otherwise. At each change, and once when automation starts: a QSO in progress may finish (up to 2 minutes); the dial is set and read back (with the FPGA as the receiver, the receive dial: the FT8 dial less the FT8 channel's offset, split for TX); **TUNE** as the web app's (CW, `TU1`, a 5 s carrier, un-keyed, `TU0`, back to USB, each step confirmed; skipped in dry sessions, since it is RF); the **TX level calibration** of the web app (dry: diagnostic mode, the test tone, two keyed 2.2 s windows and a check), starting from the band's last level and saving the new one per band; then two windows of listening before the first CQ. Any failed step stops automation, with what failed. With the schedule on, a band where nothing was decoded for 10 minutes is listened to rather than called on.
 
-`main/qso_log.c` keeps the log: append-only ADIF records in 256-byte slots with a CRC, in a `qsolog` partition (1 MB at 0xC00000, in `partitions_s3.csv`; registered at run time on boards whose table predates it). 4096 records; a record is written once, right after its QSO.
+`main/qso_log.c` keeps the log: append-only ADIF records (`main/qso_adif.c`, host-tested: about 300 bytes each) in 512-byte slots with a CRC, in a `qsolog` partition (1 MB at 0xC00000, in `partitions_s3.csv`; registered at run time on boards whose table predates it). 2048 records; a record is written once, right after its QSO.
 
 | Endpoint | What |
 |---|---|
