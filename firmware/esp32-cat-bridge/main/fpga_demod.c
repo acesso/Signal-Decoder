@@ -166,7 +166,7 @@ static bool latest_instant(uint32_t *v) {
 
 int fpga_demod_read_ch(int ch, int64_t k0, int n, float *re, float *im, int timeout_ms) {
     static const uint8_t W[3] = { 5, 9, 14 };     // bytes a beat that reach channel ch's 36 bits
-    if (ch < 0 || ch > 2 || n <= 0 || n > (1 << 17) || k0 < 0 || !atomic_load(&s_present)) return 0;
+    if (ch < 0 || ch > 2 || n <= 0 || n > (1 << 17) || k0 < 0 || !s_mu || !atomic_load(&s_present)) return 0;
     atomic_fetch_add(&s_rd_calls, 1);
     const int64_t t0 = esp_timer_get_time();
     // where k0 is in the DDR3: the S3's channel-0 samples there matched as for the deep pass
@@ -300,6 +300,7 @@ static bool design_has_it(void) {
 
 // every 5 s from the monitor's task (fpga_monitor.c), as fpga_ldpc_probe()
 void fpga_demod_probe(void) {
+    if (!s_mu) return;   // before fpga_demod_start(): the monitor starts first, and present lets readers in
     {
         bool p = fpga_link_present() && design_has_it();
         if (p != atomic_load(&s_present)) {

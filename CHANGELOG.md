@@ -96,6 +96,10 @@ them into a version section when cutting a release.
 
 ### Fixed
 
+- Bridge (S3): a reboot shortly after boot: the FPGA monitor could find
+  the demodulator before its lock existed, and the FT4 receiver's first
+  read took a null lock. The HTTP route table (192) was full too, so
+  `POST /fpga-demod` was refused; it has 224 slots now.
 - Bridge (S3): the ↩ by a CQ answered words that are not callsigns
   (EN35UARL), sending a message no standard FT8 message
   carries. The sequencer and the ↩ by a CQ take only callsigns a standard
