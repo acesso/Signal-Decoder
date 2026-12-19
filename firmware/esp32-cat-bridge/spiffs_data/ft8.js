@@ -535,7 +535,6 @@ $('tx-send').addEventListener('click', async () => {
     const heard = rows.find((r) => !r.own && sender(r.text) === to);   // newest first
     if (heard) { parity = (heard.utc / 15) % 2 === 0 ? 'odd' : 'even'; half = ` (${to} sends in the ${parity === 'odd' ? 'even' : 'odd'} half)`; }
   }
-  if (!dry && !confirm(`Transmit on air?\n\n${msg}\n\nThe radio keys at the next ${parity === 'next' ? '' : parity + ' '}window${half}.`)) return;
   const body = { msg, hz: Number($('tx-hz').value) || 1500, parity, dry };
   const r = await fetch('/ft8/tx', { method: 'POST', body: JSON.stringify(body) });
   const d = await r.json();
@@ -577,7 +576,6 @@ async function setRadio(body, what) {
 // the dial there and back when the receiver sits off it) or on rf_hz; GET /tune says how it went.
 async function tuneNow(rfHz, out, btn) {
   const where = rfHz ? `${(rfHz / 1e6).toFixed(4)} MHz` : 'the FT8 dial';
-  if (!confirm(`TUNE: a 5 s carrier on ${where}, on air, for the antenna tuner.\n\nThe radio sends CW tune (the PA is not keyed, about 5 W). Watch the tuner.`)) return;
   btn.disabled = true;
   out.textContent = 'TUNE: starting…';
   try {
@@ -611,10 +609,6 @@ async function pollTxControl() {
 }
 $('txc-btn').addEventListener('click', async () => {
   const next = txOwner === 'bridge' ? 'client' : 'bridge';
-  const what = next === 'client'
-    ? 'Give TX control to the web app? This station then cannot transmit (automation stays off).'
-    : 'Take TX control for this station? The web app then cannot transmit through the bridge.';
-  if (!confirm(what)) return;
   const r = await fetch('/tx-control', { method: 'POST', body: JSON.stringify({ owner: next }) });
   const d = await r.json();
   if (!r.ok) { $('rd-status').innerHTML = `<span class="bad">${esc(d.error || 'refused')}</span>`; return; }
@@ -627,7 +621,6 @@ async function pollIq() {
 }
 $('iq-on').addEventListener('change', async () => {
   const on = $('iq-on').checked;
-  if (!confirm(`Turn I/Q processing ${on ? 'on' : 'off'}? The bridge restarts to apply it (about 15 s).`)) { $('iq-on').checked = !on; return; }
   await fetch('/iq-config', { method: 'POST', body: JSON.stringify({ enabled: on }) });
   $('rd-status').textContent = `I/Q processing ${on ? 'on' : 'off'}: the bridge is restarting…`;
 });
@@ -689,8 +682,6 @@ async function postAuto(body) {
 $('au-on').addEventListener('click', () => {
   if (auOn) { postAuto({ on: false }); return; }
   const dry = $('au-dry').checked;
-  const tuneNote = $('au-sched').checked ? '\n\nWith the band schedule it first tunes (a 5 s carrier) and sets the TX level, and again at each band change.' : '';
-  if (!dry && !confirm(`Start automatic QSOs on air?\n\nThe bridge will call and answer stations by itself under your callsign until stopped.${tuneNote}`)) return;
   postAuto({ on: true, dry, cq_every_min: Number($('au-every').value), tx_hz: Number($('au-hz').value) || 1500, cq: $('au-cq').value, schedule: $('au-sched').checked });
 });
 $('au-txstop').addEventListener('click', async () => {        // the transmission only: automation stays on
@@ -736,7 +727,6 @@ async function answer(r) {
   const msg = `${call} ${me} ${myGrid}`.trim();
   const dry = $('tx-dry').checked;
   const parity = (r.utc / 15) % 2 === 0 ? 'odd' : 'even';  // the other half of the minute
-  if (!dry && !confirm(`Answer on air?\n\n${msg}`)) return;
   $('tx-msg').value = msg;
   const res = await fetch('/ft8/tx', { method: 'POST', body: JSON.stringify({ msg, hz: Number($('tx-hz').value) || 1500, parity, dry }) });
   const d = await res.json();

@@ -98,7 +98,7 @@ function placePanel() {
 // ── the cards ──
 function dropTrack(id) {                                     // the card's ✕ and its Delete button
   const t = trackById(id);
-  if (!t || !confirm(`Delete the track "${t.title}"? Its decodes and recording in this browser go too.`)) return;
+  if (!t) return;
   if (openId === id) select(null);
   engineClear(id); tracksPost({ id, delete: true });
 }
@@ -229,7 +229,7 @@ function renderSettings(t, el) {
     const a = e.target.dataset.a;
     if (a === 'del') dropTrack(t.id);
     if (a === 'wav') engineWav(t.id);
-    if (a === 'clear' && confirm('Clear this track\'s decodes and recording in this browser?')) engineClear(t.id);
+    if (a === 'clear') engineClear(t.id);
   };
 }
 // [value, label, available, why not]: the type, the running design and what is free decide (t: the
@@ -325,7 +325,7 @@ const D_CAPS = ['full-span monitor', 'tracking slots', 'FT8 channel', 'station d
 const D_HAS = { band: 'the monitor, 4 tracking slots and the FT8 channel', bandlcd: 'the monitor and the station display, no tracking slots',
                 ft8: 'FT8 channels (three from 0.27) with the FPGA LDPC, no tracking slots' };
 const D_BUSY = ['checking', 'erasing', 'copying', 'verifying'];
-let dMode = null, dWait = null;
+let dMode = null, dWait = null, dErr = '';   // dErr: the last load refused, shown under the design line
 async function pollDesign() {
   clearTimeout(pollDesign.t);
   try {
@@ -354,17 +354,18 @@ function renderDesign() {
   else if (w.state === 'done' && dWait && !dWait.started)
     html += `<br><b>${esc(boot.name)} ${esc(boot.version)} is ready</b> (copied and checked in ${(w.ms / 1000).toFixed(1)} s): press the Dock's reconfigure key (KEY4) to start it.`;
   else if (w.state === 'done' && dWait && dWait.started) html += `<br>${esc(boot.name)} ${esc(boot.version)} is running.`;
+  if (dErr) html += `<br><span class="bad">Load refused: ${esc(dErr)}</span>`;
   if (el.dataset.h !== html) { el.innerHTML = html; el.dataset.h = html; }
 }
 $('t-design').onclick = async e => {
   const b = e.target.closest('button.dload');
   if (!b || !dMode) return;
   const s = dMode.slots[+b.dataset.slot];
-  if (!confirm(`Load ${s.name} ${s.version} (${D_HAS[s.name] || 'slot ' + s.slot})?\n\nThe S3 copies it over the design the FPGA boots and checks it (~15 s); then press the Dock's KEY4 to start it. Tracks keep their settings.`)) return;
   b.disabled = true;
+  dErr = '';
   const r = await fetch('/fpga-mode', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ slot: s.slot }) });
   if (r.ok) { dMode = await r.json(); dWait = { slot: s.slot, started: false }; renderDesign(); pollDesign(); }
-  else { b.disabled = false; alert(await r.text()); }
+  else { b.disabled = false; dErr = await r.text(); renderDesign(); }
 };
 pollDesign();
 

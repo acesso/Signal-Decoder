@@ -23,6 +23,13 @@ them into a version section when cutting a release.
   Clients that set nothing (the web app) follow `/iq-config` as before. A
   passband without a client costs nothing (DSP load 22 % idle, was 31 %);
   two cost 44 %, the second's filter in PSRAM.
+- Bridge pages (`/`, `/ft8`, `/band`, tracks, Tang): no confirmation dialogs.
+  Transmit, answer, automation, TUNE, TX control, I/Q, restart, Wi-Fi,
+  sample rate, input mode, CAT log/baud, radio update, track delete/clear
+  and FPGA design loads act at the click; a browser dialog stopped the
+  page's polling and drawing while it was open. The NTP server is typed
+  in place, a refused design load shows under the design line, and the
+  radio update's notes sit next to its button.
 - Bridge (S3): the `/band` waterfall reaches the window's bottom (240 to
   1200 rows; was 440 rows), and follows window resizes and panel moves.
 

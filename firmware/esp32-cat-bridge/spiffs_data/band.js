@@ -798,7 +798,6 @@ $('list').onclick = e => { const tr = e.target.closest('tr[data-id]'); if (tr) s
 // ── TUNE (POST /tune): a 5 s carrier for the antenna tuner, on the FT8 dial or on rf_hz ──
 async function tuneNow(rfHz, out, btn) {
   const where = rfHz ? fmtRf(rfHz) : 'the FT8 dial';
-  if (!confirm(`TUNE: a 5 s carrier on ${where}, on air, for the antenna tuner.\n\nThe radio sends CW tune (the PA is not keyed, about 5 W). Watch the tuner.`)) return;
   if (btn) btn.disabled = true;
   out.textContent = 'TUNE: starting…';
   try {

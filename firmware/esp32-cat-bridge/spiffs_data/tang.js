@@ -112,7 +112,6 @@
     const b = e.target.closest('button[data-tang-slot]');
     if (!b || !mode) return;
     const n = +b.dataset.tangSlot, s = mode.slots[n];
-    if (!confirm(`Copy ${s.name} ${s.version} from slot ${n} over slot 0, the design the FPGA boots?`)) return;
     b.disabled = true;
     const r = await fetch('/fpga-mode', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ slot: n }) });
     if (r.ok) { mode = await r.json(); waitFor = { slot: n, started: false }; draw(); }

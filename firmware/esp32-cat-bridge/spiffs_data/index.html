@@ -40,7 +40,7 @@
         <dt>Radio link</dt><dd id="s-radio">&hellip;</dd>
         <dt>WebSocket clients</dt><dd id="s-clients">&hellip;</dd>
         <dt>Uptime</dt><dd id="s-uptime">&hellip;</dd>
-        <dt data-feature="time_sync">Clock (UTC)</dt><dd data-feature="time_sync"><span id="s-clock">&hellip;</span> <button id="ntp-server-btn" type="button" class="secondary">NTP server</button></dd>
+        <dt data-feature="time_sync">Clock (UTC)</dt><dd data-feature="time_sync"><span id="s-clock">&hellip;</span> <button id="ntp-server-btn" type="button" class="secondary">NTP server</button> <span id="ntp-edit" hidden><input id="ntp-server-in" size="18" placeholder="pool.ntp.org" spellcheck="false"> <button id="ntp-server-save" type="button" class="secondary">Set</button></span></dd>
         <dt>Firmware</dt><dd id="s-fw">&hellip;</dd>
       </dl>
       <button id="refresh-btn" type="button">Refresh</button>
@@ -71,6 +71,7 @@
       <dl class="radio-fw-dl"><dt>Running</dt><dd id="radio-fw-version">&mdash;</dd></dl>
       <input id="radio-fw-file" type="file" accept=".hex">
       <p id="radio-fw-info" class="hint"></p>
+      <p class="hint">Keep the radio powered and the external PA off during the ~25 s update; CAT is paused meanwhile. If it fails part-way, the radio needs the ISP cable.</p>
       <button id="radio-fw-btn" type="button" disabled>Update radio</button>
       <div class="radio-fw-progress" hidden id="radio-fw-progress"><div id="radio-fw-bar"></div></div>
       <p id="radio-fw-status" class="tx-play-status" role="status"></p>

@@ -141,9 +141,16 @@ function showClock(t) {
   document.getElementById('ntp-server-btn').dataset.server = t.server;
 }
 
-document.getElementById('ntp-server-btn').addEventListener('click', async (ev) => {
-  const server = prompt('NTP server (empty for the default, pool.ntp.org):', ev.currentTarget.dataset.server || '');
-  if (server === null) return;
+// the NTP server: typed in place (no dialog), Enter or Set saves, empty = the default (pool.ntp.org)
+document.getElementById('ntp-server-btn').addEventListener('click', (ev) => {
+  const edit = document.getElementById('ntp-edit'), input = document.getElementById('ntp-server-in');
+  edit.hidden = !edit.hidden;
+  if (!edit.hidden) { input.value = ev.currentTarget.dataset.server || ''; input.focus(); }
+});
+document.getElementById('ntp-server-in').addEventListener('keydown', (ev) => { if (ev.key === 'Enter') document.getElementById('ntp-server-save').click(); });
+document.getElementById('ntp-server-save').addEventListener('click', async () => {
+  const server = document.getElementById('ntp-server-in').value;
+  document.getElementById('ntp-edit').hidden = true;
   try {
     const res = await fetch('/time', { method: 'POST', body: JSON.stringify({ server: server.trim() }) });
     if (!res.ok) throw new Error(await res.text());
@@ -212,7 +219,6 @@ function updatePaCard(paSense, tripped) {
 }
 
 paClearBtn.addEventListener('click', async () => {
-  if (!confirm('Clear the PA emergency cutoff? Only do this if you have confirmed by eye/ear that the amplifier is actually safe to re-enable.')) return;
   try {
     const res = await fetch('/pa-emergency-clear', { method: 'POST' });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -880,9 +886,6 @@ function updateInputModeButtons(mode) {
 
 async function setInputMode(mode) {
   if (mode === currentInputMode) return;
-  if (!confirm(`Switch input mode to "${mode}"? This saves the setting and restarts the bridge (~5-10s) to apply it.${
-    mode === 'audio' ? ' If the saved sample rate is 96kHz (I/Q-only), change it to an audio-mode rate first.' : ''
-  }`)) return;
   try {
     const res = await fetch('/input-mode', {
       method: 'POST',
@@ -931,10 +934,6 @@ function updateSampleRateButtons(hz) {
 }
 
 async function setSampleRate(hz) {
-  const extraWarning = hz === 96000
-    ? ' 96kHz switches the ES8388 into double-speed mode, which is less proven than the other rates on this board — if it doesn\'t clock cleanly, switch back to 48kHz.'
-    : '';
-  if (!confirm(`Change sample rate to ${hz} Hz? This saves the setting and restarts the bridge (~5-10s) to apply it.${extraWarning}`)) return;
   try {
     const res = await fetch('/sample-rate', {
       method: 'POST',
@@ -1878,7 +1877,6 @@ document.getElementById('wifi-form').addEventListener('submit', async (ev) => {
   const ssid = ssidSelect.value.trim();
   const password = document.getElementById('wifi-pass').value;
   if (!ssid) return;
-  if (!confirm(`Save Wi-Fi network "${ssid}" and reboot the bridge now?`)) return;
 
   showMsg('Saving and rebooting…');
   try {
@@ -1895,7 +1893,6 @@ document.getElementById('wifi-form').addEventListener('submit', async (ev) => {
 });
 
 document.getElementById('reset-btn').addEventListener('click', async () => {
-  if (!confirm('Restart the bridge now? Any connected clients will be disconnected briefly.')) return;
   showMsg('Restarting…');
   try {
     const res = await fetch('/reset', { method: 'POST' });
@@ -2664,7 +2661,6 @@ document.getElementById('cat-log-persisted-load-btn').addEventListener('click', 
 });
 
 document.getElementById('cat-log-persisted-clear-btn').addEventListener('click', async () => {
-  if (!confirm('Erase the persisted CAT log (flash-backed, survives reboots)? This cannot be undone.')) return;
   try {
     const res = await fetch('/cat-log/clear', { method: 'POST' });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -2686,7 +2682,6 @@ function updateCatLogEnableButtons(enabled) {
 }
 
 async function setCatLogEnabled(enabled) {
-  if (!confirm(`${enabled ? 'Enable' : 'Disable'} the persisted CAT log? This saves the setting and restarts the bridge (~5-10s) to apply it.`)) return;
   try {
     const res = await fetch('/cat-log-enable', {
       method: 'POST',
@@ -2704,7 +2699,6 @@ catLogEnableBtns.forEach((btn) => btn.addEventListener('click', () => void setCa
 
 catBaudApplyBtn.addEventListener('click', async () => {
   const baud = Number(catBaudSelect.value);
-  if (!confirm(`Set the bridge's CAT UART to ${baud} baud? This must match the radio's own CAT menu setting.`)) return;
   try {
     const res = await fetch('/cat-baud', {
       method: 'POST',
@@ -3457,9 +3451,6 @@ function setRadioFwStatus(text, kind) { radioFwStatus.textContent = text; radioF
 radioFwBtn.addEventListener('click', async () => {
   if (!radioFwImage) return;
   if (liveActive || txPlayBusy) { setRadioFwStatus('Stop the live test / playback first.', 'error'); return; }
-  if (!confirm(`Update the radio firmware (${radioFwImage.length} bytes)?\n\n` +
-    '• Keep the radio powered and the external PA off during the ~25 s update.\n' +
-    '• CAT is paused meanwhile.\n• If it fails part-way, the radio needs the ISP cable.')) return;
   radioFwBtn.disabled = true;
   radioFwProgress.hidden = false;
   radioFwBar.style.width = '0';
