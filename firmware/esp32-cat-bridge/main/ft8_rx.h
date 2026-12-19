@@ -26,6 +26,7 @@
 //                              timings, memory, and the newest window's messages.
 #pragma once
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 typedef enum {
@@ -81,6 +82,10 @@ void ft8_rx_use_fpga(void);
  *  (ft4_rx.c) for a slot's decode: the two do not fit at once. */
 void ft8_rx_big_take(void);
 void ft8_rx_big_give(void);
+/** The two buffers that go with it (ft8_rx_big_buf_bytes each, PSRAM, taken at boot; NULL without
+ *  them): the FT8 deep pass's window and the FT4 decoder's slot, only while ft8_rx_big_take is held. */
+void *ft8_rx_big_buf(int i);
+size_t ft8_rx_big_buf_bytes(void);
 
 /** Where the receiver decodes each window, 12.5-15 s in: 15 by default; the
  *  automation sets 14 so a reply can start in the next window. */

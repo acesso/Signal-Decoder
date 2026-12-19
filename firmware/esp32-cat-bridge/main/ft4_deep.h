@@ -10,10 +10,11 @@
 //
 // The error correction is the FT8 deep decoder's (ft8_deep.h: the same (174,91) code). Shared by the
 // bridge's FT4 receiver (ft4_rx.c) and the PC model (firmware/fpga-bridge-v3/model/ft4_dec.c).
-// One caller at a time: the scratch is static. Its buffers (~0.6 MB, PSRAM on the bridge) are taken
-// on first use and given back by ft4d_release.
+// One caller at a time: the scratch is static. Its buffers (~0.7 MB, PSRAM on the bridge) are taken
+// on first use and given back by ft4d_release, but for the two biggest when ft4d_set_scratch lent them.
 #pragma once
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #include <ft8/decode.h>
@@ -22,6 +23,12 @@
 #define FT4D_FS   3200            // the channel's rate
 #define FT4D_N    24000           // a slot's samples (7.5 s)
 #define FT4D_MID  1600.0f         // the channel's 0 Hz in audio
+
+/** Lends the decoder its two biggest buffers (each at least ft4d_scratch_bytes(), kept by the caller
+ *  and not freed by ft4d_release): the bridge's, shared with the FT8 deep pass. Without it they are
+ *  allocated with the rest. Before the first ft4d_input. */
+void ft4d_set_scratch(void *a, void *b, size_t bytes);
+size_t ft4d_scratch_bytes(void);
 
 /** A slot's channel samples: sample 0 at the slot's start. */
 typedef struct {

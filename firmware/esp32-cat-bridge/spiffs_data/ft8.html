@@ -359,7 +359,7 @@ body.pdragging .zone:empty { display: flex; }
     <label>Hz <input type="number" id="au-hz" min="200" max="2900" step="10" value="1500"></label>
     <label>CQ in <select id="au-cq"><option value="even">even (00/30)</option><option value="odd">odd (15/45)</option></select></label>
     <label title="The radio's diagnostic mode for the whole session: no RF, nothing logged"><input type="checkbox" id="au-dry" checked> Dry (no RF)</label>
-    <button id="au-on" type="button" title="Automatic QSOs on or off (on air asks first; Dry: the radio's diagnostic mode, no RF)">Automation: off</button>
+    <button id="au-on" type="button" title="Automatic QSOs on or off (Dry: the radio's diagnostic mode, no RF). While on, Hz, CQ half, Dry and CQ interval change the session at once">Automation: off</button>
     <button id="au-txstop" type="button" disabled title="Interrupts the transmission going on now; automation stays on">Stop</button>
   </div>
   <div class="row">

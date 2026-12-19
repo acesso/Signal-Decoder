@@ -553,9 +553,9 @@ static esp_err_t tx_get(httpd_req_t *req) {
     bridge_state_get(&bs);
     xSemaphoreTake(s_lock, portMAX_DELAY);
     int n = snprintf(b, sizeof(b),
-        "{\"state\":\"%s\",\"error\":\"%s\",\"call\":\"%s\",\"grid\":\"%s\",\"msg\":\"%s\",\"hz\":%d,\"dry\":%s,"
+        "{\"state\":\"%s\",\"error\":\"%s\",\"call\":\"%s\",\"grid\":\"%s\",\"msg\":\"%s\",\"hz\":%d,\"dry\":%s,\"by\":\"%s\","
         "\"window_utc\":%lld,\"ptt_confirmed\":%s,\"rx_confirmed\":%s,\"audio_late_ms\":%lld,",
-        TX_STATE_NAMES[s_state], s_error, s_call, s_grid, s_msg, s_hz, s_dry ? "true" : "false",
+        TX_STATE_NAMES[s_state], s_error, s_call, s_grid, s_msg, s_hz, s_dry ? "true" : "false", s_manage_diag ? "hand" : "auto",
         (long long)(s_window_ms / 1000), s_ptt_confirmed ? "true" : "false", s_rx_confirmed ? "true" : "false",
         (long long)s_audio_late_ms);
     if (s_ta_seen)
@@ -772,6 +772,40 @@ const char *ft8_tx_send(const char *msg, int hz, int64_t window_ms, bool dry, bo
     return NULL;
 }
 
+// A scheduled transmission at another audio Hz and/or dry (-1: as it is), re-synthesized in place;
+// NULL, or why not. Up to UPDATE_BEFORE_MS before its window: transmit() starts 1.5 s before it.
+#define UPDATE_BEFORE_MS 3000
+const char *ft8_tx_update(int hz, int dry) {
+    if (hz != -1 && (hz < 200 || hz > 2900)) return "audio frequency must be 200-2900 Hz";
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    const char *why = NULL;
+    if (s_state != TX_SCHEDULED) why = "no transmission waiting: the next one takes it";
+    else if (utc_ms() > s_window_ms - UPDATE_BEFORE_MS) why = "too close to its window: the next one takes it";
+    else if (dry == 0 && s_dry) {
+        if (s_no_audio_block) why = "the last TX audio report: no audio at the radio (loop mode?). A dry run first";
+        else if (s_window_ms - s_last_rf_ms < RF_MIN_GAP_MS) why = R_RATE;
+    }
+    if (!why && hz != -1 && hz != s_hz) {
+        ftx_message_t m;
+        uint8_t tones[FT8_NN];
+        size_t bytes = synth_samples() * sizeof(int16_t);
+        int16_t *audio = NULL;
+        if (ftx_message_encode(&m, &s_no_hash, s_msg) != FTX_MESSAGE_RC_OK) why = "the message no longer encodes";
+        else if (!(audio = audio_monitor_tx_buffer_reserve(TX_SLOT, bytes))) why = "TX slot 3 is busy";
+        else {
+            ft8_encode(m.payload, tones);
+            if (!synthesize(tones, (float)hz, audio) || !audio_monitor_tx_buffer_commit(TX_SLOT, bytes, s_msg, "BRIDGE FT8", hz))
+                why = "out of PSRAM";
+            else s_hz = hz;
+        }
+        if (why) { s_state = TX_FAILED; strlcpy(s_error, why, sizeof(s_error)); atomic_store(&s_stop, true); }   // its audio is gone
+    }
+    if (!why && dry != -1) s_dry = dry == 1;
+    xSemaphoreGive(s_lock);
+    if (!why) ESP_LOGI(TAG, "\"%s\" now at %d Hz%s", s_msg, s_hz, s_dry ? " (dry)" : "");
+    return why;
+}
+
 void ft8_tx_stop(void) {
     atomic_store(&s_stop, true);
     if (atomic_load(&s_radio_tx)) { audio_monitor_tx_stop(NULL); cat("RX;"); }
@@ -799,9 +833,17 @@ static esp_err_t tx_post(httpd_req_t *req) {
         ft8_tx_stop();
         return tx_get(req);
     }
+    char msg[40], parity[8] = "NEXT";
+    if (!json_str(body, "msg", msg, sizeof(msg)) && (strstr(body, "\"hz\"") || json_flag(body, "dry") != -1)) {
+        int hz = -1;
+        const char *hp = strstr(body, "\"hz\"");
+        if (hp && (hp = strchr(hp, ':'))) hz = atoi(hp + 1);
+        const char *why = ft8_tx_update(hz, json_flag(body, "dry"));
+        if (why) return send_error(req, "409 Conflict", why);
+        return tx_get(req);
+    }
     if (ft8_tx_busy()) return send_error(req, "409 Conflict", "a transmission is in progress");
 
-    char msg[40], parity[8] = "NEXT";
     if (!json_str(body, "msg", msg, sizeof(msg))) return send_error(req, "400 Bad Request", "send {\\\"msg\\\":...}");
     json_str(body, "parity", parity, sizeof(parity));
     const char *h = strstr(body, "\"hz\"");

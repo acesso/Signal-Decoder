@@ -83,14 +83,23 @@ static double bessel_i0(double x) {
     return s;
 }
 
+static void *s_lent[2];                    // ft4d_set_scratch's: s_x4 and s_X, not ours to free
+
+size_t ft4d_scratch_bytes(void) { return sizeof(kiss_fft_cpx) * N4; }
+void ft4d_set_scratch(void *a, void *b, size_t bytes) {
+    if (s_ready || !a || !b || bytes < ft4d_scratch_bytes()) return;
+    s_lent[0] = a;
+    s_lent[1] = b;
+}
+
 static bool init(void) {
     if (s_ready) return true;
     _Static_assert(sizeof(int16_t) * WF_BLOCKS * 2 * 2 * WF_BINS <= sizeof(kiss_fft_cpx) * N4, "the levels fit in s_X");
     _Static_assert(sizeof(float) * 2 * FT4D_N <= sizeof(kiss_fft_cpx) * N4, "the input fits in s_X");
     s_rot = malloc(sizeof(kiss_fft_cpx) * 960);
     s_tw = malloc(sizeof(kiss_fft_cpx) * (TW_LO + TW_HI));
-    s_x4 = malloc(sizeof(kiss_fft_cpx) * N4);
-    s_X = malloc(sizeof(kiss_fft_cpx) * N4);
+    s_x4 = s_lent[0] ? s_lent[0] : malloc(sizeof(kiss_fft_cpx) * N4);
+    s_X = s_lent[1] ? s_lent[1] : malloc(sizeof(kiss_fft_cpx) * N4);
     s_Y = malloc(sizeof(kiss_fft_cpx) * ND);
     s_y = malloc(sizeof(kiss_fft_cpx) * ND);
     s_wdown = malloc(sizeof(float) * ND);
@@ -136,7 +145,9 @@ static bool init(void) {
 }
 
 void ft4d_release(void) {
-    free(s_rot); free(s_tw); free(s_x4); free(s_X); free(s_Y); free(s_y); free(s_wdown); free(s_hist); free(s_sin);
+    if (s_x4 != s_lent[0]) free(s_x4);
+    if (s_X != s_lent[1]) free(s_X);
+    free(s_rot); free(s_tw); free(s_Y); free(s_y); free(s_wdown); free(s_hist); free(s_sin);
     free(s_cfg_wf); free(s_cfg_n1); free(s_cfg_n2); free(s_cfg_nd);   // (kiss_fft_alloc: one block each)
     s_rot = s_tw = s_x4 = s_X = s_Y = s_y = NULL;
     s_wdown = s_sin = NULL;

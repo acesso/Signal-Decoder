@@ -504,10 +504,18 @@ static void notify_late(const bench_window_t *w, int n, const bench_msg_t *quick
 // (ft8_lib on the spectrogram alone: about half).
 #define NVS_RX_DEEP "ft8_rx_deep"
 static bool s_deep = true;
-static float *s_iq_re, *s_iq_im;          // a window's samples (PSRAM)
+// The two big buffers the FT8 deep pass (a window's I and Q) and the FT4 receiver (ft4_deep.c's
+// slot spectrum and samples) take turns on, under ft8_rx_big_take: taken once at boot while the PSRAM
+// is whole, as the TX audio's (ft8_tx.c). FT4 took and gave back its own ~0.5 MB of them every 7.5 s,
+// and at times found no block for it ("no PSRAM for the FT4 decoder").
+#define BIG_BUF_BYTES 240000
+_Static_assert(15 * 3200 * sizeof(float) <= BIG_BUF_BYTES, "an FT8 window's I or Q fits");
+static void *s_big_mem[2];
+void *ft8_rx_big_buf(int i) { return i == 0 || i == 1 ? s_big_mem[i] : NULL; }
+size_t ft8_rx_big_buf_bytes(void) { return BIG_BUF_BYTES; }
 static ft8d_result_t *s_deep_res;         // PSRAM
 static struct {
-    uint32_t windows, msgs, bp, osd, ap, hint, hints, no_samples, quick, quick_only;
+    uint32_t windows, msgs, bp, osd, ap, hint, hints, no_samples, no_memory, quick, quick_only;
     float last_ms, max_ms;
     char stages[160];
 } s_dp;
@@ -566,15 +574,13 @@ static int64_t deep_now(void) { return esp_timer_get_time(); }
 // Returns the messages, or -1 when the window's samples are not there.
 static int decode_deep(monitor_t *mon, bench_window_t *w, int64_t win_ms) {
     const int n_iq = 15 * 3200;
-    if (!s_iq_re) {
-        s_iq_re = heap_caps_malloc(n_iq * sizeof(float), MALLOC_CAP_SPIRAM);
-        s_iq_im = heap_caps_malloc(n_iq * sizeof(float), MALLOC_CAP_SPIRAM);
-        s_deep_res = heap_caps_malloc(MAX_MESSAGES * sizeof(ft8d_result_t), MALLOC_CAP_SPIRAM);
-        if (!s_iq_re || !s_iq_im || !s_deep_res) return -1;
-    }
+    if (!s_deep_res) s_deep_res = heap_caps_malloc(MAX_MESSAGES * sizeof(ft8d_result_t), MALLOC_CAP_SPIRAM);
+    if (!s_deep_res || !s_big_mem[0] || !s_big_mem[1]) { s_dp.no_memory++; return -1; }
     int64_t t0 = esp_timer_get_time();
-    if (fpga_ft8_iq(win_ms, s_iq_re, s_iq_im, n_iq, 1500) != n_iq) { s_dp.no_samples++; return -1; }
-    ft8d_iq_t iq = { .re = s_iq_re, .im = s_iq_im, .n = n_iq, .fs_hz = 3200.0f, .f_mid_hz = 1600.0f };
+    ft8_rx_big_take();                       // the buffers are FT4's meanwhile
+    float *re = s_big_mem[0], *im = s_big_mem[1];
+    if (fpga_ft8_iq(win_ms, re, im, n_iq, 1500) != n_iq) { ft8_rx_big_give(); s_dp.no_samples++; return -1; }
+    ft8d_iq_t iq = { .re = re, .im = im, .n = n_iq, .fs_hz = 3200.0f, .f_mid_hz = 1600.0f };
     ft8d_cfg_t cfg = FT8D_DEFAULT;
     cfg.max_cands = MAX_CANDIDATES;          // the search's own limit; the decoder skips repeats
     cfg.cands0 = s_mem->cands;               // ft8_lib's quick decode searched this waterfall just now
@@ -592,7 +598,6 @@ static int decode_deep(monitor_t *mon, bench_window_t *w, int64_t win_ms) {
     bool two = s_cores > 1 && s_helper;
     ft8d_spawn = two ? deep_spawn : NULL;
     ft8d_join = two ? deep_join : NULL;
-    ft8_rx_big_take();
     int n = ft8d_decode_iq(&mon->wf, &iq, &cfg, s_deep_res, MAX_MESSAGES, &st);
     ft8_rx_big_give();
     bench_msg_t *msgs = s_mem->new_msgs;
@@ -649,7 +654,9 @@ static int decode_sources(monitor_t *mon, bench_window_t *w, int64_t win_ms, flo
         return decode_window(mon, w);
     }
     if (src == SRC_FPGA) {
-        if (!s_deep || end_s < 14.9f) return decode_window(s_mon_f, w);
+        // the deep pass reads the whole window's samples itself, so it runs after an early quick decode
+        // too (the automation's 14 s); only a benchmark's short windows are quick alone
+        if (!s_deep || (!rx && end_s < 14.9f)) return decode_window(s_mon_f, w);
         // ft8_lib's own decode first (about a second): the automation gets it now,
         // then the deep decoder adds what it finds, a few seconds later
         int nq = decode_window(s_mon_f, w);
@@ -1208,9 +1215,9 @@ static esp_err_t rx_get(httpd_req_t *req) {
         (unsigned long)s_rx_windows, snap.stations);
     o += snap.dt_ok ? snprintf(b + o, cap - o, "%.2f", snap.mean_dt) : snprintf(b + o, cap - o, "null");
     o += snprintf(b + o, cap - o, ",\"deep\":{\"on\":%s,\"windows\":%lu,\"messages\":%lu,\"bp\":%lu,\"osd\":%lu,\"ap\":%lu,\"hint\":%lu,\"hints\":%lu,"
-                  "\"no_samples\":%lu,\"quick\":%lu,\"quick_only\":%lu,\"last_ms\":%.0f,\"max_ms\":%.0f,\"stages\":\"%s\"}",
+                  "\"no_samples\":%lu,\"no_memory\":%lu,\"quick\":%lu,\"quick_only\":%lu,\"last_ms\":%.0f,\"max_ms\":%.0f,\"stages\":\"%s\"}",
                   s_deep ? "true" : "false", (unsigned long)s_dp.windows, (unsigned long)s_dp.msgs, (unsigned long)s_dp.bp,
-                  (unsigned long)s_dp.osd, (unsigned long)s_dp.ap, (unsigned long)s_dp.hint, (unsigned long)s_dp.hints, (unsigned long)s_dp.no_samples, (unsigned long)s_dp.quick, (unsigned long)s_dp.quick_only, s_dp.last_ms, s_dp.max_ms, s_dp.stages);
+                  (unsigned long)s_dp.osd, (unsigned long)s_dp.ap, (unsigned long)s_dp.hint, (unsigned long)s_dp.hints, (unsigned long)s_dp.no_samples, (unsigned long)s_dp.no_memory, (unsigned long)s_dp.quick, (unsigned long)s_dp.quick_only, s_dp.last_ms, s_dp.max_ms, s_dp.stages);
     o += snprintf(b + o, cap - o, ",\"cands\":%d,\"cores\":%d,\"source\":\"%s\",\"fpga_active\":%s,"
                   "\"ab\":{\"windows\":%lu,\"audio\":%lu,\"fpga\":%lu,\"both\":%lu,\"short_windows\":%lu,"
                   "\"last\":{\"audio\":%d,\"fpga\":%d,\"both\":%d,\"fpga_rows\":%d}},\"recent\":[",
@@ -1444,6 +1451,8 @@ void ft8_rx_start(void) {
     s_lock = xSemaphoreCreateMutex();
     s_big = xSemaphoreCreateBinaryStatic(&s_big_buf);
     xSemaphoreGive(s_big);
+    for (int i = 0; i < 2; i++) s_big_mem[i] = heap_caps_malloc(BIG_BUF_BYTES, MALLOC_CAP_SPIRAM);
+    if (!s_big_mem[0] || !s_big_mem[1]) ESP_LOGE(TAG, "no PSRAM for the deep passes' buffers: quick decodes only");
     s_mem = heap_caps_calloc(1, sizeof(*s_mem), MALLOC_CAP_SPIRAM);
     dec_design();
     size_t sb_bytes = LIVE_BUFFER_S * RATE_HZ * sizeof(int16_t);

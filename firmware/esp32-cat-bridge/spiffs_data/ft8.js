@@ -498,10 +498,33 @@ function showTx(t) {
   el.innerHTML = parts.join(' · ');
 }
 
+let lastTx = null;
+// a hand transmission going on: the panel's Hz and Dry are its own (the automation's are in its panel)
+function reflectTx(t) {
+  if (!t || t.by !== 'hand' || !ACTIVE.has(t.state)) return;
+  if (document.activeElement !== $('tx-hz') && String(t.hz) !== $('tx-hz').value) { $('tx-hz').value = t.hz; store.set('ft8_tx_hz', String(t.hz)); }
+  if ($('tx-dry').checked !== !!t.dry) { $('tx-dry').checked = !!t.dry; store.set('ft8_tx_dry', t.dry ? '1' : '0'); }
+  $('tx-send').classList.toggle('air', !$('tx-dry').checked);
+}
+// Hz or Dry changed with a hand transmission waiting for its window: it follows (up to 3 s before it)
+async function txFollow(body) {
+  if (!lastTx || lastTx.by !== 'hand' || lastTx.state !== 'scheduled') return;
+  const r = await fetch('/ft8/tx', { method: 'POST', body: JSON.stringify(body) });
+  const d = await r.json();
+  if (!r.ok) { $('tx-status').innerHTML = `<span class="bad">Not changed: ${esc(d.error || r.statusText)}</span>`; return; }
+  lastTx = d;
+  showTx(d);
+  reflectTx(d);
+}
+$('tx-hz').addEventListener('change', () => { const hz = Number($('tx-hz').value); if (hz >= 200 && hz <= 2900) txFollow({ hz }); });
+$('tx-dry').addEventListener('change', () => txFollow({ dry: $('tx-dry').checked }));
+
 async function pollTx() {
   try {
     const t = await (await fetch('/ft8/tx', { cache: 'no-store' })).json();
+    lastTx = t;
     showTx(t);
+    reflectTx(t);
     txActive = ACTIVE.has(t.state);
     $('tx-stop').disabled = $('au-txstop').disabled = !txActive;   // Stop only interrupts a transmission
     // what this station sent, once on its way: my card in Contacts
@@ -663,9 +686,12 @@ function showAuto(a) {
     return;
   }
   if (document.activeElement !== $('au-every')) $('au-every').value = a.cq_every_min;
+  if (document.activeElement !== $('au-hz') && String(a.tx_hz) !== $('au-hz').value) { $('au-hz').value = a.tx_hz; store.set('ft8_au_hz', String(a.tx_hz)); }
+  if (document.activeElement !== $('au-cq')) $('au-cq').value = a.cq_even ? 'even' : 'odd';
+  if ($('au-dry').checked !== a.dry) { $('au-dry').checked = a.dry; store.set('ft8_au_dry', a.dry ? '1' : '0'); }
   const nextCq = !a.them && a.next_cq ? ` · next CQ ${hms(a.next_cq * 1000)}` : '';
   const qso = a.them ? `QSO with <b>${callHtml(a.them)}</b>: ${esc(a.step)} (${a.tries}/${a.repeats})` : `${esc(a.step)}${nextCq}`;
-  el.innerHTML = `<span class="good">On${a.dry ? ' (dry, no RF)' : ', on air'}</span> · ${qso} · last sent <b>${a.last_tx ? colorMessage(a.last_tx) : '–'}</b> · ${esc(a.why)} · ${a.qsos} QSOs this session`;
+  el.innerHTML = `<span class="good">On${a.dry ? ' (dry, no RF)' : ', on air'}</span> · ${a.tx_hz} Hz · CQ ${a.cq_even ? 'even' : 'odd'} · ${qso} · last sent <b>${a.last_tx ? colorMessage(a.last_tx) : '–'}</b> · ${esc(a.why)} · ${a.qsos} QSOs this session`;
 }
 
 async function pollAuto() {
@@ -675,7 +701,7 @@ async function pollAuto() {
 async function postAuto(body) {
   const r = await fetch('/ft8/auto', { method: 'POST', body: JSON.stringify(body) });
   const d = await r.json();
-  if (!r.ok) { $('au-status').innerHTML = `<span class="bad">Refused: ${esc(d.error || r.statusText)}</span>`; return; }
+  if (!r.ok) { $('au-status').innerHTML = `<span class="bad">Refused: ${esc(d.error || r.statusText)}</span>`; pollAuto(); return; }
   showAuto(d);
 }
 
@@ -690,6 +716,10 @@ $('au-txstop').addEventListener('click', async () => {        // the transmissio
 });
 $('au-sched').addEventListener('change', () => postAuto({ schedule: $('au-sched').checked }));
 $('au-every').addEventListener('change', () => postAuto({ cq_every_min: Number($('au-every').value) }));
+// a running session's Hz, CQ half and Dry (the transmission waiting for its window follows them)
+$('au-hz').addEventListener('change', () => { const hz = Number($('au-hz').value); if (auOn && hz >= 200 && hz <= 2900) postAuto({ tx_hz: hz }); });
+$('au-cq').addEventListener('change', () => { if (auOn) postAuto({ cq: $('au-cq').value }); });
+$('au-dry').addEventListener('change', () => { if (auOn) postAuto({ dry: $('au-dry').checked }); });
 $('au-after').addEventListener('change', () => postAuto({ after_min: Number($('au-after').value) }));
 $('au-before').addEventListener('change', () => postAuto({ before_min: Number($('au-before').value) }));
 
@@ -731,6 +761,7 @@ async function answer(r) {
   const res = await fetch('/ft8/tx', { method: 'POST', body: JSON.stringify({ msg, hz: Number($('tx-hz').value) || 1500, parity, dry }) });
   const d = await res.json();
   if (!res.ok) { $('tx-status').innerHTML = `<span class="bad">Refused: ${esc(d.error || res.statusText)}</span>`; return; }
+  lastTx = d;
   showTx(d);
   txActive = true;
 }

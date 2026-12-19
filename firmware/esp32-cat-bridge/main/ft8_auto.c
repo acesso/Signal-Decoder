@@ -378,6 +378,44 @@ static esp_err_t auto_get(httpd_req_t *req) {
     return send_json(req, NULL, b, n);
 }
 
+// POST /ft8/log {"call","grid","rst_sent","rst_rcvd","start","end","dial_hz","tx_hz"}: a QSO written
+// to the log by hand (UTC seconds; the station's call and grid added), as the automation writes one.
+static esp_err_t log_post(httpd_req_t *req) {
+    char body[320] = { 0 };
+    httpd_req_recv(req, body, req->content_len < sizeof(body) - 1 ? req->content_len : sizeof(body) - 1);
+    qso_record_t r = { 0 };
+    int v, n = 0, digit = 0;
+    if (!json_word(body, "call", r.call, sizeof(r.call))) return send_error(req, "400 Bad Request", "call is missing");
+    for (char *p = r.call; *p; p++, n++) {
+        if (*p >= 'a' && *p <= 'z') *p -= 32;
+        if (*p >= '0' && *p <= '9') digit = 1;
+        else if (!(*p >= 'A' && *p <= 'Z') && *p != '/') return send_error(req, "400 Bad Request", "call: letters, digits and /");
+    }
+    if (n < 3 || !digit) return send_error(req, "400 Bad Request", "call: not a callsign");
+    json_word(body, "grid", r.grid, sizeof(r.grid));
+    for (char *p = r.grid; *p; p++) if (*p >= 'a' && *p <= 'z') *p -= 32;
+    if (r.grid[0] && strlen(r.grid) != 4) return send_error(req, "400 Bad Request", "grid: 4 characters");
+    if (!json_int(body, "rst_sent", &r.rst_sent) || !json_int(body, "rst_rcvd", &r.rst_rcvd) ||
+        r.rst_sent < -50 || r.rst_sent > 50 || r.rst_rcvd < -50 || r.rst_rcvd > 50)
+        return send_error(req, "400 Bad Request", "rst_sent and rst_rcvd: dB, -50 to 50");
+    const int64_t now = now_s();
+    if (!json_int(body, "start", &v) || v < 1600000000 || v > now + 3600) return send_error(req, "400 Bad Request", "start: UTC seconds");
+    r.start_s = v;
+    if (!json_int(body, "end", &v) || v < r.start_s || v > r.start_s + 3600) return send_error(req, "400 Bad Request", "end: UTC seconds, after start");
+    r.end_s = v;
+    if (!json_int(body, "dial_hz", &v) || v < 1800000 || v > 30000000) return send_error(req, "400 Bad Request", "dial_hz: the FT8 dial in Hz");
+    r.dial_hz = (uint32_t)v;
+    if (!json_int(body, "tx_hz", &v) || v < 0 || v > 3000) return send_error(req, "400 Bad Request", "tx_hz: the audio Hz");
+    r.tx_hz = v;
+    ft8_tx_station(r.station, r.my_grid);
+    if (!r.station[0]) return send_error(req, "409 Conflict", "set the station call first (POST /ft8/station)");
+    if (!qso_log_append(&r)) return send_error(req, "500 Internal Server Error", "not written: see the bridge's log");
+    ESP_LOGI(TAG, "logged %s by hand", r.call);
+    char b[48];
+    int k = snprintf(b, sizeof(b), "{\"logged\":\"%s\",\"count\":%d}", r.call, qso_log_count());
+    return send_json(req, NULL, b, k);
+}
+
 static esp_err_t auto_post(httpd_req_t *req) {
     char body[256] = { 0 };
     httpd_req_recv(req, body, req->content_len < sizeof(body) - 1 ? req->content_len : sizeof(body) - 1);
@@ -432,6 +470,41 @@ static esp_err_t auto_post(httpd_req_t *req) {
             return send_error(req, "409 Conflict", why);
         }
         ESP_LOGI(TAG, "answering %s by hand at %lld", them, (long long)w);
+        return auto_get(req);
+    }
+    // A running session's Hz, CQ half and dry, at once (with "on" they are the start's): the
+    // transmission waiting for its window follows too, unless it is too close to it
+    if (s_on && json_flag(body, "on") == -1) {
+        char cq[8];
+        if (json_int(body, "tx_hz", &v)) {
+            if (v < 200 || v > 2900) return send_error(req, "400 Bad Request", "tx_hz is 200-2900");
+            xSemaphoreTake(s_lock, portMAX_DELAY);
+            s_tx_hz = v;
+            xSemaphoreGive(s_lock);
+            if (ft8_tx_busy() && !ft8_tx_update(v, -1)) ESP_LOGI(TAG, "the waiting transmission moved to %d Hz", v);
+        }
+        if (json_word(body, "cq", cq, sizeof(cq))) {
+            xSemaphoreTake(s_lock, portMAX_DELAY);
+            s_cq_even = strcmp(cq, "odd") != 0;
+            s_seq->cfg.cq_even = s_cq_even;
+            xSemaphoreGive(s_lock);
+        }
+        int d = json_flag(body, "dry");
+        if (d != -1 && (d == 1) != s_dry) {
+            // a transmission waiting: it follows, or this waits for it; keyed: after it
+            if (ft8_tx_busy()) {
+                const char *why = ft8_tx_update(-1, d);
+                if (why) return send_error(req, "409 Conflict", why);
+            }
+            if (d == 1 && !ft8_tx_set_diag(true)) return send_error(req, "409 Conflict", "the radio did not confirm diagnostic mode (DG1)");
+            if (d == 0 && !ft8_tx_set_diag(false)) return send_error(req, "409 Conflict", "the radio did not leave diagnostic mode (DG0)");
+            xSemaphoreTake(s_lock, portMAX_DELAY);
+            s_dry = d == 1;
+            s_held_diag = s_dry;
+            if (!s_dry && s_sched) s_tune_pending = true;  // on air with the schedule: TUNE and the TX level first
+            xSemaphoreGive(s_lock);
+            ESP_LOGI(TAG, "now %s", s_dry ? "dry" : "on air");
+        }
         return auto_get(req);
     }
     if (json_flag(body, "on") == 0) {
@@ -501,6 +574,8 @@ void ft8_auto_start(void) {
     httpd_handle_t server = ws_server_get_httpd();
     httpd_uri_t get = { .uri = "/ft8/auto", .method = HTTP_GET, .handler = auto_get };
     httpd_uri_t post = { .uri = "/ft8/auto", .method = HTTP_POST, .handler = auto_post };
+    httpd_uri_t logp = { .uri = "/ft8/log", .method = HTTP_POST, .handler = log_post };
+    if (httpd_register_uri_handler(server, &logp) != ESP_OK) ESP_LOGE(TAG, "could not register POST /ft8/log");
     if (httpd_register_uri_handler(server, &get) != ESP_OK || httpd_register_uri_handler(server, &post) != ESP_OK)
         ESP_LOGE(TAG, "could not register /ft8/auto");
 }

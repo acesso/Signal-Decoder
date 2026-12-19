@@ -419,6 +419,9 @@ void ft4_rx_need(void) {
     if (!s_iq_mu) s_iq_mu = xSemaphoreCreateMutex();
     if (!s_m) s_m = heap_caps_calloc(1, sizeof(mem_t), MALLOC_CAP_SPIRAM);
     if (!s_m || !s_lock || !s_iq_mu) { ESP_LOGE(TAG, "no memory for the FT4 receiver yet"); return; }
+    // the slot's spectrum and samples in the FT8 deep pass's buffers (held under ft8_rx_big_take as
+    // they are): ~0.5 MB less taken and given back every 7.5 s
+    ft4d_set_scratch(ft8_rx_big_buf(0), ft8_rx_big_buf(1), ft8_rx_big_buf_bytes());
     char v[8];
     if (bridge_settings_get_str(NVS_ON, v, sizeof v)) atomic_store(&s_on, v[0] == '1');
     if (bridge_settings_get_str(NVS_DEEP, v, sizeof v)) atomic_store(&s_deep, v[0] == '1');

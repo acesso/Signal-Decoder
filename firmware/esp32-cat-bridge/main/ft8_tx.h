@@ -62,6 +62,9 @@ bool ft8_tx_refusal_passing(const char *why);
  *  is refused until 60 s after it (one RF transmission per minute, always). */
 int64_t ft8_tx_last_rf_ms(void);
 void ft8_tx_stop(void);
+/** The transmission waiting for its window at another audio hz and/or dry (-1: as it is), up to 3 s
+ *  before it (POST /ft8/tx {"hz"} {"dry"}; the automation's own settings): NULL, or why not. */
+const char *ft8_tx_update(int hz, int dry);
 
 /** The web app's TUNE on the bridge: CW, the tune flag (TU1), keyed for ms
  *  (an unmodulated carrier, on air), un-keyed, TU0, back to USB; each step

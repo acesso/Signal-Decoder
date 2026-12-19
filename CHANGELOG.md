@@ -35,6 +35,12 @@ them into a version section when cutting a release.
 
 ### Added
 
+- Bridge (S3): the `/ft8` automation panel's Hz, CQ half and Dry change a
+  running session at once, and the transmit panel's Hz and Dry change the
+  hand transmission waiting for its window (re-synthesized, up to 3 s
+  before it). While either runs, its inputs show the bridge's own values
+  and the automation line names its Hz and CQ half. `POST /ft8/log` writes
+  a QSO by hand.
 - Bridge (S3): `/ft8` has my own card in Contacts, first and in its own
   colour, with what this station sent (each message once on its way, dry
   runs marked). A callsign anywhere on the page (messages, stations, PSK
@@ -77,6 +83,18 @@ them into a version section when cutting a release.
 
 ### Fixed
 
+- Bridge (S3): the FT8 deep decoder never ran while automation was on.
+  Automation decodes each window early (14 s) so a reply starts on time,
+  and the deep pass was skipped for any decode before 14.9 s, so
+  automation and the `/ft8` page got ft8_lib's quick decodes alone (about
+  half of what the deep pass finds) and a late reply never reached the
+  next decision. The deep pass reads the whole window's samples itself:
+  it now runs after the early quick decode too.
+- Bridge (S3): "no PSRAM for the FT4 decoder". FT4 took and gave back
+  ~0.7 MB every 7.5 s slot and at times found no block for it. Its two
+  biggest buffers are now the FT8 deep pass's (the two already took
+  turns), one pair taken at boot; `GET /ft8/decodes` counts a deep pass
+  without its buffers in `deep.no_memory`.
 - Bridge (S3): the QSO log logged nothing. A QSO's ADIF record is about
   300 bytes and the log's slots held 244, so every completed QSO was
   refused (the `/ft8` log stayed at "No QSOs yet" after real QSOs), and
