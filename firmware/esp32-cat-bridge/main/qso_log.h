@@ -21,8 +21,13 @@ typedef struct {
     uint32_t dial_hz;
     int tx_hz;               // audio
     char station[12], my_grid[5];
+    char mode[4];            // "FT8" (also when empty) or "FT4"
 } qso_record_t;
 
 void qso_log_start(void);
 bool qso_log_append(const qso_record_t *q);
 int qso_log_count(void);
+/** Voids the newest record of call that began at start_s (UTC), the very newest record left out
+ *  when but_newest (the correction, appended first): its magic cleared (flash bits only go to 0: no
+ *  erase). False when there is none. */
+bool qso_log_void(const char *call, int64_t start_s, bool but_newest);

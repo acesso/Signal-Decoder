@@ -35,3 +35,18 @@ bool ft4_rx_deep(void);
 /** Appends the FT4 channels' slots to GET /ft8/decodes' "channels" array at b + o: objects
  *  {"ch","recent":[...]} each led by a comma unless *first (cleared by the first). Returns the new o. */
 size_t ft4_rx_channels_json(char *b, size_t o, size_t cap, int *first);
+
+/** UTC s of the newest slot with a message decoded (0: none yet): on air needs one in 10 minutes. */
+int64_t ft4_rx_last_decoded_utc_s(void);
+
+/** A slot's messages once its decode is done (the deep pass's too), for the automation (ft8_auto.c). */
+#define FT4_RX_CB_MSGS 40
+typedef struct {
+    int64_t start_ms;            // the slot's start (UTC, a multiple of 7.5 s)
+    int ch;                      // the FPGA FT8 channel (1 or 2, 0-based), its dial below
+    uint32_t dial;
+    int n;
+    struct { char text[36]; float dt, hz; int snr; } m[FT4_RX_CB_MSGS];
+} ft4_rx_slot_t;
+/** Called from the FT4 receiver's task after each slot (one callback). */
+void ft4_rx_set_slot_cb(void (*cb)(const ft4_rx_slot_t *slot));

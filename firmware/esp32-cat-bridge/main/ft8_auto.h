@@ -1,15 +1,20 @@
-// Automatic FT8 QSOs on the bridge (S3): phase 3 of doc/plans/standalone-ft8/PLAN.md.
+// Automatic FT8 and FT4 QSOs on the bridge (S3): phase 3 of doc/plans/standalone-ft8/PLAN.md.
 // Each window the receiver decodes goes through the sequencer (ft8_seq.h);
 // its answer is queued with the transmitter (ft8_tx.h) for the next window,
 // and completed QSOs go to the log (qso_log.h). The receiver decodes early
-// (at 14 s) while this runs, so a reply starts on time.
+// (at 14 s) while this runs, so a reply starts on time. FT4 has its own
+// sequencer, fed by the FT4 receiver's slots (ft4_rx.h) and answering three
+// slots on; one QSO at a time across both modes.
 //
 //   GET  /ft8/auto   {"on","dry","mode","tx_hz","cq_even","cq_every_min","next_cq",
 //                     "step","them","tries",
 //                     "last_tx","why","stopped_because","qsos","log_count",
-//                     "dial_hz"}
+//                     "dial_hz","ft8_on","ft4_on","cq_mode",
+//                     "ft4":{"step","them","tries","repeats","last_tx","why","next_cq","dial_hz"}}
 //   POST /ft8/auto   {"on":true,"dry":true,"tx_hz":1500,"cq":"even"|"odd"}   start
+//                    "ft8":true,"ft4":false,"cq_mode":"ft8"|"ft4"|"both"   the modes (live too)
 //                    {"answer":"ZS6ABC","grid":"KG33","window":N,"snr":-12}
+//                    (FT4: "mode":"FT4","window_ms":N, the slot start in UTC ms)
 //                                                       a CQ picked by hand (window: its UTC
 //                                                       start): our call in the next window of
 //                                                       the other half, the QSO carried through

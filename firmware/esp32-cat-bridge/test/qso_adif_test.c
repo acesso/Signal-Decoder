@@ -41,6 +41,9 @@ int main(void) {
     CHECK(strlen(small) < 244);
     CHECK(qso_adif_format(&q, small, 0) == -1);
 
+    strcpy(q.mode, "FT4");
+    n = qso_adif_format(&q, out, sizeof(out));
+    CHECK(n > 0 && n < SLOT_DATA && strstr(out, "<MODE:4>MFSK <SUBMODE:3>FT4 "));
     CHECK(!strcmp(qso_adif_band(21074000), "15m") && !strcmp(qso_adif_band(50313000), ""));
     printf(fails ? "qso_adif_test: %d failed\n" : "qso_adif_test: all passed\n", fails);
     return fails != 0;

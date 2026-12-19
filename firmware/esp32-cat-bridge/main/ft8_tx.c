@@ -26,6 +26,7 @@
 #include "cat_bridge.h"
 #include "fpga_ft8.h"
 #include "fpga_link.h"
+#include "ft4_rx.h"
 #include "ft8_rx.h"
 #include "time_sync.h"
 #include "tx_control.h"
@@ -37,14 +38,17 @@ static const char *TAG = "ft8_tx";
 #define TX_SLOT        3            // of the 4 TX slots; the web app uses the others first
 #define RATE_HZ        TX_BUFFER_SAMPLE_RATE_HZ
 #define AMPLITUDE      (0.9f * 32767)
-#define AUDIO_AT_MS    500          // FT8 starts 0.5 s into the window (DT 0)
+#define AUDIO_AT_MS    500          // FT8 and FT4 start 0.5 s into the slot (DT 0)
 #define AUDIO_LEAD_MS  100          // the DAC queue ahead of the converter
-#define HARD_STOP_MS   13300        // un-keyed by then whatever happens (12.64 s of audio)
-#define PREP_MS        1200         // a request needs this long before its window
-#define LATE_MAX_MS    1500         // a window may have begun this long ago (a reply to an early decode)
-#define WINDOW_END_MS  14800        // a late start still un-keys by then
+#define PREP_MS        1200         // a request needs this long before its slot
 #define DECODE_WINDOW_S 600         // on air: something decoded in the last 10 minutes
-#define FT8_BT         2.0f
+// The two modes: slot, symbols, the hard stop (un-keyed by then whatever happens), how late a slot
+// may have begun (a reply to an early decode) and by when a late start still un-keys
+typedef struct { const char *name; int slot_ms, nn, hard_stop_ms, late_max_ms, slot_end_ms; float bt, sym_s; } mode_par_t;
+static const mode_par_t MODES[2] = {
+    [FT8_TX_FT8] = { "FT8", 15000, FT8_NN, 13300, 1500, 14800, 2.0f, FT8_SYMBOL_PERIOD },  // 12.64 s of audio
+    [FT8_TX_FT4] = { "FT4", 7500, FT4_NN, 5900, 700, 7300, 1.0f, FT4_SYMBOL_PERIOD },      // 5.04 s
+};
 #define GFSK_K         5.336446f    // pi * sqrt(2 / ln 2)
 #define NO_AUDIO_MIC   8            // a TA mic peak under this: no audio reached the radio
 #define GATED_EDGE_PCT 3            // more gating than this: the carrier dropped out (txReport.ts)
@@ -63,6 +67,7 @@ static char s_call[12], s_grid[8];
 
 // The job and its result (under s_lock)
 static tx_state_t s_state;
+static int s_mode;                // FT8_TX_FT8 or FT8_TX_FT4
 static char s_msg[40];
 static int s_hz;
 static bool s_dry;
@@ -180,19 +185,33 @@ static bool sender_is(const char *text, const char *call) {
 }
 
 // GFSK as lib/ft8_lib/demo/gen_ft8.c (synth_gfsk), at RATE_HZ, into out
-// (FT8_NN symbols of nsps samples). Its per-sample phase step (gen_ft8's dphi
-// array, 829 KB of floats) is summed per sample instead: the symbols whose
+// (nn symbols of nsps samples). Its per-sample phase step (gen_ft8's dphi
+// array, 829 KB of floats for FT8) is summed per sample instead: the symbols whose
 // 3-symbol pulse covers it, and the first and last tones extended past the ends.
-static int synth_samples(void) { return FT8_NN * (int)(0.5f + RATE_HZ * FT8_SYMBOL_PERIOD); }
+static int mode_nsps(int mode) { return (int)(0.5f + RATE_HZ * MODES[mode].sym_s); }
+static int synth_samples_of(int mode) { return MODES[mode].nn * mode_nsps(mode); }
+static int synth_samples(void) { return synth_samples_of(FT8_TX_FT8); }  // the bigger: the buffer kept
 
-static bool synthesize(const uint8_t tones[FT8_NN], float f0, int16_t *out) {
-    const int nsps = (int)(0.5f + RATE_HZ * FT8_SYMBOL_PERIOD);
-    const int nwave = FT8_NN * nsps;
+// The message's tones for the mode: NULL, or why not
+static const char *encode_tones(int mode, const char *msg, uint8_t *tones) {
+    ftx_message_t m;
+    if (ftx_message_encode(&m, &s_no_hash, msg) != FTX_MESSAGE_RC_OK)
+        return "not a message this encoder knows (standard messages only)";
+    if (mode == FT8_TX_FT4) ft4_encode(m.payload, tones);
+    else ft8_encode(m.payload, tones);
+    return NULL;
+}
+
+static bool synthesize(int mode, const uint8_t *tones, float f0, int16_t *out) {
+    const int NN = MODES[mode].nn;
+    const float BT = MODES[mode].bt;
+    const int nsps = mode_nsps(mode);
+    const int nwave = NN * nsps;
     float *pulse = heap_caps_malloc(3 * nsps * sizeof(float), MALLOC_CAP_SPIRAM);
     if (!pulse) return false;
     for (int i = 0; i < 3 * nsps; i++) {
         float t = i / (float)nsps - 1.5f;
-        pulse[i] = (erff(GFSK_K * FT8_BT * (t + 0.5f)) - erff(GFSK_K * FT8_BT * (t - 0.5f))) / 2;
+        pulse[i] = (erff(GFSK_K * BT * (t + 0.5f)) - erff(GFSK_K * BT * (t - 0.5f))) / 2;
     }
     const float dphi_peak = 2 * (float)M_PI / nsps;  // modulation index 1
     const float dphi_f0 = 2 * (float)M_PI * f0 / RATE_HZ;
@@ -206,10 +225,10 @@ static bool synthesize(const uint8_t tones[FT8_NN], float f0, int16_t *out) {
         const int i = k + nsps;
         float d = dphi_f0;
         int s_lo = i >= 3 * nsps ? (i - 3 * nsps) / nsps + 1 : 0;
-        int s_hi = i / nsps < FT8_NN - 1 ? i / nsps : FT8_NN - 1;
+        int s_hi = i / nsps < NN - 1 ? i / nsps : NN - 1;
         for (int s = s_lo; s <= s_hi; s++) d += dphi_peak * tones[s] * pulse[i - s * nsps];
         if (i < 2 * nsps) d += dphi_peak * pulse[i + nsps] * tones[0];
-        if (i >= FT8_NN * nsps) d += dphi_peak * pulse[i - FT8_NN * nsps] * tones[FT8_NN - 1];
+        if (i >= NN * nsps) d += dphi_peak * pulse[i - NN * nsps] * tones[NN - 1];
         phi = fmodf(phi + d, 2 * (float)M_PI);
     }
     free(pulse);
@@ -227,15 +246,25 @@ static const char R_BUSY[] = "a transmission is in progress";
 static const char R_LATE[] = "too late for that window";
 #define DT_MIN_MESSAGES 10  // the DT check needs this many messages to mean anything
 
-// The operator's rule: never RF in two consecutive windows, so a key-down at
-// least 20 s after the last one (the next window but one is 30 s on, 28.5 s
-// after a late start; the next is 15 s, 13.5 s). FT8 messages, manual sends
-// and the TUNE carrier all count; dry runs (diagnostic mode, no RF) do not.
-#define RF_MIN_GAP_MS FT8_TX_MIN_GAP_MS
-static const char R_RATE[] = "never in consecutive windows: too soon after the last";
-static volatile int64_t s_last_rf_ms;  // UTC ms the last RF transmission keyed
+// The operator's rule: never RF in two consecutive slots, so a key-down at least
+// FT8_TX_RF_QUIET_MS after the last RF key-up. FT8 after FT8: the next window
+// is refused (1.7 s after a 13.3 s key-up), the one after allowed (16.7 s), as
+// the 20 s between key-downs before FT4; FT4 after FT4: every other 7.5 s slot;
+// FT4 after FT8: not in the next window's first slot. FT8 and FT4 messages,
+// manual sends, voice and the TUNE carrier all count; dry runs (diagnostic
+// mode, no RF) do not.
+static const char R_RATE[] = "never in consecutive slots: 7 s of quiet after a transmission";
+static volatile int64_t s_last_rf_ms;  // UTC ms the last RF transmission keyed (the log line)
+static volatile int64_t s_rf_end_ms;   // and un-keyed (while keyed: when it will be at the latest)
+static volatile bool s_rf_keyed;       // an RF key-down not un-keyed yet
 
-int64_t ft8_tx_last_rf_ms(void) { return s_last_rf_ms; }
+static void rf_keydown(int64_t end_by_ms) {
+    s_last_rf_ms = utc_ms();
+    s_rf_end_ms = end_by_ms;
+    s_rf_keyed = true;
+}
+static bool rf_ok_at(int64_t keydown_ms) { return keydown_ms - s_rf_end_ms >= FT8_TX_RF_QUIET_MS; }
+bool ft8_tx_rf_ok_at(int64_t keydown_ms) { return rf_ok_at(keydown_ms); }
 
 static const char R_OWNER[] = "TX control is with the web app (POST /tx-control)";
 
@@ -278,6 +307,7 @@ static void unkey(void) {
     xSemaphoreTake(s_lock, portMAX_DELAY);
     s_rx_confirmed = !atomic_load(&s_radio_tx);
     xSemaphoreGive(s_lock);
+    if (s_rf_keyed && !atomic_load(&s_radio_tx)) { s_rf_end_ms = utc_ms(); s_rf_keyed = false; }
     if (atomic_load(&s_radio_tx)) ESP_LOGE(TAG, "the radio did not confirm RX0 after 3 s");
 }
 
@@ -291,9 +321,10 @@ static void unkey(void) {
 // dial is saved first: a reboot mid-transmission puts it back (tx_task).
 static volatile uint32_t s_split_rx;  // the receive dial while the dial is hopped, else 0
 
-static bool is_ft8_dial(uint32_t f) {
-    return (f >= 7074000 - 10 && f <= 7074000 + 10) || (f >= 21074000 - 10 && f <= 21074000 + 10);
-}
+static bool near(uint32_t f, uint32_t at) { return f >= at - 10 && f <= at + 10; }
+static bool is_ft8_dial(uint32_t f) { return near(f, 7074000) || near(f, 21074000); }
+static bool is_ft4_dial(uint32_t f) { return near(f, 7047500) || near(f, 21140000); }
+static bool is_mode_dial(int mode, uint32_t f) { return mode == FT8_TX_FT4 ? is_ft4_dial(f) : is_ft8_dial(f); }
 
 uint32_t ft8_tx_rx_dial(void) {
     uint32_t rx = s_split_rx;
@@ -303,14 +334,21 @@ uint32_t ft8_tx_rx_dial(void) {
     return bs.last_vfo_hz;
 }
 
-uint32_t ft8_tx_dial_for_tx(void) {
+// FT8: the receive dial, or FPGA FT8 channel 1's (the FT8 receiver's); FT4: the receive dial, or
+// channel 2's or 3's (where FT4 tracks sit, ft4_rx.h). The decodes' audio Hz count from that dial.
+uint32_t ft8_tx_dial_for(int mode) {
     uint32_t rx = ft8_tx_rx_dial();
-    if (is_ft8_dial(rx)) return rx;
-    if (!rx || !ft8_rx_source_fpga() || fpga_ft8_channel_out(0)) return 0;
-    uint32_t ch = fpga_ft8_channel_dial(0);  // the decodes' audio Hz count from this dial
-    int64_t d = (int64_t)ch - rx;
-    return is_ft8_dial(ch) && d >= -SPLIT_REACH_HZ && d <= SPLIT_REACH_HZ ? ch : 0;
+    if (is_mode_dial(mode, rx)) return rx;
+    if (!rx || !ft8_rx_source_fpga()) return 0;
+    for (int ch = mode == FT8_TX_FT4 ? 1 : 0; ch <= (mode == FT8_TX_FT4 ? 2 : 0); ch++) {
+        if (fpga_ft8_channel_out(ch)) continue;
+        uint32_t dial = fpga_ft8_channel_dial(ch);
+        int64_t d = (int64_t)dial - rx;
+        if (is_mode_dial(mode, dial) && d >= -SPLIT_REACH_HZ && d <= SPLIT_REACH_HZ) return dial;
+    }
+    return 0;
 }
+uint32_t ft8_tx_dial_for_tx(void) { return ft8_tx_dial_for(FT8_TX_FT8); }
 
 // The dial to hz, read back from the radio.
 static bool hop_to(uint32_t hz) {
@@ -362,7 +400,9 @@ static const char *split_begin(uint32_t tx) {
 
 static void transmit(void) {
     const int64_t T = s_window_ms;
-    uint32_t tx_dial = ft8_tx_dial_for_tx();
+    const mode_par_t *mp = &MODES[s_mode];
+    const bool ft8 = s_mode == FT8_TX_FT8;   // the receiver decodes the TX loop: FT8 only
+    uint32_t tx_dial = ft8_tx_dial_for(s_mode);
     bool split = tx_dial && tx_dial != ft8_tx_rx_dial();
     sleep_until_utc(T - (split ? 1500 : 800));
     if (atomic_load(&s_stop)) { fail("stopped before keying"); return; }
@@ -374,8 +414,9 @@ static void transmit(void) {
         if (!wait_diag(1, 600)) { fail("the radio did not confirm diagnostic mode (DG1): nothing keyed"); return; }
     }
     if (s_dry && atomic_load(&s_radio_diag) != 1) { fail("not in diagnostic mode: a dry run keys nothing"); return; }
-    if (!s_dry && T - s_last_rf_ms < RF_MIN_GAP_MS) { fail(R_RATE); return; }
-    if (!tx_dial) { fail("the dial must be on 7.074 or 21.074 MHz, or the FPGA FT8 channel there"); goto undiag; }
+    if (!s_dry && !rf_ok_at(T)) { fail(R_RATE); return; }
+    if (!tx_dial) { fail(ft8 ? "the dial must be on 7.074 or 21.074 MHz, or the FPGA FT8 channel there"
+                             : "the dial must be on 7.0475 or 21.140 MHz, or an FPGA FT4 channel there"); goto undiag; }
     const char *hop = split_begin(tx_dial);
     if (hop) { fail(hop); goto undiag; }
     xSemaphoreTake(s_lock, portMAX_DELAY);
@@ -384,20 +425,23 @@ static void transmit(void) {
     xSemaphoreGive(s_lock);
     set_state(TX_KEYING);
     sleep_until_utc(T - 30);
-    ft8_rx_loop_window(T / 1000);
-    ft8_rx_listen_loop(true);
+    if (ft8) { ft8_rx_loop_window(T / 1000); ft8_rx_listen_loop(true); }
     sleep_until_utc(T);
-    if (atomic_load(&s_stop)) { ft8_rx_listen_loop(false); ft8_rx_loop_window(-1); fail("stopped before keying"); goto undiag; }
+    if (atomic_load(&s_stop)) {
+        if (ft8) { ft8_rx_listen_loop(false); ft8_rx_loop_window(-1); }
+        fail("stopped before keying");
+        goto undiag;
+    }
 
     // A late start (an answer to an early decode) keys now; its audio, and so
     // its hard stop, move with it, but it is always off by WINDOW_END_MS.
     int64_t late = utc_ms() - T;
     late = late > 0 ? late : 0;
-    int64_t stop_at = T + HARD_STOP_MS + late;
-    if (stop_at > T + WINDOW_END_MS) stop_at = T + WINDOW_END_MS;
+    int64_t stop_at = T + mp->hard_stop_ms + late;
+    if (stop_at > T + mp->slot_end_ms) stop_at = T + mp->slot_end_ms;
     cat("TX;");
     esp_timer_start_once(s_hard_stop, (stop_at - utc_ms()) * 1000LL);
-    if (!s_dry) s_last_rf_ms = utc_ms();  // counted from the key-down, confirmed or not
+    if (!s_dry) rf_keydown(stop_at + 500);  // counted from the key-down, confirmed or not
     bool keyed = wait_for(&s_radio_tx, true, 400, "TX;");
     xSemaphoreTake(s_lock, portMAX_DELAY);
     s_ptt_confirmed = keyed;
@@ -405,8 +449,7 @@ static void transmit(void) {
     if (!keyed) {
         esp_timer_stop(s_hard_stop);
         unkey();
-        ft8_rx_listen_loop(false);
-        ft8_rx_loop_window(-1);
+        if (ft8) { ft8_rx_listen_loop(false); ft8_rx_loop_window(-1); }
         fail("the radio did not confirm TX (TX0): dropped");
         goto undiag;
     }
@@ -445,14 +488,16 @@ static void transmit(void) {
     // The receiver's decode of the loop, when its window is done.
     // Back to the radio a little early: the audio is off by 13.3 s, and samples
     // reach the receiver late, so the next window gets none of the loop.
-    sleep_until_utc(T + 14500);
-    ft8_rx_listen_loop(false);
-    sleep_until_utc(T + 15000);
     float dt = 0, hz = 0;
     bool loop = false, found = false;
-    for (int t = 0; t < 4000 && !found; t += 200) {
-        vTaskDelay(pdMS_TO_TICKS(200));
-        found = ft8_rx_find(T / 1000, s_msg, &dt, &hz, &loop);
+    if (ft8) {
+        sleep_until_utc(T + 14500);
+        ft8_rx_listen_loop(false);
+        sleep_until_utc(T + 15000);
+        for (int t = 0; t < 4000 && !found; t += 200) {
+            vTaskDelay(pdMS_TO_TICKS(200));
+            found = ft8_rx_find(T / 1000, s_msg, &dt, &hz, &loop);
+        }
     }
     xSemaphoreTake(s_lock, portMAX_DELAY);
     s_own_found = found && loop;
@@ -462,7 +507,7 @@ static void transmit(void) {
     else if (atomic_load(&s_stop)) { s_state = TX_FAILED; strlcpy(s_error, "stopped", sizeof(s_error)); }
     else s_state = TX_DONE;
     xSemaphoreGive(s_lock);
-    ESP_LOGI(TAG, "sent \"%s\" at %d Hz%s: own decode %s (DT %+.2f)", s_msg, s_hz, s_dry ? " (dry)" : "",
+    ESP_LOGI(TAG, "sent %s \"%s\" at %d Hz%s: own decode %s (DT %+.2f)", mp->name, s_msg, s_hz, s_dry ? " (dry)" : "",
              s_own_found ? "yes" : "no", (double)dt);
 undiag:
     if (!atomic_load(&s_radio_tx)) split_end();
@@ -498,7 +543,7 @@ static void tx_task(void *arg) {
 // ── Checks ─────────────────────────────────────────────────────────────────
 
 // Why this cannot go out now, or NULL.
-static const char *refuse(const char *msg, int hz, bool dry) {
+static const char *refuse(int mode, const char *msg, int hz, bool dry) {
     if (!s_call[0]) return "set the station call first (POST /ft8/station)";
     if (!sender_is(msg, s_call)) return "the message must be from the station call";
     if (hz < 200 || hz > 2900) return "audio frequency must be 200-2900 Hz";
@@ -506,12 +551,14 @@ static const char *refuse(const char *msg, int hz, bool dry) {
     int dt_n;
     float dt = ft8_rx_median_dt(&dt_n);
     if (dt_n >= DT_MIN_MESSAGES && fabsf(dt) > 0.5f) return R_DT;
-    if (!ft8_tx_dial_for_tx()) return "the dial must be on 7.074 or 21.074 MHz, or the FPGA FT8 channel there (split)";
+    if (!ft8_tx_dial_for(mode))
+        return mode == FT8_TX_FT4 ? "the dial must be on 7.0475 or 21.140 MHz, or an FPGA FT4 channel there (split)"
+                                  : "the dial must be on 7.074 or 21.074 MHz, or the FPGA FT8 channel there (split)";
     if (atomic_load(&s_radio_mode) != 2) return "the radio must be in USB";
     if (!dry && s_no_audio_block)
         return "the last TX audio report: no audio at the radio (loop mode?). Route the TX audio to the radio, then a dry run";
     if (!dry) {
-        int64_t last = ft8_rx_last_decoded_utc_s();
+        int64_t last = mode == FT8_TX_FT4 ? ft4_rx_last_decoded_utc_s() : ft8_rx_last_decoded_utc_s();
         if (!last || utc_ms() / 1000 - last > DECODE_WINDOW_S) return R_QUIET;
     }
     audio_monitor_tx_status_t st;
@@ -553,10 +600,10 @@ static esp_err_t tx_get(httpd_req_t *req) {
     bridge_state_get(&bs);
     xSemaphoreTake(s_lock, portMAX_DELAY);
     int n = snprintf(b, sizeof(b),
-        "{\"state\":\"%s\",\"error\":\"%s\",\"call\":\"%s\",\"grid\":\"%s\",\"msg\":\"%s\",\"hz\":%d,\"dry\":%s,\"by\":\"%s\","
-        "\"window_utc\":%lld,\"ptt_confirmed\":%s,\"rx_confirmed\":%s,\"audio_late_ms\":%lld,",
-        TX_STATE_NAMES[s_state], s_error, s_call, s_grid, s_msg, s_hz, s_dry ? "true" : "false", s_manage_diag ? "hand" : "auto",
-        (long long)(s_window_ms / 1000), s_ptt_confirmed ? "true" : "false", s_rx_confirmed ? "true" : "false",
+        "{\"state\":\"%s\",\"error\":\"%s\",\"call\":\"%s\",\"grid\":\"%s\",\"msg\":\"%s\",\"hz\":%d,\"dry\":%s,\"by\":\"%s\",\"mode\":\"%s\","
+        "\"window_utc\":%.1f,\"ptt_confirmed\":%s,\"rx_confirmed\":%s,\"audio_late_ms\":%lld,",
+        TX_STATE_NAMES[s_state], s_error, s_call, s_grid, s_msg, s_hz, s_dry ? "true" : "false", s_manage_diag ? "hand" : "auto", MODES[s_mode].name,
+        s_window_ms / 1000.0, s_ptt_confirmed ? "true" : "false", s_rx_confirmed ? "true" : "false",
         (long long)s_audio_late_ms);
     if (s_ta_seen)
         n += snprintf(b + n, sizeof(b) - n, "\"ta\":{\"mic_peak\":%d,\"env_peak\":%d,\"clip_pct\":%d,\"env_avg\":%d,\"gated_pct\":%d,\"verdict\":\"%s\"},",
@@ -615,7 +662,7 @@ static const char *in_reach(uint32_t rf) {
 static const char *tune_at(uint32_t rf, int ms) {
     if (tx_control_owner() != TX_OWNER_BRIDGE) return R_OWNER;
     if (ft8_tx_busy() || atomic_load(&s_radio_tx)) return "the radio is transmitting";
-    if (utc_ms() - s_last_rf_ms < RF_MIN_GAP_MS) return R_RATE;
+    if (!rf_ok_at(utc_ms())) return R_RATE;
     if (rf && in_reach(rf)) return in_reach(rf);
     atomic_store(&s_service, true);
     const char *err = NULL;
@@ -625,7 +672,7 @@ static const char *tune_at(uint32_t rf, int ms) {
     if (!wait_int(&s_radio_mode, 3, 1000, "MD;")) { err = "TUNE: the radio did not go to CW"; goto out; }
     cat("TU1;");
     if (!wait_int(&s_radio_tune, 1, 1000, NULL)) { err = "TUNE: the radio did not accept TU1"; goto out; }
-    s_last_rf_ms = utc_ms();
+    rf_keydown(utc_ms() + ms + 1500);
     cat("TX;");
     esp_timer_start_once(s_hard_stop, (ms + 1000) * 1000LL);
     if (!wait_for(&s_radio_tx, true, 400, "TX;")) { err = "TUNE: the radio did not key (TX0)"; goto out; }
@@ -648,7 +695,7 @@ const char *ft8_tx_tune(int ms) { return tune_at(0, ms); }
 // ── TUNE by hand (GET/POST /tune) ──────────────────────────────────────────
 // {"rf_hz":N} optional (default the FT8 dial), {"ms":N} 2-10 s (default 5):
 // run by tx_task, so the HTTP server is not held for the carrier; GET says
-// how it went. The same rules as automation's TUNE (the 20 s gap, the owner).
+// how it went. The same rules as automation's TUNE (the RF gap, the owner).
 #define TUNE_HAND_MS 5000
 static atomic_bool s_tune_req;
 static uint32_t s_tune_rf;
@@ -734,26 +781,26 @@ out:
     return err;
 }
 
-const char *ft8_tx_send(const char *msg, int hz, int64_t window_ms, bool dry, bool manage_diag) {
+const char *ft8_tx_send(int mode, const char *msg, int hz, int64_t window_ms, bool dry, bool manage_diag) {
+    if (mode != FT8_TX_FT4) mode = FT8_TX_FT8;
+    const mode_par_t *mp = &MODES[mode];
     if (tx_control_owner() != TX_OWNER_BRIDGE) return R_OWNER;
     if (ft8_tx_busy()) return R_BUSY;
-    if (window_ms && utc_ms() > window_ms + LATE_MAX_MS) return R_LATE;
-    int64_t at = window_ms ? window_ms : (utc_ms() + PREP_MS) / 15000 * 15000 + 15000;
-    if (!dry && at - s_last_rf_ms < RF_MIN_GAP_MS) return R_RATE;
-    const char *why = refuse(msg, hz, dry);
+    if (window_ms && window_ms % mp->slot_ms) return "not the start of a slot of the mode";
+    if (window_ms && utc_ms() > window_ms + mp->late_max_ms) return R_LATE;
+    if (!window_ms) window_ms = (utc_ms() + PREP_MS) / mp->slot_ms * mp->slot_ms + mp->slot_ms;
+    if (!dry && !rf_ok_at(window_ms)) return R_RATE;
+    const char *why = refuse(mode, msg, hz, dry);
     if (why) return why;
-    ftx_message_t m;
-    if (ftx_message_encode(&m, &s_no_hash, msg) != FTX_MESSAGE_RC_OK)
-        return "not an FT8 message this encoder knows (standard messages only)";
-    uint8_t tones[FT8_NN];
-    ft8_encode(m.payload, tones);
-    size_t bytes = synth_samples() * sizeof(int16_t);
+    uint8_t tones[FT4_NN > FT8_NN ? FT4_NN : FT8_NN];
+    if ((why = encode_tones(mode, msg, tones))) return why;
+    size_t bytes = synth_samples_of(mode) * sizeof(int16_t);
     int16_t *audio = audio_monitor_tx_buffer_reserve(TX_SLOT, bytes);  // synthesized in place: no copy
     if (!audio) return "TX slot 3 is busy, or out of PSRAM";
-    if (!synthesize(tones, (float)hz, audio)) return "out of PSRAM";
-    if (!audio_monitor_tx_buffer_commit(TX_SLOT, bytes, msg, "BRIDGE FT8", hz)) return "TX slot 3 is busy";
-    if (!window_ms) window_ms = (utc_ms() + PREP_MS) / 15000 * 15000 + 15000;
+    if (!synthesize(mode, tones, (float)hz, audio)) return "out of PSRAM";
+    if (!audio_monitor_tx_buffer_commit(TX_SLOT, bytes, msg, mode == FT8_TX_FT4 ? "BRIDGE FT4" : "BRIDGE FT8", hz)) return "TX slot 3 is busy";
     xSemaphoreTake(s_lock, portMAX_DELAY);
+    s_mode = mode;
     strlcpy(s_msg, msg, sizeof(s_msg));
     s_hz = hz;
     s_dry = dry;
@@ -768,7 +815,8 @@ const char *ft8_tx_send(const char *msg, int hz, int64_t window_ms, bool dry, bo
     xSemaphoreGive(s_lock);
     atomic_store(&s_stop, false);
     xTaskNotifyGive(s_task);
-    ESP_LOGI(TAG, "\"%s\" at %d Hz scheduled for %lld%s", msg, hz, (long long)(window_ms / 1000), dry ? " (dry)" : "");
+    ESP_LOGI(TAG, "%s \"%s\" at %d Hz scheduled for %lld.%03d%s", mp->name, msg, hz, (long long)(window_ms / 1000), (int)(window_ms % 1000),
+             dry ? " (dry)" : "");
     return NULL;
 }
 
@@ -783,18 +831,17 @@ const char *ft8_tx_update(int hz, int dry) {
     else if (utc_ms() > s_window_ms - UPDATE_BEFORE_MS) why = "too close to its window: the next one takes it";
     else if (dry == 0 && s_dry) {
         if (s_no_audio_block) why = "the last TX audio report: no audio at the radio (loop mode?). A dry run first";
-        else if (s_window_ms - s_last_rf_ms < RF_MIN_GAP_MS) why = R_RATE;
+        else if (!rf_ok_at(s_window_ms)) why = R_RATE;
     }
     if (!why && hz != -1 && hz != s_hz) {
-        ftx_message_t m;
-        uint8_t tones[FT8_NN];
-        size_t bytes = synth_samples() * sizeof(int16_t);
+        uint8_t tones[FT4_NN > FT8_NN ? FT4_NN : FT8_NN];
+        size_t bytes = synth_samples_of(s_mode) * sizeof(int16_t);
         int16_t *audio = NULL;
-        if (ftx_message_encode(&m, &s_no_hash, s_msg) != FTX_MESSAGE_RC_OK) why = "the message no longer encodes";
+        if (encode_tones(s_mode, s_msg, tones)) why = "the message no longer encodes";
         else if (!(audio = audio_monitor_tx_buffer_reserve(TX_SLOT, bytes))) why = "TX slot 3 is busy";
         else {
-            ft8_encode(m.payload, tones);
-            if (!synthesize(tones, (float)hz, audio) || !audio_monitor_tx_buffer_commit(TX_SLOT, bytes, s_msg, "BRIDGE FT8", hz))
+            if (!synthesize(s_mode, tones, (float)hz, audio) ||
+                !audio_monitor_tx_buffer_commit(TX_SLOT, bytes, s_msg, s_mode == FT8_TX_FT4 ? "BRIDGE FT4" : "BRIDGE FT8", hz))
                 why = "out of PSRAM";
             else s_hz = hz;
         }
@@ -854,13 +901,17 @@ static esp_err_t tx_post(httpd_req_t *req) {
     cat("FA;MD;");
     vTaskDelay(pdMS_TO_TICKS(300));
 
-    // The window: the next one far enough ahead, of the parity asked for.
-    int64_t w = (utc_ms() + PREP_MS) / 15000 * 15000 + 15000;
+    // The mode, and its slot: the next one far enough ahead, of the parity asked for.
+    char mode_s[8] = "FT8";
+    json_str(body, "mode", mode_s, sizeof(mode_s));
+    const int mode = !strcmp(mode_s, "FT4") ? FT8_TX_FT4 : FT8_TX_FT8;
+    const int64_t slot = MODES[mode].slot_ms;
+    int64_t w = (utc_ms() + PREP_MS) / slot * slot + slot;
     if (!strcmp(parity, "EVEN") || !strcmp(parity, "ODD")) {
-        bool even = (w / 15000) % 2 == 0;
-        if (even != !strcmp(parity, "EVEN")) w += 15000;
+        bool even = (w / slot) % 2 == 0;
+        if (even != !strcmp(parity, "EVEN")) w += slot;
     }
-    const char *why = ft8_tx_send(msg, hz, w, dry, true);
+    const char *why = ft8_tx_send(mode, msg, hz, w, dry, true);
     if (why) return send_error(req, "409 Conflict", why);
     return tx_get(req);
 }
@@ -980,7 +1031,7 @@ static esp_err_t tune_post(httpd_req_t *req) {
     const char *why = tx_control_owner() != TX_OWNER_BRIDGE ? R_OWNER
                     : atomic_load(&s_tune_req) ? "a TUNE is running"
                     : ft8_tx_busy() || atomic_load(&s_radio_tx) ? "the radio is transmitting"
-                    : utc_ms() - s_last_rf_ms < RF_MIN_GAP_MS ? R_RATE
+                    : !rf_ok_at(utc_ms()) ? R_RATE
                     : rf ? in_reach(rf) : !ft8_tx_dial_for_tx() ? "no FT8 dial to tune on: send rf_hz" : NULL;
     if (why) return send_error(req, "409 Conflict", why);
     xSemaphoreTake(s_lock, portMAX_DELAY);
@@ -1080,7 +1131,7 @@ static const char *voice_on(uint32_t rf, bool lsb, bool dry) {
     if (!wait_int(&s_radio_mode, lsb ? 1 : 2, 1000, "MD;")) { err = "voice: the radio did not take the sideband"; goto fail; }
     s_voice_ta_seq = atomic_load(&s_ta_seq);
     s_voice_t0_us = s_voice_keep_us = esp_timer_get_time();
-    if (!dry) s_last_rf_ms = utc_ms();
+    if (!dry) rf_keydown(INT64_MAX / 4);  // its end is the operator's: un-keying sets it
     cat("TX;");
     if (!wait_for(&s_radio_tx, true, 400, "TX;")) { err = "voice: the radio did not key (TX0)"; goto fail; }
     atomic_store(&s_voice_on, true);

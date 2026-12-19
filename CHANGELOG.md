@@ -35,6 +35,19 @@ them into a version section when cutting a release.
 
 ### Added
 
+- Bridge (S3): FT4 in automation, alone or with FT8. A second sequencer
+  works FT4 on the S3's FT4 track (7.0475 or 21.140 MHz, its FPGA
+  channel's dial, split TX), answering three slots on since an FT4 decode
+  lands about 3 s after its slot. With both modes on, one QSO runs at a
+  time across them (the other mode listens meanwhile) and CQ goes out in
+  FT8, FT4 or both taking turns, a CQ kept out of the other mode's reply
+  slot. The ↩ by an FT4 CQ answers it, with automation or by hand; the
+  transmit panel sends FT4 too (`POST /ft8/tx` `"mode":"FT4"`). FT4 QSOs
+  are logged as MFSK/FT4, and the log on `/ft8` has a Mode column. The
+  RF rule is now 7 s after the last key-up (was 20 s after the last
+  key-down): the same for FT8, every other slot for FT4.
+- Bridge (S3): `POST /ft8/log` `"replace":true` corrects a logged QSO (the
+  older record of the same call and start is voided).
 - Bridge (S3): the `/ft8` automation panel's Hz, CQ half and Dry change a
   running session at once, and the transmit panel's Hz and Dry change the
   hand transmission waiting for its window (re-synthesized, up to 3 s
@@ -83,6 +96,14 @@ them into a version section when cutting a release.
 
 ### Fixed
 
+- Bridge (S3): the ↩ by a CQ answered words that are not callsigns
+  (EN35UARL), sending a message no standard FT8 message
+  carries. The sequencer and the ↩ by a CQ take only callsigns a standard
+  message carries (a one- or two-character prefix, the area digit, up to
+  three letters, /P or /R).
+- Bridge (S3): a QSO started without the station's grid (a report-first
+  answer) was logged without one. The sequencer remembers the grids it
+  hears (the last 96 calls) and logs the one from the station's CQ.
 - Bridge (S3): the FT8 deep decoder never ran while automation was on.
   Automation decodes each window early (14 s) so a reply starts on time,
   and the deep pass was skipped for any decode before 14.9 s, so

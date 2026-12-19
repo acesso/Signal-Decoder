@@ -27,17 +27,26 @@ static bool is_grid(const char *g) {
            g[3] >= '0' && g[3] <= '9' && strcmp(g, "RR73") != 0;
 }
 
+// A callsign a standard message carries (the 28-bit form): a prefix of one or two characters, the
+// area digit, up to three letters, /P or /R allowed; "EN35UARL" (a free text's word) is not one.
 static bool is_call(const char *c) {
     size_t n = strlen(c);
-    if (n < 3 || n > 11 || c[0] == '<') return false;
-    bool digit = false, alpha = false;
+    if (n >= 2 && c[n - 2] == '/' && (c[n - 1] == 'P' || c[n - 1] == 'R')) n -= 2;
+    if (n < 3 || n > 6) return false;
+    size_t d = n;                       // the area digit: the last digit
     for (size_t i = 0; i < n; i++) {
-        if (c[i] >= '0' && c[i] <= '9') digit = true;
-        else if (c[i] >= 'A' && c[i] <= 'Z') alpha = true;
-        else if (c[i] != '/') return false;
+        bool dig = c[i] >= '0' && c[i] <= '9', let = c[i] >= 'A' && c[i] <= 'Z';
+        if (!dig && !let) return false;
+        if (dig) d = i;
     }
-    return digit && alpha;
+    if (d != 1 && d != 2) return false;
+    if (n - d - 1 > 3) return false;
+    bool letter = n - d - 1 > 0;        // a letter after the digit, or in the prefix
+    for (size_t i = 0; i < d; i++) if (c[i] >= 'A' && c[i] <= 'Z') letter = true;
+    return letter;
 }
+
+bool seq_is_call(const char *c) { return is_call(c); }
 
 // "-05" / "+03": a report; "R-05": an R report.
 static bool parse_report(const char *s, int *rpt, bool *r) {
@@ -58,20 +67,41 @@ static int clamp_report(int snr) { return snr < -24 ? -24 : snr > 20 ? 20 : snr;
 
 // ── Worked before ──────────────────────────────────────────────────────────
 
-static bool worked_recently(const seq_t *s, const char *call, int64_t now_s) {
+static bool worked_recently(const seq_t *s, const char *call, int64_t now_ms) {
     for (int i = 0; i < SEQ_WORKED_MAX; i++)
-        if (s->worked[i].call[0] && !strcmp(s->worked[i].call, call) && now_s - s->worked[i].at_s < s->cfg.rework_s) return true;
+        if (s->worked[i].call[0] && !strcmp(s->worked[i].call, call) && now_ms - s->worked[i].at_ms < (int64_t)s->cfg.rework_s * 1000)
+            return true;
     return false;
 }
 
-static void mark_worked(seq_t *s, const char *call, int64_t now_s) {
+static void mark_worked(seq_t *s, const char *call, int64_t now_ms) {
     int oldest = 0;
     for (int i = 0; i < SEQ_WORKED_MAX; i++) {
-        if (!strcmp(s->worked[i].call, call)) { s->worked[i].at_s = now_s; return; }
-        if (s->worked[i].at_s < s->worked[oldest].at_s) oldest = i;
+        if (!strcmp(s->worked[i].call, call)) { s->worked[i].at_ms = now_ms; return; }
+        if (s->worked[i].at_ms < s->worked[oldest].at_ms) oldest = i;
     }
     strcpy(s->worked[oldest].call, call);
-    s->worked[oldest].at_s = now_s;
+    s->worked[oldest].at_ms = now_ms;
+}
+
+// ── Grids heard ────────────────────────────────────────────────────────────
+// A QSO started from a report (the station answered my call with it) never
+// carries the grid: the one it sent in its CQ, or to someone else, is kept here.
+
+static void grid_heard(seq_t *s, const char *call, const char *grid, int64_t now_ms) {
+    int slot = 0;
+    for (int i = 0; i < SEQ_GRIDS_MAX; i++) {
+        if (!strcmp(s->grids[i].call, call)) { slot = i; break; }
+        if (s->grids[i].at_ms < s->grids[slot].at_ms) slot = i;
+    }
+    strcpy(s->grids[slot].call, call);
+    strcpy(s->grids[slot].grid, grid);
+    s->grids[slot].at_ms = now_ms;
+}
+
+static const char *grid_of(const seq_t *s, const char *call) {
+    for (int i = 0; i < SEQ_GRIDS_MAX; i++) if (s->grids[i].call[0] && !strcmp(s->grids[i].call, call)) return s->grids[i].grid;
+    return "";
 }
 
 // ── The sequencer ──────────────────────────────────────────────────────────
@@ -89,7 +119,14 @@ void seq_reset(seq_t *s) {
     s->tries = 0;
 }
 
-static bool window_even(int64_t window_s) { return (window_s / 15) % 2 == 0; }
+static int64_t slot_len(const seq_t *s) { return s->cfg.slot_ms > 0 ? s->cfg.slot_ms : 15000; }
+static int64_t lead_ms(const seq_t *s) { return (s->cfg.lead > 0 ? s->cfg.lead : 1) * slot_len(s); }
+static bool slot_even(const seq_t *s, int64_t slot_ms) { return (slot_ms / slot_len(s)) % 2 == 0; }
+int64_t seq_tx_slot_ms(const seq_t *s, int64_t slot_ms) { return slot_ms + lead_ms(s); }
+// a QSO before its log: after it (RR73 sent, or 73) a repeat is answered, but another may start
+bool seq_busy(const seq_t *s) {
+    return s->them[0] && (s->step == STEP_REPORT || s->step == STEP_CALLING || s->step == STEP_R_REPORT);
+}
 
 static void say(seq_t *s, const char *why) { strncpy(s->why, why, sizeof(s->why) - 1); s->why[sizeof(s->why) - 1] = '\0'; }
 
@@ -99,26 +136,28 @@ static bool send(seq_t *s, char *tx, const char *text) {
     return true;
 }
 
-static void complete(seq_t *s, int64_t window_s, seq_qso_t *qso, bool *logged) {
+static void complete(seq_t *s, int64_t window_ms, seq_qso_t *qso, bool *logged) {
     memset(qso, 0, sizeof(*qso));
     strcpy(qso->call, s->them);
     strcpy(qso->grid, s->their_grid);
     qso->rst_sent = s->rpt_sent;
     qso->rst_rcvd = s->rpt_rcvd;
-    qso->start_s = s->start_s;
-    qso->end_s = window_s + 15;
+    if (!qso->grid[0]) strcpy(qso->grid, grid_of(s, s->them));  // a QSO begun with a report
+    qso->start_ms = s->start_ms;
+    qso->end_ms = window_ms + lead_ms(s);
     *logged = true;
-    mark_worked(s, s->them, window_s);
+    mark_worked(s, s->them, window_ms);
 }
 
-// Starts a QSO with the station that sent m (window window_s), and its first message.
-static void start(seq_t *s, const char *them, const char *grid, int snr, int64_t window_s, seq_step_t step) {
+// Starts a QSO with the station that sent m (slot window_ms), and its first message.
+static void start(seq_t *s, const char *them, const char *grid, int snr, int64_t window_ms, seq_step_t step) {
     strcpy(s->them, them);
     strcpy(s->their_grid, grid ? grid : "");
     s->rpt_sent = clamp_report(snr);
     s->have_rcvd = false;
-    s->start_s = window_s + 15;
-    s->tx_even = !window_even(window_s);  // the other half of the minute from them
+    s->start_ms = window_ms + lead_ms(s);
+    s->tx_even = !slot_even(s, window_ms);  // the other half from them (lead is odd)
+    if (!s->their_grid[0]) strcpy(s->their_grid, grid_of(s, them));
     s->step = step;
     s->tries = 0;
 }
@@ -143,7 +182,7 @@ static bool busy_elsewhere(const seq_t *s, const seq_msg_t *m, int n) {
 }
 
 // The best plain CQ not worked recently, or NULL.
-static const seq_msg_t *best_cq(const seq_t *s, const seq_msg_t *m, int n, int64_t window_s, words_t *best_w) {
+static const seq_msg_t *best_cq(const seq_t *s, const seq_msg_t *m, int n, int64_t window_ms, words_t *best_w) {
     const seq_msg_t *best = NULL;
     words_t w;
     for (int i = 0; i < n; i++) {
@@ -151,7 +190,7 @@ static const seq_msg_t *best_cq(const seq_t *s, const seq_msg_t *m, int n, int64
         if (w.n < 2 || w.n > 3 || strcmp(w.w[0], "CQ")) continue;           // plain CQ: CQ CALL [GRID]
         if (!is_call(w.w[1]) || !strcmp(w.w[1], s->cfg.call)) continue;
         if (w.n == 3 && !is_grid(w.w[2])) continue;                           // CQ DX CALL, CQ POTA ...
-        if (worked_recently(s, w.w[1], window_s)) continue;
+        if (worked_recently(s, w.w[1], window_ms)) continue;
         if (!best || m[i].snr > best->snr) { best = &m[i]; *best_w = w; }
     }
     return best;
@@ -170,34 +209,35 @@ static bool retry(seq_t *s, char *tx, const char *why) {
     return send(s, tx, s->last_tx);
 }
 
-static bool cq(seq_t *s, int64_t window_s, char *tx) {
-    int64_t next = window_s + 15;
-    if (window_even(next) != s->cfg.cq_even) { say(s, "CQ: not my half of the minute"); return false; }
-    if (next < s->pause_until_s) { say(s, "CQ paused: nobody answered"); return false; }
-    if (s->cfg.cq_every_s > 0 && s->last_cq_s && next - s->last_cq_s < s->cfg.cq_every_s) {
+static bool cq(seq_t *s, int64_t window_ms, char *tx) {
+    int64_t next = window_ms + lead_ms(s);
+    if (s->cfg.no_cq) { say(s, "CQ: the other mode's turn or replies"); return false; }
+    if (slot_even(s, next) != s->cfg.cq_even) { say(s, "CQ: not my half of the minute"); return false; }
+    if (next < s->pause_until_ms) { say(s, "CQ paused: nobody answered"); return false; }
+    if (s->cfg.cq_every_s > 0 && s->last_cq_ms && next - s->last_cq_ms < (int64_t)s->cfg.cq_every_s * 1000) {
         say(s, "listening until the next CQ");
         return false;
     }
     // The pause only matters for CQ in every window; an interval already spaces them.
     if (!s->cfg.cq_every_s && s->cq_unanswered >= s->cfg.cq_pause_after) {
         s->cq_unanswered = 0;
-        s->pause_until_s = next + s->cfg.cq_pause_s;
+        s->pause_until_ms = next + (int64_t)s->cfg.cq_pause_s * 1000;
         say(s, "CQ paused: nobody answered");
         return false;
     }
     s->step = STEP_CQ;
     s->cq_unanswered++;
-    s->last_cq_s = next;
+    s->last_cq_ms = next;
     char t[36];
     snprintf(t, sizeof(t), "CQ %s %s", s->cfg.call, s->cfg.grid);
     say(s, "calling CQ");
     return send(s, tx, t);
 }
 
-bool seq_answer(seq_t *s, const char *them, const char *grid, int snr, int64_t tx_window_s, char *tx) {
+bool seq_answer(seq_t *s, const char *them, const char *grid, int snr, int64_t tx_slot_ms, char *tx) {
     bool busy = s->them[0] && s->step != STEP_RR73 && s->step != STEP_73;
     if (busy || !is_call(them)) return false;
-    start(s, them, grid && is_grid(grid) ? grid : "", snr, tx_window_s - 15, STEP_CALLING);
+    start(s, them, grid && is_grid(grid) ? grid : "", snr, tx_slot_ms - lead_ms(s), STEP_CALLING);
     char t[36];
     snprintf(t, sizeof(t), "%s %s %s", s->them, s->cfg.call, s->cfg.grid);
     s->tries = 1;
@@ -205,12 +245,17 @@ bool seq_answer(seq_t *s, const char *them, const char *grid, int snr, int64_t t
     return send(s, tx, t);
 }
 
-bool seq_on_window(seq_t *s, int64_t window_s, const seq_msg_t *m, int n, char *tx, seq_qso_t *qso, bool *logged) {
+bool seq_on_window(seq_t *s, int64_t window_ms, const seq_msg_t *m, int n, char *tx, seq_qso_t *qso, bool *logged) {
     *logged = false;
     words_t w;
     char t[36], r[8];
     const seq_msg_t *got;
-    bool next_ok = s->step == STEP_IDLE || s->step == STEP_CQ || window_even(window_s + 15) == s->tx_even;
+    for (int i = 0; i < n; i++) {               // the grids heard: "CQ [DX] CALL GRID", "TO CALL GRID"
+        split(m[i].text, &w);
+        if (w.n >= 3 && is_grid(w.w[w.n - 1]) && is_call(w.w[w.n - 2]) && strcmp(w.w[w.n - 2], s->cfg.call))
+            grid_heard(s, w.w[w.n - 2], w.w[w.n - 1], window_ms);
+    }
+    bool next_ok = s->step == STEP_IDLE || s->step == STEP_CQ || slot_even(s, window_ms + slot_len(s)) == s->tx_even;
 
     switch (s->step) {
     case STEP_REPORT:  // run: waiting for their R+report
@@ -221,15 +266,15 @@ bool seq_on_window(seq_t *s, int64_t window_s, const seq_msg_t *m, int n, char *
                 s->rpt_rcvd = rpt;
                 s->have_rcvd = true;
                 snprintf(t, sizeof(t), "%s %s RR73", s->them, s->cfg.call);
-                complete(s, window_s, qso, logged);
+                complete(s, window_ms, qso, logged);
                 s->step = STEP_RR73;
                 s->tries = 1;
                 say(s, "reports exchanged: RR73, logged");
                 return send(s, tx, t);
             }
-            if (is_signoff(w.w[2])) { say(s, "they signed off before their report"); seq_reset(s); return cq(s, window_s, tx); }
+            if (is_signoff(w.w[2])) { say(s, "they signed off before their report"); seq_reset(s); return cq(s, window_ms, tx); }
         }
-        if (busy_elsewhere(s, m, n)) { say(s, "they moved on"); seq_reset(s); return cq(s, window_s, tx); }
+        if (busy_elsewhere(s, m, n)) { say(s, "they moved on"); seq_reset(s); return cq(s, window_ms, tx); }
         return retry(s, tx, "repeating the report");
 
     case STEP_RR73:  // run: logged; answer a repeated R+report once more
@@ -269,7 +314,7 @@ bool seq_on_window(seq_t *s, int64_t window_s, const seq_msg_t *m, int n, char *
             int rpt; bool isr;
             if (is_signoff(w.w[2])) {
                 snprintf(t, sizeof(t), "%s %s 73", s->them, s->cfg.call);
-                complete(s, window_s, qso, logged);
+                complete(s, window_ms, qso, logged);
                 s->step = STEP_73;
                 say(s, "RR73: 73, logged");
                 return send(s, tx, t);
@@ -299,7 +344,7 @@ bool seq_on_window(seq_t *s, int64_t window_s, const seq_msg_t *m, int n, char *
             int rpt; bool isr;
             bool grid = is_grid(w.w[2]);
             if (!grid && !(parse_report(w.w[2], &rpt, &isr) && !isr)) continue;  // their grid, or a report
-            if (worked_recently(s, w.w[1], window_s)) continue;
+            if (worked_recently(s, w.w[1], window_ms)) continue;
             if (!best || m[i].snr > best->snr) { best = &m[i]; bw = w; }
         }
         if (best) {
@@ -307,7 +352,7 @@ bool seq_on_window(seq_t *s, int64_t window_s, const seq_msg_t *m, int n, char *
             int rpt; bool isr;
             if (parse_report(bw.w[2], &rpt, &isr)) {
                 // they began with my report (no grid): R+report back, then their RR73 (WSJT-X's Tx3)
-                start(s, bw.w[1], "", best->snr, window_s, STEP_R_REPORT);
+                start(s, bw.w[1], "", best->snr, window_ms, STEP_R_REPORT);
                 s->rpt_rcvd = rpt;
                 s->have_rcvd = true;
                 fmt_report(r, sizeof(r), true, s->rpt_sent);
@@ -316,7 +361,7 @@ bool seq_on_window(seq_t *s, int64_t window_s, const seq_msg_t *m, int n, char *
                 say(s, "called with a report: R+report");
                 return send(s, tx, t);
             }
-            start(s, bw.w[1], bw.w[2], best->snr, window_s, STEP_REPORT);
+            start(s, bw.w[1], bw.w[2], best->snr, window_ms, STEP_REPORT);
             fmt_report(r, sizeof(r), false, s->rpt_sent);
             snprintf(t, sizeof(t), "%s %s %s", s->them, s->cfg.call, r);
             s->tries = 1;
@@ -326,9 +371,9 @@ bool seq_on_window(seq_t *s, int64_t window_s, const seq_msg_t *m, int n, char *
     }
     if (s->cfg.mode != SEQ_RUN) {
         words_t bw;
-        const seq_msg_t *c = best_cq(s, m, n, window_s, &bw);
+        const seq_msg_t *c = best_cq(s, m, n, window_ms, &bw);
         if (c) {
-            start(s, bw.w[1], bw.n == 3 ? bw.w[2] : "", c->snr, window_s, STEP_CALLING);
+            start(s, bw.w[1], bw.n == 3 ? bw.w[2] : "", c->snr, window_ms, STEP_CALLING);
             snprintf(t, sizeof(t), "%s %s %s", s->them, s->cfg.call, s->cfg.grid);
             s->tries = 1;
             say(s, "answering a CQ");
@@ -336,5 +381,5 @@ bool seq_on_window(seq_t *s, int64_t window_s, const seq_msg_t *m, int n, char *
         }
         if (s->cfg.mode == SEQ_POUNCE) { s->last_tx[0] = '\0'; say(s, "waiting for a CQ"); return false; }
     }
-    return cq(s, window_s, tx);
+    return cq(s, window_ms, tx);
 }

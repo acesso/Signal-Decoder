@@ -49,6 +49,8 @@ function sender(text) {
   if (!c || c.startsWith('<') || !/\d/.test(c) || c.length < 3) return null;
   return c;
 }
+// a callsign a standard message carries: what the bridge can answer (prefix, area digit, up to 3 letters, /P /R)
+const STD_CALL = /^(?=[A-Z0-9]{0,2}[A-Z])[A-Z0-9]{1,2}[0-9][A-Z]{0,3}(\/[PR])?$/;
 function gridOf(text) {
   const w = words(text);
   const last = w[w.length - 1];
@@ -343,7 +345,7 @@ function showMessages() {
     const dtCls = Math.abs(r.dt) > 0.5 ? ' off' : '';
     const how = r.mode === 'ft4' ? (r.via === 'deep' ? 'the FT4 deep pass' : 'ft8_lib FT4 (quick)')
       : r.ch === 1 ? (r.via === 'deep' ? 'the deep decoder' : 'ft8_lib (quick)') : 'ft8_lib (quick)';
-    const canAnswer = k === 'cq' && !r.own && r.ch === 1 && sender(r.text);   // answers go out on channel 1's dial
+    const canAnswer = k === 'cq' && !r.own && (r.ch === 1 || r.mode === 'ft4') && STD_CALL.test(sender(r.text) || '');   // FT8: channel 1's dial; FT4: its channel's
     html += `<tr class="${cls}"><td>${hms(r.utc * 1000)}</td>` +
       `<td class="trk"><span style="--c:${srcColor(r.src)}" title="${esc(srcName(r.src))} · FT8 channel ${r.ch} · ${how}">${esc(srcName(r.src))}</span></td>` +
       `<td class="num${snrCls}">${r.snr === undefined ? '' : signed(r.snr, 0)}</td>` +
@@ -480,7 +482,7 @@ function showTx(t) {
   if (t.error && t.state === 'failed') { el.innerHTML = `<span class="bad">${esc(t.error)}</span>`; return; }
   if (t.state === 'idle') { el.textContent = 'Idle.'; return; }
   const when = t.window_utc ? hms(t.window_utc * 1000) : '';
-  const what = `<b>${colorMessage(t.msg)}</b> at ${t.hz} Hz${t.dry ? ' (dry, no RF)' : ' <b>on air</b>'}`;
+  const what = `${esc(t.mode || 'FT8')} <b>${colorMessage(t.msg)}</b> at ${t.hz} Hz${t.dry ? ' (dry, no RF)' : ' <b>on air</b>'}`;
   const label = { scheduled: `Scheduled for ${when}`, keying: `Keying for ${when}`, sending: 'Sending', finishing: 'Un-keying, checking', done: `Sent at ${when}` }[t.state] || t.state;
   const parts = [`${label}: ${what}`];
   if (t.state !== 'scheduled' && t.state !== 'keying') {
@@ -553,12 +555,13 @@ $('tx-send').addEventListener('click', async () => {
   if (!msg) return;
   // "next" to a station heard: the next window of the other half from its own (it does not listen while it sends)
   let parity = $('tx-parity').value, half = '';
+  const mode = $('tx-mode').value;
   const to = msg.split(/\s+/)[0];
   if (parity === 'next' && to !== 'CQ') {
-    const heard = rows.find((r) => !r.own && sender(r.text) === to);   // newest first
-    if (heard) { parity = (heard.utc / 15) % 2 === 0 ? 'odd' : 'even'; half = ` (${to} sends in the ${parity === 'odd' ? 'even' : 'odd'} half)`; }
+    const heard = rows.find((r) => !r.own && sender(r.text) === to && rowFt4(r) === (mode === 'FT4'));   // newest first
+    if (heard) { parity = otherHalf(heard); half = ` (${to} sends in the ${parity === 'odd' ? 'even' : 'odd'} half)`; }
   }
-  const body = { msg, hz: Number($('tx-hz').value) || 1500, parity, dry };
+  const body = { msg, mode, hz: Number($('tx-hz').value) || 1500, parity, dry };
   const r = await fetch('/ft8/tx', { method: 'POST', body: JSON.stringify(body) });
   const d = await r.json();
   if (!r.ok) { $('tx-status').innerHTML = `<span class="bad">Refused: ${esc(d.error || r.statusText)}</span>`; return; }
@@ -689,9 +692,22 @@ function showAuto(a) {
   if (document.activeElement !== $('au-hz') && String(a.tx_hz) !== $('au-hz').value) { $('au-hz').value = a.tx_hz; store.set('ft8_au_hz', String(a.tx_hz)); }
   if (document.activeElement !== $('au-cq')) $('au-cq').value = a.cq_even ? 'even' : 'odd';
   if ($('au-dry').checked !== a.dry) { $('au-dry').checked = a.dry; store.set('ft8_au_dry', a.dry ? '1' : '0'); }
+  if (a.ft8_on !== undefined) {
+    $('au-ft8').checked = a.ft8_on;
+    $('au-ft4').checked = a.ft4_on;
+    if (document.activeElement !== $('au-cqmode')) $('au-cqmode').value = a.cq_mode;
+    store.set('ft8_au_modes', `${a.ft8_on ? 1 : 0}${a.ft4_on ? 1 : 0}${a.cq_mode}`);
+  }
   const nextCq = !a.them && a.next_cq ? ` · next CQ ${hms(a.next_cq * 1000)}` : '';
   const qso = a.them ? `QSO with <b>${callHtml(a.them)}</b>: ${esc(a.step)} (${a.tries}/${a.repeats})` : `${esc(a.step)}${nextCq}`;
-  el.innerHTML = `<span class="good">On${a.dry ? ' (dry, no RF)' : ', on air'}</span> · ${a.tx_hz} Hz · CQ ${a.cq_even ? 'even' : 'odd'} · ${qso} · last sent <b>${a.last_tx ? colorMessage(a.last_tx) : '–'}</b> · ${esc(a.why)} · ${a.qsos} QSOs this session`;
+  const f4 = a.ft4 || {};
+  const nextCq4 = !f4.them && f4.next_cq ? ` · next CQ ${hms(f4.next_cq * 1000)}` : '';
+  const qso4 = f4.them ? `QSO with <b>${callHtml(f4.them)}</b>: ${esc(f4.step)} (${f4.tries}/${f4.repeats})` : `${esc(f4.step || '')}${nextCq4}`;
+  const line8 = `FT8 · ${qso} · last sent <b>${a.last_tx ? colorMessage(a.last_tx) : '–'}</b> · ${esc(a.why)}`;
+  const line4 = `FT4 · ${qso4} · last sent <b>${f4.last_tx ? colorMessage(f4.last_tx) : '–'}</b> · ${esc(f4.why || '')}`;
+  const lines = [a.ft8_on !== false ? line8 : '', a.ft4_on ? line4 : ''].filter(Boolean);
+  el.innerHTML = `<span class="good">On${a.dry ? ' (dry, no RF)' : ', on air'}</span> · ${a.tx_hz} Hz · CQ ${a.cq_even ? 'even' : 'odd'}` +
+    ` on ${esc((a.cq_mode || 'ft8').toUpperCase())} · ${a.qsos} QSOs this session<br>${lines.join('<br>')}`;
 }
 
 async function pollAuto() {
@@ -708,7 +724,8 @@ async function postAuto(body) {
 $('au-on').addEventListener('click', () => {
   if (auOn) { postAuto({ on: false }); return; }
   const dry = $('au-dry').checked;
-  postAuto({ on: true, dry, cq_every_min: Number($('au-every').value), tx_hz: Number($('au-hz').value) || 1500, cq: $('au-cq').value, schedule: $('au-sched').checked });
+  postAuto({ on: true, dry, cq_every_min: Number($('au-every').value), tx_hz: Number($('au-hz').value) || 1500, cq: $('au-cq').value, schedule: $('au-sched').checked,
+             ft8: $('au-ft8').checked, ft4: $('au-ft4').checked, cq_mode: $('au-cqmode').value });
 });
 $('au-txstop').addEventListener('click', async () => {        // the transmission only: automation stays on
   const r = await fetch('/ft8/tx', { method: 'POST', body: JSON.stringify({ stop: true }) });
@@ -720,6 +737,18 @@ $('au-every').addEventListener('change', () => postAuto({ cq_every_min: Number($
 $('au-hz').addEventListener('change', () => { const hz = Number($('au-hz').value); if (auOn && hz >= 200 && hz <= 2900) postAuto({ tx_hz: hz }); });
 $('au-cq').addEventListener('change', () => { if (auOn) postAuto({ cq: $('au-cq').value }); });
 $('au-dry').addEventListener('change', () => { if (auOn) postAuto({ dry: $('au-dry').checked }); });
+// the modes: kept in this browser, and a running session's changed at once
+const saveModes = () => store.set('ft8_au_modes', `${$('au-ft8').checked ? 1 : 0}${$('au-ft4').checked ? 1 : 0}${$('au-cqmode').value}`);
+$('au-ft8').addEventListener('change', () => { saveModes(); if (auOn) postAuto({ ft8: $('au-ft8').checked }); });
+$('au-ft4').addEventListener('change', () => { saveModes(); if (auOn) postAuto({ ft4: $('au-ft4').checked }); });
+$('au-cqmode').addEventListener('change', () => { saveModes(); if (auOn) postAuto({ cq_mode: $('au-cqmode').value }); });
+{
+  const m = store.get('ft8_au_modes', '');
+  if (/^[01][01](ft8|ft4|both)$/.test(m)) { $('au-ft8').checked = m[0] === '1'; $('au-ft4').checked = m[1] === '1'; $('au-cqmode').value = m.slice(2); }
+  const tm = store.get('ft8_tx_mode', '');
+  if (tm === 'FT8' || tm === 'FT4') $('tx-mode').value = tm;
+  $('tx-mode').addEventListener('change', () => store.set('ft8_tx_mode', $('tx-mode').value));
+}
 $('au-after').addEventListener('change', () => postAuto({ after_min: Number($('au-after').value) }));
 $('au-before').addEventListener('change', () => postAuto({ before_min: Number($('au-before').value) }));
 
@@ -733,9 +762,9 @@ async function pollLog() {
       const date = adif(r, 'QSO_DATE'), time = adif(r, 'TIME_OFF');
       return `<tr><td class="num">${esc(`${date.slice(6, 8)}/${date.slice(4, 6)} ${time.slice(0, 2)}:${time.slice(2, 4)}`)}</td>` +
         `<td class="msg">${adif(r, 'CALL') ? callHtml(adif(r, 'CALL')) : ''}</td><td>${esc(adif(r, 'GRIDSQUARE'))}</td><td class="num">${esc(adif(r, 'RST_SENT'))}</td>` +
-        `<td class="num">${esc(adif(r, 'RST_RCVD'))}</td><td>${esc(adif(r, 'BAND'))}</td></tr>`;
+        `<td class="num">${esc(adif(r, 'RST_RCVD'))}</td><td>${esc(adif(r, 'BAND'))}</td><td>${esc(adif(r, 'SUBMODE') || adif(r, 'MODE'))}</td></tr>`;
     });
-    $('log').innerHTML = rows.length ? rows.join('') : '<tr><td colspan="6" class="empty">No QSOs yet.</td></tr>';
+    $('log').innerHTML = rows.length ? rows.join('') : '<tr><td colspan="7" class="empty">No QSOs yet.</td></tr>';
   } catch { /* next poll */ }
 }
 
@@ -743,22 +772,28 @@ async function pollLog() {
 // With automation on, the sequencer takes the station and carries the QSO
 // through; with it off, one message by hand from the transmit panel's settings.
 
+// a row's slot parity: the other half from it is where an answer goes (FT8 15 s, FT4 7.5 s)
+const rowFt4 = (r) => r.mode === 'ft4';
+const otherHalf = (r) => (Math.round(r.utc * 1000) / (rowFt4(r) ? 7500 : 15000)) % 2 === 0 ? 'odd' : 'even';
+
 async function answer(r) {
   const call = sender(r.text), grid = gridOf(r.text);
   if (!call) return;
+  const mode = rowFt4(r) ? 'FT4' : 'FT8';
   if (auOn) {
-    const res = await fetch('/ft8/auto', { method: 'POST', body: JSON.stringify({ answer: call, grid, window: r.utc, snr: r.snr ?? -10 }) });
+    const res = await fetch('/ft8/auto', { method: 'POST', body: JSON.stringify({ answer: call, grid, mode, window_ms: Math.round(r.utc * 1000), snr: r.snr ?? -10 }) });
     const d = await res.json();
-    $('au-status').innerHTML = res.ok ? `Answering <b>${esc(call)}</b> in the next window…` : `<span class="bad">Not answered: ${esc(d.error || res.statusText)}</span>`;
+    $('au-status').innerHTML = res.ok ? `Answering <b>${esc(call)}</b> on ${mode} in the next window…` : `<span class="bad">Not answered: ${esc(d.error || res.statusText)}</span>`;
     if (res.ok) showAuto(d);
     return;
   }
   const me = $('st-call').value.trim().toUpperCase(), myGrid = $('st-grid').value.trim().toUpperCase().slice(0, 4);
   const msg = `${call} ${me} ${myGrid}`.trim();
   const dry = $('tx-dry').checked;
-  const parity = (r.utc / 15) % 2 === 0 ? 'odd' : 'even';  // the other half of the minute
+  const parity = otherHalf(r);
   $('tx-msg').value = msg;
-  const res = await fetch('/ft8/tx', { method: 'POST', body: JSON.stringify({ msg, hz: Number($('tx-hz').value) || 1500, parity, dry }) });
+  $('tx-mode').value = mode;
+  const res = await fetch('/ft8/tx', { method: 'POST', body: JSON.stringify({ msg, mode, hz: Number($('tx-hz').value) || 1500, parity, dry }) });
   const d = await res.json();
   if (!res.ok) { $('tx-status').innerHTML = `<span class="bad">Refused: ${esc(d.error || res.statusText)}</span>`; return; }
   lastTx = d;

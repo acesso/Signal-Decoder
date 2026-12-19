@@ -51,7 +51,10 @@ int qso_adif_format(const qso_record_t *q, char *out, size_t cap) {
     out[0] = '\0';
     field(&b, "CALL", q->call);
     field(&b, "GRIDSQUARE", q->grid);
-    field(&b, "MODE", "FT8");
+    // ADIF: FT4 is a submode of MFSK; FT8 a mode of its own
+    const bool ft4 = !strcmp(q->mode, "FT4");
+    field(&b, "MODE", ft4 ? "MFSK" : "FT8");
+    if (ft4) field(&b, "SUBMODE", "FT4");
     field(&b, "QSO_DATE", d_on);
     field(&b, "TIME_ON", t_on);
     field(&b, "QSO_DATE_OFF", d_off);

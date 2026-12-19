@@ -344,6 +344,7 @@ body.pdragging .zone:empty { display: flex; }
     <label>Message <input type="text" id="tx-msg" class="wide" placeholder="CQ PU7FTW HI22" autocomplete="off" spellcheck="false"></label>
     <button id="tx-cq" type="button" title="Fill in a CQ from the station">CQ</button>
     <label>Hz <input type="number" id="tx-hz" min="200" max="2900" step="10" value="1500"></label>
+    <label title="FT4: 7.5 s slots, on an FT4 track's channel (7.0475 or 21.140 MHz)">Mode <select id="tx-mode"><option value="FT8">FT8</option><option value="FT4">FT4</option></select></label>
     <label>Window <select id="tx-parity"><option value="next">next</option><option value="even">even (00/30)</option><option value="odd">odd (15/45)</option></select></label>
     <label title="Diagnostic mode: the radio runs its whole TX path with no RF"><input type="checkbox" id="tx-dry" checked> Dry run (no RF)</label>
     <button id="tx-send" type="button" class="send">Send</button>
@@ -358,6 +359,9 @@ body.pdragging .zone:empty { display: flex; }
     <label title="The bridge calls CQ and works the stations that answer it; it never answers a CQ by itself">CQ every <input type="number" id="au-every" min="0" max="60" step="1" value="10"> min</label>
     <label>Hz <input type="number" id="au-hz" min="200" max="2900" step="10" value="1500"></label>
     <label>CQ in <select id="au-cq"><option value="even">even (00/30)</option><option value="odd">odd (15/45)</option></select></label>
+    <label title="FT8 on channel 1; FT4 on an FT4 track's channel (7.0475 or 21.140 MHz). Both: one QSO at a time across them"><input type="checkbox" id="au-ft8" checked> FT8</label>
+    <label><input type="checkbox" id="au-ft4"> FT4</label>
+    <label title="Which mode calls CQ; both: they take turns. Callers are answered in either mode">CQ on <select id="au-cqmode"><option value="ft8">FT8</option><option value="ft4">FT4</option><option value="both">both</option></select></label>
     <label title="The radio's diagnostic mode for the whole session: no RF, nothing logged"><input type="checkbox" id="au-dry" checked> Dry (no RF)</label>
     <button id="au-on" type="button" title="Automatic QSOs on or off (Dry: the radio's diagnostic mode, no RF). While on, Hz, CQ half, Dry and CQ interval change the session at once">Automation: off</button>
     <button id="au-txstop" type="button" disabled title="Interrupts the transmission going on now; automation stays on">Stop</button>
@@ -374,7 +378,7 @@ body.pdragging .zone:empty { display: flex; }
 <section class="card" id="p-log" data-panel>
     <h2>Log <a href="/ft8/log.adi" class="hlink">ADIF</a></h2>
     <div class="scroll" style="max-height:30vh"><table>
-      <thead><tr><th>UTC</th><th>Call</th><th>Grid</th><th class="num">Sent</th><th class="num">Rcvd</th><th>Band</th></tr></thead>
+      <thead><tr><th>UTC</th><th>Call</th><th>Grid</th><th class="num">Sent</th><th class="num">Rcvd</th><th>Band</th><th>Mode</th></tr></thead>
       <tbody id="log"></tbody>
     </table></div>
     <div class="status" id="log-count"></div>

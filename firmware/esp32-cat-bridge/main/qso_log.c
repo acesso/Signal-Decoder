@@ -26,6 +26,7 @@ static const char *TAG = "qso_log";
 #define SLOT         512  // a record is ~300 bytes (test/qso_adif_test.c); 256 held none
 #define SLOTS        (LOG_SIZE / SLOT)
 #define MAGIC        0x31534F51u  // "QSO1"
+#define VOID         0x00000000u  // a record replaced by a later one (its magic cleared, no erase)
 #define DATA_MAX     (SLOT - 12)
 
 typedef struct {
@@ -66,6 +67,34 @@ bool qso_log_append(const qso_record_t *q) {
 }
 
 int qso_log_count(void) { return s_count; }
+
+bool qso_log_void(const char *call, int64_t start_s, bool but_newest) {
+    if (!s_part) return false;
+    // the record's identity as qso_adif.c writes it: its call, date and time on
+    char who[24], when[48], d[9], t[7];
+    struct tm tm;
+    time_t ts = (time_t)start_s;
+    gmtime_r(&ts, &tm);
+    strftime(d, sizeof(d), "%Y%m%d", &tm);
+    strftime(t, sizeof(t), "%H%M%S", &tm);
+    snprintf(who, sizeof(who), "<CALL:%u>%s ", (unsigned)strlen(call), call);
+    snprintf(when, sizeof(when), "<QSO_DATE:8>%s <TIME_ON:6>%s ", d, t);
+    slot_t *s = heap_caps_malloc(sizeof(slot_t), MALLOC_CAP_SPIRAM);
+    if (!s) return false;
+    bool done = false;
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    for (int i = s_next - (but_newest ? 2 : 1); i >= 0 && !done; i--) {
+        if (esp_partition_read(s_part, (size_t)i * SLOT, s, sizeof(*s)) != ESP_OK || !slot_valid(s)) continue;
+        s->data[s->len < DATA_MAX ? s->len : DATA_MAX - 1] = '\0';
+        if (strncmp(s->data, who, strlen(who)) || !strstr(s->data, when)) continue;
+        const uint32_t v = VOID;
+        if (esp_partition_write(s_part, (size_t)i * SLOT, &v, sizeof(v)) == ESP_OK) { s_count--; done = true; }
+    }
+    xSemaphoreGive(s_lock);
+    free(s);
+    if (done) ESP_LOGI(TAG, "voided %s at %s %s (replaced)", call, d, t);
+    return done;
+}
 
 // Calls each(record, len, ctx) for the valid records from slot `from`.
 static void scan(int from, void (*each)(const char *, int, void *), void *ctx) {
@@ -148,7 +177,8 @@ void qso_log_start(void) {
     if (s_part) {
         // The first never-written slot ends the log; count the valid ones before it.
         slot_t *s = heap_caps_malloc(sizeof(slot_t), MALLOC_CAP_SPIRAM);
-        if (s && esp_partition_read(s_part, 0, s, sizeof(*s)) == ESP_OK && s->magic != MAGIC && s->magic != 0xFFFFFFFFu) {
+        if (s && esp_partition_read(s_part, 0, s, sizeof(*s)) == ESP_OK && s->magic != MAGIC && s->magic != VOID &&
+            s->magic != 0xFFFFFFFFu) {
             // Never used for the log, and not erased: slots can only be written over erased flash.
             ESP_LOGW(TAG, "first use: erasing the QSO log area");
             esp_partition_erase_range(s_part, 0, LOG_SIZE);

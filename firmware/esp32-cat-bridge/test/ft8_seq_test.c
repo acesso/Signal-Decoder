@@ -8,7 +8,7 @@ static int failures;
 
 #define CHECK(cond, ...) do { if (!(cond)) { failures++; printf("  FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
 
-static const seq_cfg_t CFG = { "PU7FTW", "HI22", SEQ_RUN, true, 6, 1800, 12, 300, 0 };
+static const seq_cfg_t CFG = { "PU7FTW", "HI22", SEQ_RUN, true, 6, 1800, 12, 300, 0, 0, 0, false };  // FT8: 15 s slots, lead 1
 #define T0 1793790000LL  // an even window (:00)
 
 typedef struct { const char *text; int snr; } rx_t;
@@ -23,7 +23,7 @@ static const char *step(seq_t *s, int64_t w, const rx_t *rx, int n, seq_qso_t *q
         m[i].snr = rx[i].snr;
     }
     tx[0] = '\0';
-    if (!seq_on_window(s, w, m, n, tx, q, logged)) tx[0] = '\0';
+    if (!seq_on_window(s, w * 1000, m, n, tx, q, logged)) tx[0] = '\0';
     return tx;
 }
 
@@ -171,9 +171,9 @@ static void test_answer_by_hand(void) {
     seq_init(&s, &cfg);
     step(&s, T0 - 15, NULL, 0, &q, &lg);  // our CQ at T0 (even)
     // ZS6ABC CQs in an odd window (T0+15); picked by hand, answered at T0+30 (even)
-    CHECK(seq_answer(&s, "ZS6ABC", "KG33", -12, T0 + 30, tx) && !strcmp(tx, "ZS6ABC PU7FTW HI22"), "answer: %s", tx);
+    CHECK(seq_answer(&s, "ZS6ABC", "KG33", -12, (T0 + 30) * 1000, tx) && !strcmp(tx, "ZS6ABC PU7FTW HI22"), "answer: %s", tx);
     CHECK(s.tx_even && s.step == STEP_CALLING, "even, calling");
-    CHECK(!seq_answer(&s, "K1ABC", "FN42", -5, T0 + 30, tx), "refused while a QSO runs");
+    CHECK(!seq_answer(&s, "K1ABC", "FN42", -5, (T0 + 30) * 1000, tx), "refused while a QSO runs");
     rx_t b[] = { { "PU7FTW ZS6ABC -14", -13 } };
     CHECK(!strcmp(step(&s, T0 + 45, b, 1, &q, &lg), "ZS6ABC PU7FTW R-13"), "R+report: %s", s.last_tx);
     rx_t c[] = { { "PU7FTW ZS6ABC RR73", -13 } };
@@ -191,7 +191,7 @@ static void test_late_reply(void) {
     char tx[36];
     seq_init(&s, &cfg);
     step(&s, T0 - 15, NULL, 0, &q, &lg);
-    CHECK(seq_answer(&s, "PT7BI", "HI21", -5, T0 + 15, tx), "answer");      // ours at T0+15 (odd)
+    CHECK(seq_answer(&s, "PT7BI", "HI21", -5, (T0 + 15) * 1000, tx), "answer");      // ours at T0+15 (odd)
     // T0+30 (even): their -09, found late: the quick decode has nothing, so we call again at T0+45
     CHECK(!strcmp(step(&s, T0 + 30, NULL, 0, &q, &lg), "PT7BI PU7FTW HI22"),
           "call again: %s", s.last_tx);
@@ -208,15 +208,17 @@ static void test_report_first(void) {
     cfg.cq_every_s = 600;
     seq_t s; seq_qso_t q; bool lg;
     seq_init(&s, &cfg);
-    step(&s, T0 - 15, NULL, 0, &q, &lg);                                     // our CQ at T0 (even)
+    rx_t c[] = { { "CQ PT7BI HI06", 2 } };                                 // their CQ, heard earlier
+    step(&s, T0 - 15, c, 1, &q, &lg);                                        // our CQ at T0 (even)
     rx_t a[] = { { "PU7FTW PT7BI -09", 6 } };
     CHECK(!strcmp(step(&s, T0 + 15, a, 1, &q, &lg), "PT7BI PU7FTW R+06"), "R+report: %s", s.last_tx);
     CHECK(s.tx_even && s.step == STEP_R_REPORT, "even (they sent odd), %s", seq_step_name(s.step));
     rx_t b[] = { { "PU7FTW PT7BI RR73", 5 } };
     const char *t = step(&s, T0 + 45, b, 1, &q, &lg);
     CHECK(!strcmp(t, "PT7BI PU7FTW 73") && lg, "73: %s logged %d", t, lg);
-    CHECK(!strcmp(q.call, "PT7BI") && q.rst_sent == 6 && q.rst_rcvd == -9 && q.start_s == T0 + 30 && q.end_s == T0 + 60,
-          "logged %s %d %d %lld-%lld", q.call, q.rst_sent, q.rst_rcvd, (long long)q.start_s, (long long)q.end_s);
+    CHECK(!strcmp(q.grid, "HI06"), "the grid of their CQ: \"%s\"", q.grid);
+    CHECK(!strcmp(q.call, "PT7BI") && q.rst_sent == 6 && q.rst_rcvd == -9 && q.start_ms == (T0 + 30) * 1000 && q.end_ms == (T0 + 60) * 1000,
+          "logged %s %d %d %lld-%lld", q.call, q.rst_sent, q.rst_rcvd, (long long)q.start_ms, (long long)q.end_ms);
 }
 
 // PT7BI's evening: answered by hand, its report never seen in time, dropped after the repeats; it goes on
@@ -229,7 +231,7 @@ static void test_dropped_then_carried_on(void) {
     char tx[36];
     seq_init(&s, &cfg);
     step(&s, T0 - 15, NULL, 0, &q, &lg);
-    CHECK(seq_answer(&s, "PT7BI", "HI21", -5, T0 + 15, tx), "answer");      // ours odd, theirs even
+    CHECK(seq_answer(&s, "PT7BI", "HI21", -5, (T0 + 15) * 1000, tx), "answer");      // ours odd, theirs even
     int64_t w = T0 + 30;
     for (int i = 0; i < 6; i++, w += 30) step(&s, w, NULL, 0, &q, &lg);       // nothing seen: repeats, then dropped
     CHECK(s.step == STEP_CQ && !s.them[0], "dropped: %s", seq_step_name(s.step));
@@ -240,7 +242,68 @@ static void test_dropped_then_carried_on(void) {
     CHECK(!strcmp(step(&s, w + 30, b, 1, &q, &lg), "PT7BI PU7FTW 73") && lg && !strcmp(q.call, "PT7BI"), "logged: %s", s.last_tx);
 }
 
+
+// FT4: 7.5 s slots, answered three slots on (the decode comes ~3 s after a slot), in the other half
+static const char *step_ms(seq_t *s, int64_t w_ms, const rx_t *rx, int n, seq_qso_t *q, bool *logged) {
+    static char tx[36];
+    seq_msg_t m[8];
+    for (int i = 0; i < n; i++) {
+        memset(&m[i], 0, sizeof(m[i]));
+        strcpy(m[i].text, rx[i].text);
+        m[i].snr = rx[i].snr;
+    }
+    tx[0] = '\0';
+    if (!seq_on_window(s, w_ms, m, n, tx, q, logged)) tx[0] = '\0';
+    return tx;
+}
+
+static void test_ft4(void) {
+    printf("FT4: 7.5 s slots, lead 3\n");
+    seq_t s; seq_qso_t q; bool lg;
+    seq_cfg_t cfg = CFG;
+    cfg.slot_ms = 7500;
+    cfg.lead = 3;
+    cfg.cq_every_s = 600;
+    seq_init(&s, &cfg);
+    const int64_t T = T0 * 1000;  // an even slot
+    CHECK(seq_tx_slot_ms(&s, T - 22500) == T, "sent three slots on");
+    CHECK(!strcmp(step_ms(&s, T - 22500, NULL, 0, &q, &lg), "CQ PU7FTW HI22"), "CQ in the even slot T: %s", s.why);
+    CHECK(!seq_busy(&s), "CQ is not busy");
+    rx_t a[] = { { "PU7FTW K1ABC FN42", -10 } };                        // their answer at T+7.5 s (odd)
+    CHECK(!strcmp(step_ms(&s, T + 7500, a, 1, &q, &lg), "K1ABC PU7FTW -10"), "report, sent at T+30: %s", s.last_tx);
+    CHECK(seq_busy(&s) && s.start_ms == T + 30000, "busy, started %lld", (long long)(s.start_ms - T));
+    CHECK(!strcmp(step_ms(&s, T + 15000, NULL, 0, &q, &lg), ""), "nothing decided for my own half");
+    // T+22.5: their call again (ours at T+30 not heard yet): the report again, at T+45
+    CHECK(!strcmp(step_ms(&s, T + 22500, a, 1, &q, &lg), "K1ABC PU7FTW -10"), "report repeated: %s", s.last_tx);
+    rx_t b[] = { { "PU7FTW K1ABC R-12", -9 } };                         // T+37.5: their R report
+    lg = false;
+    CHECK(!strcmp(step_ms(&s, T + 37500, b, 1, &q, &lg), "K1ABC PU7FTW RR73"), "RR73: %s", s.last_tx);
+    CHECK(lg && !strcmp(q.call, "K1ABC") && q.rst_sent == -10 && q.rst_rcvd == -12 && q.start_ms == T + 30000 && q.end_ms == T + 60000,
+          "logged %s %d %d %lld-%lld", q.call, q.rst_sent, q.rst_rcvd, (long long)(q.start_ms - T), (long long)(q.end_ms - T));
+    CHECK(!seq_busy(&s), "not busy once logged");
+    s.cfg.no_cq = true;
+    s.last_cq_ms = 0;
+    CHECK(!strcmp(step_ms(&s, T + 67500, NULL, 0, &q, &lg), "") && !strcmp(s.why, "CQ: the other mode's turn or replies"), "no CQ: %s", s.why);
+    rx_t z[] = { { "PU7FTW DL1ABC JO62", -7 } };                        // a caller is still answered
+    CHECK(!strcmp(step_ms(&s, T + 82500, z, 1, &q, &lg), "DL1ABC PU7FTW -07"), "caller with no CQ: %s", s.last_tx);
+    // answering a CQ by hand: theirs at T+67.5 (odd), ours three slots on
+    seq_init(&s, &cfg);
+    char tx[36];
+    CHECK(seq_answer(&s, "ZS6ABC", "KG33", -12, T + 90000, tx) && !strcmp(tx, "ZS6ABC PU7FTW HI22") && s.tx_even, "answer: %s", tx);
+    rx_t c[] = { { "PU7FTW ZS6ABC -08", -12 } };                        // T+97.5
+    CHECK(!strcmp(step_ms(&s, T + 97500, c, 1, &q, &lg), "ZS6ABC PU7FTW R-12"), "R report: %s", s.last_tx);
+}
+
+static void test_calls(void) {
+    printf("callsigns a standard message carries\n");
+    const char *ok[] = { "EA1SS", "K1ABC", "PU7FTW", "9A1A", "4X1AB", "W1AW/P", "PU7FTW/R", "3B8A", "G4X" };
+    const char *bad[] = { "EN35UARL", "JJ94", "ABC", "K1ABCD", "PJ4/K1ABC", "1234", "<K1ABC>", "K1ABC/MM", "AB12CD" };
+    for (size_t i = 0; i < sizeof(ok) / sizeof(*ok); i++) CHECK(seq_is_call(ok[i]), "%s is a call", ok[i]);
+    for (size_t i = 0; i < sizeof(bad) / sizeof(*bad); i++) CHECK(!seq_is_call(bad[i]), "%s is not", bad[i]);
+}
+
 int main(void) {
+    test_calls();
     test_run_qso();
     test_run_retries();
     test_pounce();
@@ -251,6 +314,7 @@ int main(void) {
     test_late_reply();
     test_report_first();
     test_dropped_then_carried_on();
+    test_ft4();
     printf(failures ? "%d FAILED\n" : "all passed\n", failures);
     return failures ? 1 : 0;
 }

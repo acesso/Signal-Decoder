@@ -140,6 +140,11 @@ static void yield(void) {
 typedef struct { int ch; int64_t start_ms; uint32_t dial; uint16_t track; int cands; bool deep; const ft4d_stats_t *st; } slot_ctx_t;
 
 // the results into the channel's newest slot (a new one on the quick decode, replaced by the final)
+static _Atomic int64_t s_last_decoded_s;
+static void (*s_slot_cb)(const ft4_rx_slot_t *slot);
+int64_t ft4_rx_last_decoded_utc_s(void) { return atomic_load(&s_last_decoded_s); }
+void ft4_rx_set_slot_cb(void (*cb)(const ft4_rx_slot_t *slot)) { s_slot_cb = cb; }
+
 static void publish(const slot_ctx_t *c, const ft4d_result_t *res, int n, bool pending, bool fresh) {
     EXT_RAM_BSS_ATTR static msg_t msgs[MAX_MSG];   // (this task only)
     int k = 0;
@@ -172,6 +177,21 @@ static void publish(const slot_ctx_t *c, const ft4d_result_t *res, int n, bool p
     xSemaphoreGive(s_lock);
     if (!pending)
         for (int i = 0; i < k; i++) psk_report_offer_mode(c->ch, true, msgs[i].text, msgs[i].hz, msgs[i].snr, c->start_ms / 1000);
+    if (!pending && k) atomic_store(&s_last_decoded_s, c->start_ms / 1000);
+    if (!pending && s_slot_cb) {
+        EXT_RAM_BSS_ATTR static ft4_rx_slot_t sl;    // (this task only)
+        sl.start_ms = c->start_ms;
+        sl.ch = c->ch;
+        sl.dial = c->dial;
+        sl.n = 0;
+        for (int i = 0; i < k && sl.n < FT4_RX_CB_MSGS; i++, sl.n++) {
+            strlcpy(sl.m[sl.n].text, msgs[i].text, sizeof sl.m[0].text);
+            sl.m[sl.n].dt = msgs[i].dt;
+            sl.m[sl.n].hz = msgs[i].hz;
+            sl.m[sl.n].snr = msgs[i].snr;
+        }
+        s_slot_cb(&sl);
+    }
 }
 
 static void on_quick(const ft4d_result_t *res, int n, void *arg) {
