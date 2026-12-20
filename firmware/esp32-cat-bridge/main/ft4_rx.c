@@ -1,5 +1,6 @@
 // The FT4 receiver: see ft4_rx.h.
 #include "ft4_rx.h"
+#include "task_util.h"
 
 #include <math.h>
 #include <stdatomic.h>
@@ -448,7 +449,7 @@ void ft4_rx_need(void) {
     if (bridge_settings_get_str(NVS_BUDGET, v, sizeof v)) { int ms = atoi(v); if (ms >= 200 && ms <= 6000) atomic_store(&s_budget_ms, ms); }
     // below the FT8 receiver (2), on core 0: core 1 is the converters', iq_dsp's and the FT8 receiver's
     // (unpinned it ran there at a third of the speed while core 0 idled); its stack in PSRAM
-    if (xTaskCreatePinnedToCoreWithCaps(rx_task, "ft4_rx", TASK_STACK, NULL, 1, NULL, 0, MALLOC_CAP_SPIRAM) != pdPASS) {
+    if (task_create_caps(rx_task, "ft4_rx", TASK_STACK, NULL, 1, NULL, 0, MALLOC_CAP_SPIRAM) != pdPASS) {
         ESP_LOGE(TAG, "no task for the FT4 receiver yet (internal RAM %u free)", (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
         return;
     }

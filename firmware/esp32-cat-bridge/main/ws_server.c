@@ -9,6 +9,7 @@
 #include "esp_heap_caps.h"
 #include "esp_http_server.h"
 #include "esp_log.h"
+#include "sdkconfig.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
@@ -325,7 +326,10 @@ static void on_client_close(httpd_handle_t hd, int sockfd) {
 // created tasks (a different set missing each boot). Until ws_server_set_ready() a connection is
 // closed at once; the pages poll again.
 static volatile bool s_ready;
-void ws_server_set_ready(void) { s_ready = true; }
+void ws_server_set_ready(void) {
+    s_ready = true;
+    esp_log_level_set("httpd", CONFIG_LOG_DEFAULT_LEVEL);  // its "session creation failed" per refusal, muted till now
+}
 static esp_err_t on_client_open(httpd_handle_t hd, int sockfd) {
     (void)hd; (void)sockfd;
     return s_ready ? ESP_OK : ESP_FAIL;
@@ -390,6 +394,7 @@ void ws_server_start(void) {
 #endif
     config.close_fn = on_client_close;
     config.open_fn = on_client_open;
+    esp_log_level_set("httpd", ESP_LOG_NONE);  // until ready: a line per refused connection, dozens a second
     // Default is disabled — there's no WS-level ping/pong anywhere in this
     // server either, so without this a socket whose peer vanished without a
     // clean FIN (laptop WiFi roam/sleep, router NAT table timeout) would sit

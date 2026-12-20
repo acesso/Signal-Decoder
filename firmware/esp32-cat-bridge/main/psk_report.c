@@ -1,4 +1,5 @@
 #include "esp_attr.h"
+#include "task_util.h"
 #include "psk_report.h"
 #include "fpga_ft8.h"
 #include "fpga_track.h"
@@ -412,7 +413,7 @@ void psk_report_start(void) {
     s_session = esp_random();
     // A PSRAM stack: internal RAM is the converters'. Flash writes do not stop
     // the cache on this build (code runs from PSRAM), so that is safe.
-    if (xTaskCreatePinnedToCoreWithCaps(send_task, "psk_report", 4096, NULL, 2, NULL, 0, MALLOC_CAP_SPIRAM) != pdPASS)
+    if (task_create_caps(send_task, "psk_report", 4096, NULL, 2, NULL, 0, MALLOC_CAP_SPIRAM) != pdPASS)
         ESP_LOGE(TAG, "no upload task");
     httpd_handle_t server = ws_server_get_httpd();
     httpd_uri_t get = { .uri = "/ft8/psk", .method = HTTP_GET, .handler = psk_get };

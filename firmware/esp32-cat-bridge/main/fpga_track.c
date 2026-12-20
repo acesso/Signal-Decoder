@@ -1,5 +1,6 @@
 // The tracking slots: see fpga_track.h.
 #include "fpga_track.h"
+#include "task_util.h"
 
 #include <inttypes.h>
 #include <math.h>
@@ -881,7 +882,7 @@ void fpga_track_start(void) {
         if (!s_slot[k].buf) { ESP_LOGE(TAG, "no PSRAM for the slots"); return; }
     }
     if (!s_cfg || !s_in || !s_out || !s_blk) { ESP_LOGE(TAG, "no memory for the FFT"); return; }
-    if (xTaskCreatePinnedToCoreWithCaps(track_task, "fpga_trk", 6144, NULL, 2, NULL, 0, MALLOC_CAP_SPIRAM) != pdPASS)
+    if (task_create_caps(track_task, "fpga_trk", 6144, NULL, 2, NULL, 0, MALLOC_CAP_SPIRAM) != pdPASS)
         ESP_LOGE(TAG, "no task for the slots");
     httpd_uri_t uris[] = {
         { .uri = "/fpga-track", .method = HTTP_GET, .handler = track_get },

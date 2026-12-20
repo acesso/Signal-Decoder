@@ -121,6 +121,9 @@ them into a version section when cutting a release.
   only once bringup is done (a connection before is closed at once; the
   pages poll again), and every route tries again for up to 10 s, a
   failure logged with its reason.
+  Tasks with their stack in PSRAM try again the same way (their control
+  block is internal: the tracking slots' task failed, and with it the
+  FPGA FT8 channel and automation's start).
 - Bridge (S3): the ↩ by a CQ answered words that are not callsigns
   (EN35UARL), sending a message no standard FT8 message
   carries. The sequencer and the ↩ by a CQ take only callsigns a standard

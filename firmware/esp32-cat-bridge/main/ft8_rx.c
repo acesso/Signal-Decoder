@@ -1,4 +1,5 @@
 #include "ft8_rx.h"
+#include "task_util.h"
 
 #include <ctype.h>
 #include <math.h>
@@ -1469,14 +1470,14 @@ void ft8_rx_start(void) {
         if (bridge_settings_get_str(NVS_RX_DEEP, src, sizeof(src))) s_deep = src[0] == '1';
     }
     s_helper_done = xSemaphoreCreateBinary();
-    if (!s_helper_done || xTaskCreatePinnedToCoreWithCaps(helper_task, "ft8_help", 12 * 1024, NULL, 1, &s_helper, 0,
+    if (!s_helper_done || task_create_caps(helper_task, "ft8_help", 12 * 1024, NULL, 1, &s_helper, 0,
                                                           MALLOC_CAP_SPIRAM) != pdPASS) {
         ESP_LOGW(TAG, "no core 0 helper: decoding on one core");
         s_helper = NULL;
     }
     // 48 KB: ft8_lib's monitor_process() keeps two nfft-sized arrays on the
     // stack (~31 KB at 12 kHz), on top of the LDPC decoder's.
-    if (xTaskCreatePinnedToCoreWithCaps(decoder_task, "ft8_rx", 48 * 1024, NULL, TASK_PRIO, &s_task, TASK_CORE,
+    if (task_create_caps(decoder_task, "ft8_rx", 48 * 1024, NULL, TASK_PRIO, &s_task, TASK_CORE,
                                         MALLOC_CAP_SPIRAM) != pdPASS) {
         ESP_LOGE(TAG, "could not start the decoder task");
         return;

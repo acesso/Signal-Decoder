@@ -22,6 +22,7 @@
 // The ES8388-only controls (input mux, mic PGA, ALC, noise gate, HPF, speaker
 // amp/volume) have no equivalent on this board and report "not applied".
 #include "esp_attr.h"
+#include "task_util.h"
 #include "audio_monitor.h"
 
 #include <math.h>
@@ -812,7 +813,7 @@ static void tx_worker(void *arg) {
 }
 
 static void tx_worker_start(void) {
-    if (xTaskCreatePinnedToCoreWithCaps(tx_worker, "tx_play", 4096, NULL, TASK_PRIO - 1, &s_tx_worker, TASK_CORE,
+    if (task_create_caps(tx_worker, "tx_play", 4096, NULL, TASK_PRIO - 1, &s_tx_worker, TASK_CORE,
                                         MALLOC_CAP_SPIRAM) != pdPASS) {
         s_tx_worker = NULL;
         ESP_LOGE(TAG, "no TX playback task: transmissions refused");

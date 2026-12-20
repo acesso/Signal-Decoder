@@ -1,5 +1,6 @@
 // The band map from the FPGA's full-span monitor: see fpga_monitor.h.
 #include "fpga_monitor.h"
+#include "task_util.h"
 
 #include <inttypes.h>
 #include <math.h>
@@ -669,7 +670,7 @@ static esp_err_t rows_get(httpd_req_t *req) {
 
 void fpga_monitor_start(void) {
     s_mu = xSemaphoreCreateMutex();
-    if (xTaskCreatePinnedToCoreWithCaps(monitor_task, "fpga_mon", 4096, NULL, 3, NULL, 0, MALLOC_CAP_SPIRAM) != pdPASS)
+    if (task_create_caps(monitor_task, "fpga_mon", 4096, NULL, 3, NULL, 0, MALLOC_CAP_SPIRAM) != pdPASS)
         ESP_LOGE(TAG, "no task for the monitor");
     httpd_uri_t uris[] = {
         { .uri = "/fpga-monitor", .method = HTTP_GET, .handler = monitor_get },

@@ -1,5 +1,6 @@
 // The station display's views and the Dock's keys (fpga_view.h).
 #include "esp_attr.h"
+#include "task_util.h"
 #include "fpga_view.h"
 
 #include <inttypes.h>
@@ -1148,7 +1149,7 @@ void fpga_view_start(void) {
         }
     }
     ft8_rx_add_window_cb(on_window);
-    if (xTaskCreatePinnedToCoreWithCaps(view_task, "fpga_view", 6144, NULL, 3, NULL, 0, MALLOC_CAP_SPIRAM) != pdPASS)
+    if (task_create_caps(view_task, "fpga_view", 6144, NULL, 3, NULL, 0, MALLOC_CAP_SPIRAM) != pdPASS)
         ESP_LOGE(TAG, "no task for the station display");
     httpd_uri_t uris[] = {
         { .uri = "/fpga-view", .method = HTTP_GET, .handler = view_get },

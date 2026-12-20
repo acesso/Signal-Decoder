@@ -1,4 +1,5 @@
 #include "ft8_tx.h"
+#include "task_util.h"
 
 #include <math.h>
 #include <stdatomic.h>
@@ -1205,7 +1206,7 @@ void ft8_tx_start(void) {
     const esp_timer_create_args_t ta = { .callback = hard_stop, .name = "ft8_tx_stop" };
     const esp_timer_create_args_t vd = { .callback = voice_dog, .name = "voice_dog" };
     if (!s_lock || !s_voice_lock || esp_timer_create(&ta, &s_hard_stop) != ESP_OK || esp_timer_create(&vd, &s_voice_dog) != ESP_OK ||
-        xTaskCreatePinnedToCoreWithCaps(tx_task, "ft8_tx", 8192, NULL, 5, &s_task, 1, MALLOC_CAP_SPIRAM) != pdPASS) {
+        task_create_caps(tx_task, "ft8_tx", 8192, NULL, 5, &s_task, 1, MALLOC_CAP_SPIRAM) != pdPASS) {
         ESP_LOGE(TAG, "could not start: FT8 TX disabled");
         return;
     }

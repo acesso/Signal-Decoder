@@ -1,5 +1,6 @@
 // The SPI link to the bridge v3 FPGA (fpga_link.h).
 #include "fpga_link.h"
+#include "task_util.h"
 
 #include <inttypes.h>
 #include <math.h>
@@ -637,7 +638,7 @@ static esp_err_t mode_post(httpd_req_t *req) {
     if (!atomic_compare_exchange_strong(&s_flash_busy, &idle, true)) return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "the flash is busy (an upload or a switch)");
     s_copy.state = 1; s_copy.pct = 0; s_copy.slot = n; s_copy.error[0] = '\0'; s_copy.ms = 0;
     // below core 0's other tasks, as the uploads (they poll the FPGA too)
-    if (xTaskCreatePinnedToCoreWithCaps(copy_task, "fpga_mode", 4096, (void *)(intptr_t)n, 1, NULL, 0, MALLOC_CAP_SPIRAM) != pdPASS) {
+    if (task_create_caps(copy_task, "fpga_mode", 4096, (void *)(intptr_t)n, 1, NULL, 0, MALLOC_CAP_SPIRAM) != pdPASS) {
         atomic_store(&s_flash_busy, false);
         s_copy.state = 6;
         return httpd_resp_send_500(req);

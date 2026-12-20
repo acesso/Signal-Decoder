@@ -10,6 +10,7 @@
 // is quiet; a beating heart; a radiating mast on air). A view change slides
 // the content across, like a phone's home screens.
 #include "status_display.h"
+#include "task_util.h"
 #include "ws_server.h"
 
 #include <ctype.h>
@@ -1813,7 +1814,7 @@ void status_display_start(httpd_handle_t server) {
     cat_bridge_set_frame_observer(on_cat_frame);
     // Its stack in PSRAM: internal RAM is nearly all I2S DMA and Wi-Fi on this
     // board. The task never writes flash (NVS saves happen in the HTTP handler).
-    if (xTaskCreatePinnedToCoreWithCaps(display_task, "display", 6144, NULL, TASK_PRIO, NULL, TASK_CORE, MALLOC_CAP_SPIRAM) != pdPASS)
+    if (task_create_caps(display_task, "display", 6144, NULL, TASK_PRIO, NULL, TASK_CORE, MALLOC_CAP_SPIRAM) != pdPASS)
         ESP_LOGE(TAG, "display task: out of memory");
 
     const httpd_uri_t uris[] = {

@@ -1,4 +1,5 @@
 #include "led_status.h"
+#include "task_util.h"
 
 #include <stdatomic.h>
 
@@ -191,7 +192,7 @@ void led_status_start(void) {
     // UART reader does.
 #if CONFIG_BRIDGE_BOARD_S3
     // Its stack in PSRAM: internal RAM is the converters' and the FT8 station's.
-    xTaskCreatePinnedToCoreWithCaps(led_task, "led_status", 3072, NULL, tskIDLE_PRIORITY + 2, NULL, tskNO_AFFINITY,
+    task_create_caps(led_task, "led_status", 3072, NULL, tskIDLE_PRIORITY + 2, NULL, tskNO_AFFINITY,
                                     MALLOC_CAP_SPIRAM);
 #else
     xTaskCreate(led_task, "led_status", 3072, NULL, tskIDLE_PRIORITY + 2, NULL);

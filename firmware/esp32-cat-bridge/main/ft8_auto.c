@@ -1,4 +1,5 @@
 #include "ft8_auto.h"
+#include "task_util.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -891,7 +892,7 @@ void ft8_auto_start(void) {
     if (bridge_settings_get_str(NVS_BEFORE, sv, sizeof(sv))) s_before_min = atoi(sv);
     ft8_rx_add_window_cb(on_window);
     ft4_rx_set_slot_cb(on_slot4);
-    if (xTaskCreatePinnedToCoreWithCaps(sched_task, "ft8_sched", 6144, NULL, 3, &s_sched_task, 0, MALLOC_CAP_SPIRAM) != pdPASS)
+    if (task_create_caps(sched_task, "ft8_sched", 6144, NULL, 3, &s_sched_task, 0, MALLOC_CAP_SPIRAM) != pdPASS)
         ESP_LOGE(TAG, "no band schedule task");
     httpd_handle_t server = ws_server_get_httpd();
     httpd_uri_t get = { .uri = "/ft8/auto", .method = HTTP_GET, .handler = auto_get };
