@@ -715,8 +715,8 @@ function showAuto(a) {
 function showQueue(a) {
   const el = $('au-queue'), q = a.on && Array.isArray(a.queue) ? a.queue : [];
   queued = new Set(q.map((e) => `${e.mode}:${e.call}`));
-  el.hidden = !q.length;
-  if (!q.length) { el.innerHTML = ''; return; }
+  el.hidden = !a.on;   // shown while automation runs, empty or not
+  if (!q.length) { el.innerHTML = `Queue: empty (0/${a.queue_max || 8}): a ↩ on a CQ while a QSO runs waits here`; return; }
   el.innerHTML = `Queue (${q.length}/${a.queue_max || 8}, answered in order, no CQ meanwhile): ` + q.map((e, i) =>
     `<span class="qitem${e.busy ? ' qbusy' : ''}" title="${e.busy ? 'heard working someone since its CQ: after the others' : `its CQ heard ${e.heard_s} s ago`}">` +
     `${i + 1}. ${callHtml(e.call)} <span class="tag">${esc(e.mode)}</span>${e.grid ? ' ' + esc(e.grid) : ''} ${signed(e.snr, 0)}` +
