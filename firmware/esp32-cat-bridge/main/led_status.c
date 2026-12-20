@@ -8,6 +8,7 @@
 #include "sdkconfig.h"
 #if CONFIG_BRIDGE_BOARD_S3
 #include "led_strip.h"
+#include "ft8_tx.h"
 #endif
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -69,6 +70,25 @@ static void set_led(uint8_t level, led_color_t color) {
                         rgb[color][1] * k / (255u * 255u), rgb[color][2] * k / (255u * 255u));
     led_strip_refresh(s_strip);
 }
+
+// While the radio is keyed (any transmission: FT8/FT4, voice, TUNE, dry runs too): the full hue
+// circle, once a second, at the LED's brightest.
+#define RAINBOW_RGB_MAX 96
+static void set_rainbow(uint32_t tick) {
+    if (!s_strip) return;
+    uint32_t h = (tick * 360u / 20u) % 360u;  // 20 ticks a turn
+    uint32_t x = (h % 60u) * RAINBOW_RGB_MAX / 60u, r, g, b;
+    switch (h / 60u) {
+    case 0: r = RAINBOW_RGB_MAX; g = x; b = 0; break;
+    case 1: r = RAINBOW_RGB_MAX - x; g = RAINBOW_RGB_MAX; b = 0; break;
+    case 2: r = 0; g = RAINBOW_RGB_MAX; b = x; break;
+    case 3: r = 0; g = RAINBOW_RGB_MAX - x; b = RAINBOW_RGB_MAX; break;
+    case 4: r = x; g = 0; b = RAINBOW_RGB_MAX; break;
+    default: r = RAINBOW_RGB_MAX; g = 0; b = RAINBOW_RGB_MAX - x; break;
+    }
+    led_strip_set_pixel(s_strip, 0, r, g, b);
+    led_strip_refresh(s_strip);
+}
 #else
 static void set_led(uint8_t level, led_color_t color) {
     (void)color;
@@ -103,6 +123,10 @@ static void led_task(void *arg) {
             // for a mere network issue at a glance.
             bool on = (tick % 2) < 1; // 100ms on/off at 50ms ticks
             set_led(on ? LED_DUTY_MAX : 0, LED_RED);
+#if CONFIG_BRIDGE_BOARD_S3
+        } else if (ft8_tx_radio_keyed()) {
+            set_rainbow(tick);
+#endif
         } else if (atomic_load(&s_ap_fallback)) {
             // Fast sync blink — network needs attention now.
             bool on = (tick % 6) < 3; // 300ms on/off at 50ms ticks

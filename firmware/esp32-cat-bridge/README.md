@@ -127,6 +127,7 @@ One onboard LED (GPIO22) shows, in priority order (highest wins):
 | State            | LED behavior                                                                  |
 |------------------|--------------------------------------------------------------------------------|
 | PA emergency     | Strobes VERY fast (~100ms) — hardware safety fault, outranks everything below |
+| Radio keyed (S3) | A full rainbow, once a second, brightest — any transmission (FT8/FT4, voice, TUNE, dry runs) |
 | AP fallback      | Blinks fast (~300ms) — network needs fixing                                   |
 | Wi-Fi connecting | Blinks (~400ms) — joining, not stuck yet                                     |
 | Normal           | Pulses dim-to-bright-to-dim (2s, floors at ~17% not 0%) — "still alive"       |

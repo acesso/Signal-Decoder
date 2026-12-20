@@ -548,6 +548,8 @@ static bool start_audio_port(void) {
     return i2s_channel_enable(s_port_tx) == ESP_OK && i2s_channel_enable(s_port_rx) == ESP_OK;
 }
 
+static void tx_worker_start(void);
+
 void audio_monitor_start(void) {
     uint8_t *store = heap_caps_malloc(TX_QUEUE_SAMPLES * sizeof(int16_t) + 1, MALLOC_CAP_SPIRAM);
     StaticStreamBuffer_t *ctl = heap_caps_malloc(sizeof(StaticStreamBuffer_t), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
@@ -584,6 +586,7 @@ void audio_monitor_start(void) {
     if (port) {
         xTaskCreatePinnedToCore(adc_task, "pcm1808", 4096, NULL, TASK_PRIO, NULL, TASK_CORE);
         xTaskCreatePinnedToCore(dac_task, "pcm5102a", 3072, NULL, TASK_PRIO, NULL, TASK_CORE);
+        tx_worker_start();
     }
     audio_ws_set_rx_callback(audio_rx_callback);
 
@@ -651,6 +654,13 @@ static _Atomic uint32_t s_tone_hz = 700;
 static _Atomic int s_tone_amp_milli = 250;
 static _Atomic bool s_tone_running, s_tone_stop, s_tone_alive;
 
+// One worker plays the TX slots and the test tone, created once with its stack in PSRAM: a task
+// made per transmission took 4 KB of internal RAM each time, the last of it on a busy bridge
+// (lwIP then failed its per-thread semaphore and the S3 crashed, 2026-12-19).
+enum { JOB_NONE, JOB_PLAY, JOB_TONE };
+static _Atomic int s_job;
+static TaskHandle_t s_tx_worker;
+
 static bool slot_ok(int slot) { return slot >= 0 && slot < TX_SLOT_COUNT; }
 
 static void copy_meta(char *dst, size_t cap, const char *src) {
@@ -708,8 +718,7 @@ bool audio_monitor_tx_buffer_clear(int slot) {
     return true;
 }
 
-static void tx_play_task(void *arg) {
-    int slot = *(int *)arg;
+static void play_slot(int slot) {
     tx_slot_t *s = &s_slots[slot];
     size_t total = s->len_bytes / sizeof(int16_t), pos = 0;
     atomic_store(&s_pos_ms, 0);
@@ -729,19 +738,17 @@ static void tx_play_task(void *arg) {
     atomic_store(&s_stop_req, false);
     ESP_LOGI(TAG, "TX playback finished (slot %d)", slot);
     atomic_store(&s_play_alive, -1);
-    vTaskDelete(NULL);
 }
 
 bool audio_monitor_tx_play(int slot) {
     if (!s_started || !audio_monitor_tx_buffer_ready(slot)) return false;
     if (atomic_load(&s_playing) || atomic_load(&s_play_alive) != -1) return false;
     if (atomic_load(&s_tone_running) || atomic_load(&s_tone_alive)) return false;
+    if (!s_tx_worker) return false;
     atomic_store(&s_play_alive, slot);
     s_play_arg = slot;
-    if (xTaskCreatePinnedToCore(tx_play_task, "tx_play", 4096, &s_play_arg, TASK_PRIO - 1, NULL, TASK_CORE) != pdPASS) {
-        atomic_store(&s_play_alive, -1);
-        return false;
-    }
+    atomic_store(&s_job, JOB_PLAY);
+    xTaskNotifyGive(s_tx_worker);
     return true;
 }
 
@@ -772,7 +779,7 @@ bool audio_monitor_tx_stop(int *stopped_slot_out) {
 
 // ── Continuous test tone (POST /tone) ──────────────────────────────────────
 
-static void tone_task(void *arg) {
+static void run_tone(void) {
     EXT_RAM_BSS_ATTR static int16_t chunk[TX_CHUNK_SAMPLES];
     double phase = 0;
     atomic_store(&s_tone_running, true);
@@ -793,7 +800,23 @@ static void tone_task(void *arg) {
     atomic_store(&s_tone_stop, false);
     ESP_LOGI(TAG, "test tone stopped");
     atomic_store(&s_tone_alive, false);
-    vTaskDelete(NULL);
+}
+
+static void tx_worker(void *arg) {
+    for (;;) {
+        ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+        int job = atomic_exchange(&s_job, JOB_NONE);
+        if (job == JOB_PLAY) play_slot(s_play_arg);
+        else if (job == JOB_TONE) run_tone();
+    }
+}
+
+static void tx_worker_start(void) {
+    if (xTaskCreatePinnedToCoreWithCaps(tx_worker, "tx_play", 4096, NULL, TASK_PRIO - 1, &s_tx_worker, TASK_CORE,
+                                        MALLOC_CAP_SPIRAM) != pdPASS) {
+        s_tx_worker = NULL;
+        ESP_LOGE(TAG, "no TX playback task: transmissions refused");
+    }
 }
 
 bool audio_monitor_tone_start(uint32_t hz, float amplitude) {
@@ -805,12 +828,11 @@ bool audio_monitor_tone_start(uint32_t hz, float amplitude) {
     atomic_store(&s_tone_amp_milli, (int)lrintf(amplitude * 1000.0f));
     if (atomic_load(&s_tone_running) || atomic_load(&s_tone_alive)) return true;  // a retune
     if (!s_started || atomic_load(&s_playing) || atomic_load(&s_play_alive) != -1) return false;
+    if (!s_tx_worker) return false;
     atomic_store(&s_tone_alive, true);
     atomic_store(&s_tone_stop, false);
-    if (xTaskCreatePinnedToCore(tone_task, "tone", 4096, NULL, TASK_PRIO - 1, NULL, TASK_CORE) != pdPASS) {
-        atomic_store(&s_tone_alive, false);
-        return false;
-    }
+    atomic_store(&s_job, JOB_TONE);
+    xTaskNotifyGive(s_tx_worker);
     for (int i = 0; i < 20 && !atomic_load(&s_tone_running); i++) vTaskDelay(pdMS_TO_TICKS(5));
     return true;
 }

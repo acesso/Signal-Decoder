@@ -42,6 +42,8 @@ them into a version section when cutting a release.
   it calls again, one not heard for 5 minutes is dropped, and no CQ goes
   out while anyone waits. `/ft8` shows the queue under the automation
   line, with a × per station, and marks queued CQs.
+- Bridge (S3): the RGB LED runs through a full rainbow while the radio is
+  keyed (any transmission, dry runs too); a PA emergency still outranks it.
 - Bridge (S3): a contact card on `/ft8` (mine too) shows consecutive
   repeats of a message once, with a ×N counter; hovering the row lists
   every time (and SNR).
@@ -106,6 +108,9 @@ them into a version section when cutting a release.
 
 ### Fixed
 
+- Bridge (S3): a crash in lwIP (a null per-thread semaphore) with internal
+  RAM exhausted: each transmission and test tone made a task with a 4 KB
+  internal stack. One playback task, its stack in PSRAM, is made at boot.
 - Bridge (S3): a reboot shortly after boot: the FPGA monitor could find
   the demodulator before its lock existed, and the FT4 receiver's first
   read took a null lock (the LDPC engine had the same race).
