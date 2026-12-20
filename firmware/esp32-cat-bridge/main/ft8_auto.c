@@ -28,6 +28,7 @@
 #include "tx_control.h"
 #include "ws_server.h"
 #include "json_flag.h"
+#include "esp_attr.h"
 
 static const char *TAG = "ft8_auto";
 
@@ -59,6 +60,22 @@ static const char *const CQ_MODE_NAMES[] = { "ft8", "ft4", "both" };
 static bool s_use8 = true, s_use4;
 static int s_cq_mode = CQ_FT8;
 static int s_cq_turn = FT8_TX_FT8;   // with CQ_BOTH: the mode whose CQ goes next
+
+// The answer queue: CQs picked by hand (the ↩ on /ft8) while a QSO runs or a transmission waits,
+// answered in order, one QSO at a time, as the station goes idle. A station heard calling CQ again
+// gets its latest slot (its parity decides ours); one heard working someone since its last CQ is
+// passed over for now; one not heard calling for 5 minutes is dropped. While anyone waits, no CQ.
+#define ANSWER_Q_MAX      8
+#define ANSWER_Q_STALE_MS (5 * 60 * 1000)
+typedef struct {
+    char call[12], grid[5];
+    int mode, snr;
+    int64_t cq_ms;      // its last CQ's slot start, UTC ms
+    int64_t heard_ms;   // when that CQ was heard (picked or decoded)
+    int64_t busy_ms;    // the last slot it was heard working someone, 0 for none
+} answer_t;
+EXT_RAM_BSS_ATTR static answer_t s_q[ANSWER_Q_MAX];
+static int s_qn;   // (s_lock)
 
 static bool s_on, s_dry, s_held_diag;
 static seq_mode_t s_mode = SEQ_RUN;  // the only mode: the bridge never answers a CQ by itself
@@ -109,6 +126,120 @@ static void say_why(seq_t *sq, const char *why) {
 }
 
 static void stop(const char *why);
+
+// ── The answer queue (s_lock held) ─────────────────────────────────────────
+
+static int q_find(const char *call, int mode) {
+    for (int i = 0; i < s_qn; i++) if (s_q[i].mode == mode && !strcmp(s_q[i].call, call)) return i;
+    return -1;
+}
+
+static void q_remove(int i) {
+    if (i < 0 || i >= s_qn) return;
+    memmove(&s_q[i], &s_q[i + 1], (size_t)(s_qn - i - 1) * sizeof(*s_q));
+    s_qn--;
+}
+
+// In line (or refreshed where it is): its 1-based place, 0 when the queue is full.
+static int q_add(const answer_t *a) {
+    int i = q_find(a->call, a->mode);
+    if (i >= 0) {
+        if (a->grid[0]) strlcpy(s_q[i].grid, a->grid, sizeof(s_q[i].grid));
+        s_q[i].snr = a->snr;
+        if (a->cq_ms >= s_q[i].cq_ms) { s_q[i].cq_ms = a->cq_ms; s_q[i].heard_ms = a->heard_ms; }
+        return i + 1;
+    }
+    if (s_qn >= ANSWER_Q_MAX) return 0;
+    s_q[s_qn] = *a;
+    return ++s_qn;
+}
+
+static void q_drop_mode(int mode) {
+    for (int i = s_qn - 1; i >= 0; i--) if (s_q[i].mode == mode) q_remove(i);
+}
+
+// What a slot's decodes say about the stations waiting: calling CQ again, or working someone.
+static void q_refresh(int mode, int64_t slot_ms, const seq_msg_t *m, int n) {
+    if (!s_qn) return;
+    for (int k = 0; k < n; k++) {
+        char w[4][14] = { { 0 } };
+        int nw = sscanf(m[k].text, "%13s %13s %13s %13s", w[0], w[1], w[2], w[3]);
+        if (nw < 2) continue;
+        if (!strcmp(w[0], "CQ")) {
+            // "CQ CALL GRID" or "CQ DX CALL GRID": the first word that is a callsign
+            const char *c = seq_is_call(w[1]) ? w[1] : nw > 2 && seq_is_call(w[2]) ? w[2] : NULL;
+            int i = c ? q_find(c, mode) : -1;
+            if (i >= 0 && slot_ms >= s_q[i].cq_ms) { s_q[i].cq_ms = slot_ms; s_q[i].heard_ms = now_ms(); s_q[i].snr = m[k].snr; }
+        } else {
+            int i = q_find(w[1], mode);  // "OTHER CALL ...": it is working OTHER
+            if (i >= 0 && slot_ms > s_q[i].cq_ms) s_q[i].busy_ms = slot_ms;
+        }
+    }
+}
+
+// Our call to a CQ's sender in the first slot of the other parity far enough ahead (no lock held).
+// *passing: a condition that passes (a QSO or a transmission in the way, the RF gap), try later.
+static const char *start_answer(const answer_t *a, bool *passing) {
+    const int64_t slot = a->mode == FT8_TX_FT4 ? 7500 : 15000;
+    int64_t w = (now_ms() + 1200) / slot * slot + slot;        // the first slot far enough ahead
+    if ((w / slot) % 2 == (a->cq_ms / slot) % 2) w += slot;    // the other parity from theirs
+    char tx[36];
+    *passing = true;
+    if (!s_dry && !ft8_tx_rf_ok_at(w)) w += 2 * slot;           // the RF gap: the next of that parity
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    bool ok = !seq_busy(seq_of(a->mode == FT8_TX_FT4 ? FT8_TX_FT8 : FT8_TX_FT4)) &&
+              seq_answer(seq_of(a->mode), a->call, a->grid, a->snr, w, tx);
+    xSemaphoreGive(s_lock);
+    if (!ok) return "a QSO is in progress";
+    const char *why = ft8_tx_send(a->mode, tx, s_tx_hz, w, s_dry, false);
+    if (why) {
+        xSemaphoreTake(s_lock, portMAX_DELAY);
+        seq_reset(seq_of(a->mode));
+        xSemaphoreGive(s_lock);
+        *passing = ft8_tx_refusal_passing(why);
+        return why;
+    }
+    ESP_LOGI(TAG, "answering %s on %s at %lld ms", a->call, mode_name(a->mode), (long long)w);
+    return NULL;
+}
+
+// The next station in line, when nothing is running or waiting to go out.
+static void answer_next(void) {
+    if (ft8_tx_busy() || s_switching || s_tune_pending) return;
+    answer_t a;
+    bool have = false;
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    if (s_on && !seq_busy(s_seq) && !seq_busy(s_seq4)) {
+        const int64_t now = now_ms();
+        for (int i = 0; i < s_qn && !have;) {
+            if (now - s_q[i].heard_ms > ANSWER_Q_STALE_MS || !(s_q[i].mode == FT8_TX_FT4 ? s_use4 : s_use8)) {
+                ESP_LOGI(TAG, "queue: %s dropped (not heard calling CQ for 5 minutes)", s_q[i].call);
+                q_remove(i);
+                continue;
+            }
+            if (s_q[i].busy_ms > s_q[i].cq_ms) { i++; continue; }  // working someone: the next one first
+            a = s_q[i];
+            q_remove(i);
+            have = true;
+        }
+    }
+    xSemaphoreGive(s_lock);
+    if (!have) return;
+    bool passing;
+    const char *why = start_answer(&a, &passing);
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    seq_t *sq = seq_of(a.mode);
+    if (!why) snprintf(sq->why, sizeof(sq->why), "answering %.12s (from the queue)", a.call);
+    else if (passing) {   // back in front, for the next slot
+        if (s_qn < ANSWER_Q_MAX) {
+            memmove(&s_q[1], &s_q[0], (size_t)s_qn * sizeof(*s_q));
+            s_q[0] = a;
+            s_qn++;
+        }
+    } else snprintf(sq->why, sizeof(sq->why), "queue: %.10s refused: %.20s", a.call, why);
+    xSemaphoreGive(s_lock);
+    if (why && !passing) ESP_LOGW(TAG, "queue: %s dropped: %s", a.call, why);
+}
 
 // A completed QSO into the log (not in dry sessions).
 static void log_qso(int mode, const seq_qso_t *q) {
@@ -167,11 +298,13 @@ static void decide(int mode, int64_t slot_ms, const seq_msg_t *m, int n) {
     const int64_t at = seq_tx_slot_ms(sq, slot_ms);
     // a CQ keeps out of the other mode's last CQ's reply slot (half duplex: we'd miss its callers)
     const int64_t oslot = other->cfg.slot_ms > 0 ? other->cfg.slot_ms : 15000;
-    sq->cfg.no_cq = !cq_allowed(mode) || (other->last_cq_ms && at < other->last_cq_ms + 2 * oslot);
+    q_refresh(mode, slot_ms, m, n);
+    sq->cfg.no_cq = !cq_allowed(mode) || (other->last_cq_ms && at < other->last_cq_ms + 2 * oslot) || s_qn > 0;
     bool send = seq_on_window(sq, slot_ms, m, n, tx, &q, &logged);
     xSemaphoreGive(s_lock);
     if (logged) log_qso(mode, &q);
     if (send) send_step(mode, sq, tx, at);
+    else answer_next();
 }
 
 // the receive dial: a split transmission's hop to the FT8 dial is not a dial change
@@ -192,6 +325,7 @@ static void stop(const char *why) {
     strlcpy(s_stopped, why, sizeof(s_stopped));
     bool undiag = s_held_diag;
     s_held_diag = false;
+    s_qn = 0;   // the queue goes with the session
     xSemaphoreGive(s_lock);
     if (!was) return;
     ft8_tx_stop();
@@ -352,6 +486,7 @@ static void change_band(uint32_t hz) {
     seq_init(s_seq, &cfg);  // a new band: nobody worked on it yet
     cfg = s_seq4->cfg;
     seq_init(s_seq4, &cfg);
+    s_qn = 0;   // their CQs were on the other band
     s_hold_until_s = now_s() + LISTEN_S;
     snprintf(s_switch_note, sizeof(s_switch_note), "%s: %stuned, TX level %d -> %d dB", band_name(hz),
              s_dry ? "dry, not " : "", from, to);
@@ -455,13 +590,16 @@ static long long next_cq_s(const seq_t *s) {
     return s->last_cq_ms && s->cfg.cq_every_s ? (s->last_cq_ms + (int64_t)s->cfg.cq_every_s * 1000) / 1000 : 0;
 }
 
+#define AUTO_GET_BYTES 2600
 static esp_err_t auto_get(httpd_req_t *req) {
-    char b[1600];
+    char *b = heap_caps_malloc(AUTO_GET_BYTES, MALLOC_CAP_SPIRAM);
+    if (!b) return send_error(req, "500 Internal Server Error", "out of memory");
+    const size_t cap = AUTO_GET_BYTES;
     band_span_t span = { 0 };
     uint32_t want = wanted_band(&span);
     xSemaphoreTake(s_lock, portMAX_DELAY);
     const seq_t *s = s_seq;
-    int n = snprintf(b, sizeof(b),
+    int n = snprintf(b, cap,
         "{\"on\":%s,\"dry\":%s,\"mode\":\"%s\",\"tx_hz\":%d,\"cq_even\":%s,\"cq_every_min\":%d,\"next_cq\":%lld,"
         "\"step\":\"%s\",\"them\":\"%s\",\"tries\":%d,\"repeats\":%d,\"last_tx\":\"%s\",\"why\":\"%s\","
         "\"stopped_because\":\"%s\",\"qsos\":%d,\"log_count\":%d,\"dial_hz\":%lu}",
@@ -470,21 +608,31 @@ static esp_err_t auto_get(httpd_req_t *req) {
         s->tries, s->cfg.repeats, s->last_tx, s->why, s_stopped, s_qsos, qso_log_count(), (unsigned long)s_dial_hz);
     n--;  // the modes: FT8's QSO above, FT4's in "ft4"
     const seq_t *s4 = s_seq4;
-    n += snprintf(b + n, sizeof(b) - n,
+    n += snprintf(b + n, cap - n,
         ",\"ft8_on\":%s,\"ft4_on\":%s,\"cq_mode\":\"%s\",\"ft4\":{\"step\":\"%s\",\"them\":\"%s\",\"tries\":%d,"
         "\"repeats\":%d,\"last_tx\":\"%s\",\"why\":\"%s\",\"next_cq\":%lld,\"dial_hz\":%lu}}",
         s_use8 ? "true" : "false", s_use4 ? "true" : "false", CQ_MODE_NAMES[s_cq_mode], seq_step_name(s4->step), s4->them,
         s4->tries, s4->cfg.repeats, s4->last_tx, s4->why, next_cq_s(s4), (unsigned long)ft8_tx_dial_for(FT8_TX_FT4));
     n--;  // reopen the object for the schedule
-    n += snprintf(b + n, sizeof(b) - n,
+    n += snprintf(b + n, cap - n,
         ",\"schedule\":{\"on\":%s,\"after_min\":%d,\"before_min\":%d,\"band_now\":\"%s\",\"day_from\":%lld,"
         "\"day_until\":%lld,\"next_switch\":%lld,\"switching\":%s,\"listening_s\":%lld,\"note\":\"%s\"}}",
         s_sched ? "true" : "false", s_after_min, s_before_min, want ? band_name(want) : "",
         (long long)span.day_from, (long long)span.day_until, (long long)span.next_switch,
         s_switching || s_tune_pending ? "true" : "false",
         (long long)(s_hold_until_s > now_s() ? s_hold_until_s - now_s() : 0), s_switch_note);
+    n--;  // the answer queue, in order
+    n += snprintf(b + n, cap - n, ",\"queue\":[");
+    const int64_t now = now_ms();
+    for (int i = 0; i < s_qn; i++)
+        n += snprintf(b + n, cap - n, "%s{\"call\":\"%s\",\"mode\":\"%s\",\"grid\":\"%s\",\"snr\":%d,\"heard_s\":%lld,\"busy\":%s}",
+                      i ? "," : "", s_q[i].call, mode_name(s_q[i].mode), s_q[i].grid, s_q[i].snr,
+                      (long long)((now - s_q[i].heard_ms) / 1000), s_q[i].busy_ms > s_q[i].cq_ms ? "true" : "false");
+    n += snprintf(b + n, cap - n, "],\"queue_max\":%d}", ANSWER_Q_MAX);
     xSemaphoreGive(s_lock);
-    return send_json(req, NULL, b, n);
+    esp_err_t r = send_json(req, NULL, b, n);
+    free(b);
+    return r;
 }
 
 // POST /ft8/log {"call","grid","rst_sent","rst_rcvd","start","end","dial_hz","tx_hz"}: a QSO written
@@ -560,10 +708,8 @@ static esp_err_t auto_post(httpd_req_t *req) {
     }
     char them[12];
     if (json_word(body, "answer", them, sizeof(them))) {
-        // A CQ picked by hand: our call in the next window of the other half of the minute.
+        // A CQ picked by hand: our call in the next slot of the other parity, or in line (the queue).
         if (!s_on) return send_error(req, "409 Conflict", "automation is off: answer from the transmit panel");
-        if (s_switching || s_tune_pending) return send_error(req, "409 Conflict", "changing band: try again shortly");
-        if (ft8_tx_busy()) return send_error(req, "409 Conflict", "a transmission is in progress: try again after it");
         for (char *p = them; *p; p++) if (*p >= 'a' && *p <= 'z') *p -= 32;
         char grid[8] = "";
         json_word(body, "grid", grid, sizeof(grid));
@@ -582,21 +728,35 @@ static esp_err_t auto_post(httpd_req_t *req) {
         json_int(body, "snr", &snr);
         const int64_t slot = mode == FT8_TX_FT4 ? 7500 : 15000;
         if (cq_ms <= 0 || cq_ms % slot) return send_error(req, "400 Bad Request", "send the CQ's slot: window (UTC s) or window_ms");
-        int64_t w = (now_ms() + 1200) / slot * slot + slot;         // the first slot far enough ahead
-        if ((w / slot) % 2 == (cq_ms / slot) % 2) w += slot;        // the other half from theirs
-        char tx[36];
+        answer_t a = { .mode = mode, .snr = snr, .cq_ms = cq_ms, .heard_ms = now_ms() };
+        strlcpy(a.call, them, sizeof(a.call));
+        strlcpy(a.grid, grid, sizeof(a.grid));
         xSemaphoreTake(s_lock, portMAX_DELAY);
-        bool ok = !seq_busy(seq_of(mode == FT8_TX_FT4 ? FT8_TX_FT8 : FT8_TX_FT4)) && seq_answer(seq_of(mode), them, grid, snr, w, tx);
+        const bool in_qso = (seq_busy(s_seq) && !strcmp(s_seq->them, them)) || (seq_busy(s_seq4) && !strcmp(s_seq4->them, them));
+        const bool idle = !seq_busy(s_seq) && !seq_busy(s_seq4) && s_qn == 0;
         xSemaphoreGive(s_lock);
-        if (!ok) return send_error(req, "409 Conflict", "a QSO is in progress: it finishes first");
-        const char *why = ft8_tx_send(mode, tx, s_tx_hz, w, s_dry, false);
-        if (why) {
-            xSemaphoreTake(s_lock, portMAX_DELAY);
-            seq_reset(seq_of(mode));
-            xSemaphoreGive(s_lock);
-            return send_error(req, "409 Conflict", why);
+        if (in_qso) return send_error(req, "409 Conflict", "a QSO with that station is running");
+        if (idle && !s_switching && !s_tune_pending && !ft8_tx_busy()) {
+            bool passing;
+            const char *why = start_answer(&a, &passing);
+            if (!why) return auto_get(req);
+            if (!passing) return send_error(req, "409 Conflict", why);
         }
-        ESP_LOGI(TAG, "answering %s on %s by hand at %lld ms", them, mode_name(mode), (long long)w);
+        // something in the way: in line, answered when the station goes idle
+        xSemaphoreTake(s_lock, portMAX_DELAY);
+        const int place = q_add(&a);
+        xSemaphoreGive(s_lock);
+        if (!place) return send_error(req, "409 Conflict", "the queue is full (8): remove one first");
+        ESP_LOGI(TAG, "queue: %s on %s, %d in line", them, mode_name(mode), place);
+        return auto_get(req);
+    }
+    if (json_word(body, "unqueue", them, sizeof(them))) {
+        // {"unqueue":"CALL"} out of the line (both modes), {"unqueue":"*"} all
+        for (char *p = them; *p; p++) if (*p >= 'a' && *p <= 'z') *p -= 32;
+        xSemaphoreTake(s_lock, portMAX_DELAY);
+        if (!strcmp(them, "*")) s_qn = 0;
+        for (int i = s_qn - 1; i >= 0; i--) if (!strcmp(s_q[i].call, them)) q_remove(i);
+        xSemaphoreGive(s_lock);
         return auto_get(req);
     }
     // A running session's Hz, CQ half and dry, at once (with "on" they are the start's): the
@@ -611,8 +771,8 @@ static esp_err_t auto_post(httpd_req_t *req) {
             if (u4 && !s_use4 && (!ft4_rx_is_on() || !ft8_tx_dial_for(FT8_TX_FT4)))
                 return send_error(req, "409 Conflict", "FT4: an FT4 track on the S3 on 7.0475 or 21.140 MHz is needed");
             xSemaphoreTake(s_lock, portMAX_DELAY);
-            if (!u8 && s_use8) seq_reset(s_seq);     // its QSO, if any, is dropped
-            if (!u4 && s_use4) seq_reset(s_seq4);
+            if (!u8 && s_use8) { seq_reset(s_seq); q_drop_mode(FT8_TX_FT8); }    // its QSO and queue are dropped
+            if (!u4 && s_use4) { seq_reset(s_seq4); q_drop_mode(FT8_TX_FT4); }
             s_use8 = u8;
             s_use4 = u4;
             xSemaphoreGive(s_lock);

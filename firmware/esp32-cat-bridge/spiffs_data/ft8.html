@@ -123,6 +123,9 @@ td.trk { padding-right: 2px; }
 tr.own td.msg { font-style: italic; }
 button.answer { font-size: 12px; line-height: 1; padding: 1px 6px; margin-left: 6px; color: var(--cq); border-color: var(--cq); background: transparent; }
 button.answer:hover { background: var(--cq); color: var(--card); }
+.qitem { white-space: nowrap; margin-right: 8px; }
+.qitem.qbusy { opacity: .6; }
+.qx { padding: 0 5px; font-size: 11px; line-height: 1.4; }
 .tag { font-size: 11px; font-weight: 600; color: var(--mark); border: 1px solid currentColor; border-radius: 4px; padding: 0 4px; margin-right: 6px; font-style: normal; }
 .tx { margin-bottom: 12px; }
 .tx .row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-bottom: 8px; }
@@ -373,6 +376,7 @@ body.pdragging .zone:empty { display: flex; }
   </div>
   <div class="status" id="au-sched-status"></div>
   <div class="status" id="au-status">Off.</div>
+  <div class="status" id="au-queue" hidden title="CQs picked with ↩ while a QSO runs: answered in order as the station goes idle"></div>
 </section>
 
 <section class="card" id="p-log" data-panel>

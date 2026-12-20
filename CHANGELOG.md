@@ -35,6 +35,13 @@ them into a version section when cutting a release.
 
 ### Added
 
+- Bridge (S3): an answer queue in automation. The ↩ by a CQ no longer
+  waits for the QSO in progress: the station goes in line (8 at most)
+  and is answered in order as the bridge goes idle, in the other parity
+  of its latest CQ heard. One heard working someone is passed over until
+  it calls again, one not heard for 5 minutes is dropped, and no CQ goes
+  out while anyone waits. `/ft8` shows the queue under the automation
+  line, with a × per station, and marks queued CQs.
 - Bridge (S3): FT4 in automation, alone or with FT8. A second sequencer
   works FT4 on the S3's FT4 track (7.0475 or 21.140 MHz, its FPGA
   channel's dial, split TX), answering three slots on since an FT4 decode

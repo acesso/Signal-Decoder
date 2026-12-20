@@ -349,7 +349,7 @@ function showMessages() {
     html += `<tr class="${cls}"><td>${hms(r.utc * 1000)}</td>` +
       `<td class="trk"><span style="--c:${srcColor(r.src)}" title="${esc(srcName(r.src))} · FT8 channel ${r.ch} · ${how}">${esc(srcName(r.src))}</span></td>` +
       `<td class="num${snrCls}">${r.snr === undefined ? '' : signed(r.snr, 0)}</td>` +
-      `<td class="num${dtCls}">${signed(r.dt, 1)}</td><td class="num">${Math.round(r.hz)}</td><td class="msg">${r.own ? '<span class="tag" title="The bridge\'s own transmission, decoded from the TX loop">TX</span>' : ''}${k === 'cq' ? '<b class="cqw">CQ</b> ' + colorMessage(r.text.trim().slice(2)) : colorMessage(r.text)}${canAnswer ? ` <button type="button" class="answer" data-i="${idx}" title="Answer this CQ in the next window">↩</button>` : ''}</td></tr>`;
+      `<td class="num${dtCls}">${signed(r.dt, 1)}</td><td class="num">${Math.round(r.hz)}</td><td class="msg">${r.own ? '<span class="tag" title="The bridge\'s own transmission, decoded from the TX loop">TX</span>' : ''}${k === 'cq' ? '<b class="cqw">CQ</b> ' + colorMessage(r.text.trim().slice(2)) : colorMessage(r.text)}${canAnswer ? (queued.has(`${r.mode === 'ft4' ? 'FT4' : 'FT8'}:${sender(r.text)}`) ? ' <span class="tag" title="In the answer queue">queued</span>' : ` <button type="button" class="answer" data-i="${idx}" title="Answer this CQ in the next window, or queue it while a QSO runs">↩</button>`) : ''}</td></tr>`;
     shown++;
   }
   body.innerHTML = shown ? html : `<tr><td colspan="6" class="empty">${rows.length ? 'Nothing matches.' : 'Waiting for the next window…'}</td></tr>`;
@@ -708,7 +708,29 @@ function showAuto(a) {
   const lines = [a.ft8_on !== false ? line8 : '', a.ft4_on ? line4 : ''].filter(Boolean);
   el.innerHTML = `<span class="good">On${a.dry ? ' (dry, no RF)' : ', on air'}</span> · ${a.tx_hz} Hz · CQ ${a.cq_even ? 'even' : 'odd'}` +
     ` on ${esc((a.cq_mode || 'ft8').toUpperCase())} · ${a.qsos} QSOs this session<br>${lines.join('<br>')}`;
+  showQueue(a);
 }
+
+// The answer queue: the CQs picked while something ran, in order, each with its ×
+function showQueue(a) {
+  const el = $('au-queue'), q = a.on && Array.isArray(a.queue) ? a.queue : [];
+  queued = new Set(q.map((e) => `${e.mode}:${e.call}`));
+  el.hidden = !q.length;
+  if (!q.length) { el.innerHTML = ''; return; }
+  el.innerHTML = `Queue (${q.length}/${a.queue_max || 8}, answered in order, no CQ meanwhile): ` + q.map((e, i) =>
+    `<span class="qitem${e.busy ? ' qbusy' : ''}" title="${e.busy ? 'heard working someone since its CQ: after the others' : `its CQ heard ${e.heard_s} s ago`}">` +
+    `${i + 1}. ${callHtml(e.call)} <span class="tag">${esc(e.mode)}</span>${e.grid ? ' ' + esc(e.grid) : ''} ${signed(e.snr, 0)}` +
+    ` <button type="button" class="qx" data-call="${esc(e.call)}" title="Out of the queue">×</button></span>`).join(' ') +
+    (q.length > 1 ? ` <button type="button" class="qx" data-call="*" title="Empty the queue">clear</button>` : '');
+}
+let queued = new Set();
+$('au-queue').addEventListener('click', async (ev) => {
+  const b = ev.target.closest('.qx');
+  if (!b) return;
+  ev.stopPropagation();
+  const r = await fetch('/ft8/auto', { method: 'POST', body: JSON.stringify({ unqueue: b.dataset.call }) });
+  if (r.ok) showAuto(await r.json());
+});
 
 async function pollAuto() {
   try { showAuto(await (await fetch('/ft8/auto', { cache: 'no-store' })).json()); } catch { /* next poll */ }
@@ -783,8 +805,8 @@ async function answer(r) {
   if (auOn) {
     const res = await fetch('/ft8/auto', { method: 'POST', body: JSON.stringify({ answer: call, grid, mode, window_ms: Math.round(r.utc * 1000), snr: r.snr ?? -10 }) });
     const d = await res.json();
-    $('au-status').innerHTML = res.ok ? `Answering <b>${esc(call)}</b> on ${mode} in the next window…` : `<span class="bad">Not answered: ${esc(d.error || res.statusText)}</span>`;
-    if (res.ok) showAuto(d);
+    if (res.ok) showAuto(d);   // answering now (the automation line), or in the queue line
+    else $('au-status').innerHTML = `<span class="bad">Not answered: ${esc(d.error || res.statusText)}</span>`;
     return;
   }
   const me = $('st-call').value.trim().toUpperCase(), myGrid = $('st-grid').value.trim().toUpperCase().slice(0, 4);
