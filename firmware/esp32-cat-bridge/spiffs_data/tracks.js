@@ -155,7 +155,7 @@ function renderCards() {
     }
     if (prev ? prev.nextSibling !== el : box.firstChild !== el) prev ? prev.after(el) : box.prepend(el);
     prev = el;
-    el.style.setProperty('--c', kindOf(t.type).c);
+    el.style.setProperty('--c', trackColor(t.id, tracks));
     el.classList.toggle('out', !!t.out);
     el.title = t.out ? 'Out of the I/Q span (the VFO moved away): no slot and no decoder until it comes back' : '';
     el.hidden = tHide && !!t.out && t.id !== openId;          // the open one stays
@@ -281,7 +281,7 @@ function renderCap() {
   const box = (n, id, sub, title) => {
     const t = id && trackById(id);
     if (!t) return `<span class="rbox free" title="${esc(title || 'free')}"><b>${n}</b><span class="rw">free</span></span>`;
-    return `<button class="rbox used${t.id === openId ? ' open' : ''}" data-id="${t.id}" style="--c:${kindOf(t.type).c}" title="${esc(t.title)}${sub ? ' · ' + esc(sub) : ''}${title ? ' · ' + esc(title) : ''}: click to open">` +
+    return `<button class="rbox used${t.id === openId ? ' open' : ''}" data-id="${t.id}" style="--c:${trackColor(t.id, tracks)}" title="${esc(t.title)}${sub ? ' · ' + esc(sub) : ''}${title ? ' · ' + esc(title) : ''}: click to open">` +
       `<b>${n}</b><span class="rw"><span class="rt">${esc(t.title)}</span>${sub ? `<small>${esc(sub)}</small>` : ''}</span></button>`;
   };
   const row = (name, what, boxes, none) => `<div><span class="rk" title="${esc(what)}">${name}</span>` +
@@ -404,7 +404,7 @@ function tracksOv(ctx) {
     if (tEdge && tEdge.id === t.id) { lo = tEdge.lo; hi = tEdge.hi; }
     const x0 = xOf(lo - vfo), x1 = Math.max(x0 + 2, xOf(hi - vfo));
     if (x1 < 0 || x0 > W) continue;
-    const c = kindOf(t.type).c, open = t.id === openId;
+    const c = trackColor(t.id, tracks), open = t.id === openId;
     ctx.globalAlpha = open ? 0.16 : 0.08; ctx.fillStyle = c; ctx.fillRect(x0, 0, x1 - x0, WH);
     ctx.globalAlpha = 1; ctx.strokeStyle = c; ctx.lineWidth = open ? 2 : 1;
     ctx.beginPath(); ctx.moveTo(Math.round(x0) + .5, 0); ctx.lineTo(Math.round(x0) + .5, WH);

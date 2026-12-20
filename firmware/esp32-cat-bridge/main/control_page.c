@@ -78,6 +78,7 @@ static esp_err_t mode_page_handler(httpd_req_t *req) {
 typedef struct { const char *path, *type; } static_file_t;
 static const static_file_t BAND_FILES[] = {
     { "/spiffs/callcolor.js", "application/javascript" },   // the FT8 page too
+    { "/spiffs/colors.js", "application/javascript" },      // track colours: every page
     { "/spiffs/tracks.js", "application/javascript" },
     { "/spiffs/engines.js", "application/javascript" },
     { "/spiffs/decoders.js", "application/javascript" },

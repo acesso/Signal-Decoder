@@ -450,6 +450,18 @@ any error always send `RX;`. **Monitor in browser** listens through the mic
 sniffer (`/audio-mic-sniff` taps the same DAC write), so what you hear is
 exactly what the radio was fed.
 
+The bridge's own FT8/FT4 messages (the S3's transmitter, `/ft8`) use the same
+four slots, held encoded: the tones and the audio Hz, the samples made as the
+slot plays, so all four fit in PSRAM (16 kHz FT8 samples would take 404 KB a
+slot). Each reply in the answer queue gets a slot as soon as it is queued (and
+again at a new TX Hz); its turn plays it from there. A new message takes an
+empty slot first, then the one sent longest ago, then (a transmission, or over
+a reply staged 5 minutes ago) a staged one; never the one playing or the next
+one, which uploads and **Clear** refuse too. Each slot shows a stripe in the
+colour of the track it goes out on, an FT8/FT4 tag, the track's title and
+its state: next, playing, sent (×N) or staged. `GET /tx-status` adds
+`encoded`, `track` and `plays` per slot and `next_slot`.
+
 ### PA safety watchdog
 
 Guards against the uSDX hanging with the external **miniPA70** amplifier's
@@ -774,8 +786,8 @@ The sequencer remembers the grids it hears (the last 96 calls, from any message 
 | `POST /ft8/auto` `{"answer":"ZS6ABC","grid":"KG33","window":N,"snr":-12}` | A CQ picked by hand (the ↩ by a CQ on the `/ft8` page): your call in the next slot of the other parity; `"mode":"FT4"` and `"window_ms":N` (its slot start, UTC ms) for an FT4 CQ; while a QSO runs or a transmission waits, the station goes in **the answer queue** (8 at most), answered in order as the station goes idle; the QSO carried through and logged; refused while a QSO runs. With automation off, the page sends one message from the transmit panel instead |
 | `POST /ft8/auto` `{"unqueue":"ZS6ABC"}` | Out of the answer queue (`"*"`: all). `GET /ft8/auto` gives `queue` (in order: `call`, `mode`, `grid`, `snr`, `heard_s` since its CQ was heard, `busy`) and `queue_max` |
 | `GET /ft8/auto` → `schedule` | `on`, `after_min`, `before_min`, `band_now` (the band it wants), today's `day_from`/`day_until` and `next_switch` (UTC seconds), `switching`, `listening_s`, `note` (the last band change) |
-| `GET /ft8/log?last=N` | `count`, `capacity`, and the newest N records (ADIF text) |
-| `GET /ft8/log.adi` | The whole log as an ADIF file |
+| `GET /ft8/log?last=N` | `count`, `capacity`, `last_export` (UTC s, 0: never), `new` (QSOs ended since then), and the newest N records (ADIF text) |
+| `GET /ft8/log.adi` | The whole log as an ADIF file; `?since=S` only the QSOs that ended at S (UTC s; `last`: the last export) or later; `&mark=1` makes this export the last one (`/ft8`'s Export buttons: "Export ADIF since", filled in with the last export, and All) |
 | `POST /ft8/log` | `{"call":"LA8ENA","grid":"JO48","rst_sent":-12,"rst_rcvd":-15,"start":N,"end":N,"dial_hz":7074000,"tx_hz":1500}`: a QSO written by hand (UTC seconds; the station's call and grid added), for one the log missed or one worked from the transmit panel; `"mode":"FT4"`; `"replace":true` corrects a record: the older one of the same call and start is voided once the new one is in (`replaced` in the answer) |
 
 The `/ft8` page has an Automatic QSOs panel (FT8 and FT4 toggles and the CQ mode, kept in the browser; dry ticked by default; while it runs, its inputs show the session's own settings and a change goes to it at once) and the log with its ADIF download; the FT8 RX LCD view shows automation's status on its bottom line while it runs.

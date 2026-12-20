@@ -7,9 +7,11 @@
 // (main/qso_adif.c); never rewritten, so a power cut loses at most the record
 // being written. 2048 records. Separate from the web app's QSO log until it is validated.
 //
-//   GET /ft8/log.adi           the whole log as an ADIF file
-//   GET /ft8/log?last=N        {"count":N,"capacity":N,"records":["<CALL:..>..."]},
-//                              the newest N (default 50), oldest first
+//   GET /ft8/log.adi           the whole log as an ADIF file; ?since=S (UTC s, or "last": the
+//                              newest marked export) the records that ended then or later;
+//                              &mark=1 makes this export the newest (NVS "adif_last")
+//   GET /ft8/log?last=N        {"count":N,"capacity":N,"last_export":S,"new":N,"records":["<CALL:..>..."]},
+//                              the newest N (default 50), oldest first; new: ended since last_export
 #pragma once
 #include <stdbool.h>
 #include <stdint.h>

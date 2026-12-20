@@ -1,6 +1,7 @@
 // FT8 and FT4 transmitter on the bridge (S3): phase 2 of doc/plans/standalone-ft8/PLAN.md,
-// one message by hand. The bridge encodes it (ft8_lib), synthesizes the GFSK
-// audio into TX slot 3 (16 kHz), keys the radio over CAT at the slot boundary
+// one message by hand. The bridge encodes it (ft8_lib) into one of the four TX
+// audio slots (its GFSK samples made at 16 kHz as it plays; ft8_tx_prepare puts
+// a message there ahead), keys the radio over CAT at the slot boundary
 // (FT8 15 s, FT4 7.5 s), plays the audio from 0.5 s in, and un-keys; for FT8 the
 // receiver decodes the TX loop meanwhile, so each transmission is checked by
 // its own decode.
@@ -59,6 +60,10 @@ void ft8_tx_start(void);
  *  (false when the caller holds it, see ft8_tx_set_diag). NULL when queued, or
  *  why not. */
 const char *ft8_tx_send(int mode, const char *msg, int hz, int64_t window_ms, bool dry, bool manage_diag);
+/** msg encoded into a TX audio slot ahead of its transmission (the answer queue's replies), which
+ *  then plays it from there: its slot, or -1 (no slot free but sent or empty ones: it is encoded
+ *  when it goes; or not a message). Already there at that hz: nothing done. */
+int ft8_tx_prepare(int mode, const char *msg, int hz);
 bool ft8_tx_busy(void);
 /** A refusal from ft8_tx_send() that is a passing condition (the band's DT,
  *  nothing decoded lately, something else transmitting, too late): skip that

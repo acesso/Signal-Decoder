@@ -9,7 +9,9 @@
 #include <string.h>
 #include <sys/time.h>
 
+#include "esp_attr.h"
 #include "esp_heap_caps.h"
+#include "esp_rom_crc.h"
 #include "esp_http_server.h"
 #include "esp_log.h"
 #include "esp_timer.h"
@@ -38,7 +40,6 @@
 
 static const char *TAG = "ft8_tx";
 
-#define TX_SLOT        3            // of the 4 TX slots; the web app uses the others first
 #define RATE_HZ        TX_BUFFER_SAMPLE_RATE_HZ
 #define AMPLITUDE      (0.9f * 32767)
 #define AUDIO_AT_MS    500          // FT8 and FT4 start 0.5 s into the slot (DT 0)
@@ -194,7 +195,6 @@ static bool sender_is(const char *text, const char *call) {
 // 3-symbol pulse covers it, and the first and last tones extended past the ends.
 static int mode_nsps(int mode) { return (int)(0.5f + RATE_HZ * MODES[mode].sym_s); }
 static int synth_samples_of(int mode) { return MODES[mode].nn * mode_nsps(mode); }
-static int synth_samples(void) { return synth_samples_of(FT8_TX_FT8); }  // the bigger: the buffer kept
 
 // The message's tones for the mode: NULL, or why not
 static const char *encode_tones(int mode, const char *msg, uint8_t *tones) {
@@ -206,25 +206,40 @@ static const char *encode_tones(int mode, const char *msg, uint8_t *tones) {
     return NULL;
 }
 
-static bool synthesize(int mode, const uint8_t *tones, float f0, int16_t *out) {
-    const int NN = MODES[mode].nn;
+// The 3-symbol GFSK pulse per mode, made once (PSRAM): FT8 30 KB, FT4 9 KB.
+static float *s_pulse[2];
+
+static bool pulse_init(int mode) {
+    if (s_pulse[mode]) return true;
     const float BT = MODES[mode].bt;
     const int nsps = mode_nsps(mode);
-    const int nwave = NN * nsps;
     float *pulse = heap_caps_malloc(3 * nsps * sizeof(float), MALLOC_CAP_SPIRAM);
     if (!pulse) return false;
     for (int i = 0; i < 3 * nsps; i++) {
         float t = i / (float)nsps - 1.5f;
         pulse[i] = (erff(GFSK_K * BT * (t + 0.5f)) - erff(GFSK_K * BT * (t - 0.5f))) / 2;
     }
+    s_pulse[mode] = pulse;
+    return true;
+}
+
+// Samples k0..k0+n-1 of the message (nn symbols of nsps samples), the phase carried in *phi
+// (0 at k0 = 0): made as the slot plays, so a slot holds the tones and not 404 KB of samples.
+static void synth_range(int mode, const uint8_t *tones, float f0, int k0, int n, int16_t *out, float *phi_io) {
+    const int NN = MODES[mode].nn;
+    const int nsps = mode_nsps(mode);
+    const int nwave = NN * nsps;
+    const float *pulse = s_pulse[mode];
     const float dphi_peak = 2 * (float)M_PI / nsps;  // modulation index 1
     const float dphi_f0 = 2 * (float)M_PI * f0 / RATE_HZ;
     const int nramp = nsps / 8;
-    float phi = 0;
-    for (int k = 0; k < nwave; k++) {
+    float phi = *phi_io;
+    for (int j = 0; j < n; j++) {
+        const int k = k0 + j;
+        if (k >= nwave) { out[j] = 0; continue; }
         float env = k < nramp ? (1 - cosf((float)M_PI * k / nramp)) / 2
                   : k >= nwave - nramp ? (1 - cosf((float)M_PI * (nwave - 1 - k) / nramp)) / 2 : 1;
-        out[k] = (int16_t)lroundf(AMPLITUDE * env * sinf(phi));
+        out[j] = (int16_t)lroundf(AMPLITUDE * env * sinf(phi));
         // gen_ft8's dphi[i], i = k + nsps: symbol s adds pulse[i - s * nsps] while 0 <= i - s * nsps < 3 * nsps
         const int i = k + nsps;
         float d = dphi_f0;
@@ -235,8 +250,122 @@ static bool synthesize(int mode, const uint8_t *tones, float f0, int16_t *out) {
         if (i >= NN * nsps) d += dphi_peak * pulse[i - NN * nsps] * tones[NN - 1];
         phi = fmodf(phi + d, 2 * (float)M_PI);
     }
-    free(pulse);
-    return true;
+    *phi_io = phi;
+}
+
+// ── The TX slots ───────────────────────────────────────────────────────────
+// The bridge's messages go out of the four TX audio slots (GET /tx-status, the bridge page), held
+// encoded: the tones and the audio Hz, the samples made as the slot plays, so all four fit in
+// PSRAM. A message gets a slot as soon as it is known (ft8_tx_prepare: the answer queue's replies),
+// and its transmission plays it from there. A new message takes, in turn: an empty slot, then the
+// one sent longest ago, then (a transmission, or over a staged one 5 minutes old) a staged one;
+// never the one playing or the next one (the scheduled transmission's). The same message at another
+// Hz or on another track is re-encoded where it is.
+#define POOL_STALE_MS (5 * 60 * 1000)
+#define TONES_MAX (FT4_NN > FT8_NN ? FT4_NN : FT8_NN)
+typedef struct {
+    int mode;
+    int hz;
+    char msg[40];
+    uint8_t tones[TONES_MAX];
+    int64_t used_ms;     // filled, or last played
+} enc_t;
+EXT_RAM_BSS_ATTR static enc_t s_enc[TX_SLOT_COUNT];
+EXT_RAM_BSS_ATTR static track_t s_pool_tracks[TRACKS_MAX];
+static SemaphoreHandle_t s_pool_mu;
+static float s_gen_phi;  // the playing slot's phase: one slot plays at a time
+static int s_slot = -1;  // the scheduled transmission's slot (s_lock)
+
+static void gen(int slot, size_t pos, int16_t *out, size_t n) {
+    const enc_t *e = &s_enc[slot];
+    if (pos == 0) s_gen_phi = 0;
+    synth_range(e->mode, e->tones, (float)e->hz, (int)pos, (int)n, out, &s_gen_phi);
+}
+
+static const char *mode_label(int mode) { return mode == FT8_TX_FT4 ? "BRIDGE FT4" : "BRIDGE FT8"; }
+
+// The track a transmission of mode goes out on (s_pool_mu held): the chosen TX track, else the one
+// on the FPGA channel whose dial it uses, else one of the mode whose dial it is; 0 for none.
+static uint16_t tx_track_of(int mode) {
+    uint16_t id = ft8_tx_track(mode);
+    if (id) return id;
+    uint32_t dial = ft8_tx_dial_for(mode);
+    if (!dial) return 0;
+    const bool ft4 = mode == FT8_TX_FT4;
+    if (ft8_rx_source_fpga()) {
+        uint16_t ch_trk[4] = { 0 };
+        int nch = fpga_track_ft8_channels(ch_trk, 4);
+        for (int ch = ft4 ? 1 : 0; ch < (ft4 ? nch : (nch > 0 ? 1 : 0)); ch++) {
+            if (fpga_ft8_channel_out(ch) || fpga_ft8_channel_dial(ch) != dial) continue;
+            uint16_t t = ft4 ? fpga_track_ft4_track(ch) : ch_trk[ch];
+            if (t) return t;
+        }
+    }
+    int n = tracks_copy(s_pool_tracks, TRACKS_MAX);
+    for (int i = 0; i < n; i++)
+        if (!strcmp(s_pool_tracks[i].type, ft4 ? "ft4" : "ft8") && s_pool_tracks[i].lo == dial) return s_pool_tracks[i].id;
+    return 0;
+}
+
+// Fills slot with the message (s_pool_mu held, the slot not playing): false when it would not take it.
+static bool pool_fill(int slot, int mode, const char *msg, int hz, const uint8_t *tones, uint16_t track) {
+    enc_t *e = &s_enc[slot];
+    e->mode = mode;
+    e->hz = hz;
+    strlcpy(e->msg, msg, sizeof(e->msg));
+    memcpy(e->tones, tones, MODES[mode].nn);
+    e->used_ms = utc_ms();
+    uint32_t h = esp_rom_crc32_le((uint32_t)hz * 2 + (uint32_t)mode, tones, MODES[mode].nn);
+    return audio_monitor_tx_slot_encoded(slot, (uint32_t)synth_samples_of(mode), h, gen, msg, mode_label(mode), (uint32_t)hz, track);
+}
+
+// The message in a slot: its slot, or -1 and why (NULL: no slot free for a message staged ahead,
+// it is encoded when it goes). send: for a transmission now, made the next slot.
+static int pool_put(int mode, const char *msg, int hz, bool send, const char **why) {
+    uint8_t tones[TONES_MAX];
+    *why = encode_tones(mode, msg, tones);
+    if (*why) return -1;
+    xSemaphoreTake(s_pool_mu, portMAX_DELAY);
+    if (!pulse_init(mode)) { xSemaphoreGive(s_pool_mu); *why = "out of PSRAM"; return -1; }
+    uint16_t track = tx_track_of(mode);
+    audio_monitor_tx_status_t st;
+    audio_monitor_tx_get_status(&st);
+    const int64_t now = utc_ms();
+    int pick = -1, rank = 9;
+    int64_t oldest = 0;
+    bool same = false;
+    for (int i = 0; i < TX_SLOT_COUNT; i++) {
+        const audio_monitor_tx_slot_status_t *ss = &st.slots[i];
+        const enc_t *e = &s_enc[i];
+        const bool busy = (st.playing && i == st.playing_slot) || i == st.next_slot;
+        if (ss->encoded && e->mode == mode && !strcmp(e->msg, msg)) {
+            if (e->hz == hz && ss->track == track) { pick = i; same = true; break; }   // there as it is
+            if (!busy) { pick = i; rank = -1; break; }                                  // re-encoded where it is
+        }
+        if (busy) continue;
+        int r = !ss->ready ? 0 : ss->plays ? 1 : ss->encoded && (send || now - e->used_ms > POOL_STALE_MS) ? 2 : send && !ss->encoded ? 3 : 9;
+        int64_t t = ss->encoded ? e->used_ms : 0;
+        if (r < rank || (r == rank && r < 9 && t < oldest)) { pick = i; rank = r; oldest = t; }
+    }
+    if (pick >= 0 && rank == 9 && !same) pick = -1;
+    bool ok = pick >= 0;
+    if (ok && same) s_enc[pick].used_ms = now;
+    else if (ok) ok = pool_fill(pick, mode, msg, hz, tones, track);
+    if (ok && send) audio_monitor_tx_set_next(pick);
+    xSemaphoreGive(s_pool_mu);
+    if (!ok) {
+        *why = send ? "no TX slot free (one plays, one waits)" : NULL;
+        return -1;
+    }
+    if (!same) ESP_LOGI(TAG, "slot %d: %s \"%s\" at %d Hz, track %u%s", pick, MODES[mode].name, msg, hz, track, send ? " (next)" : "");
+    return pick;
+}
+
+int ft8_tx_prepare(int mode, const char *msg, int hz) {
+    if (mode != FT8_TX_FT4) mode = FT8_TX_FT8;
+    if (!s_pool_mu || hz < 200 || hz > 2900) return -1;
+    const char *why;
+    return pool_put(mode, msg, hz, false, &why);
 }
 
 // ── The transmission ───────────────────────────────────────────────────────
@@ -515,7 +644,11 @@ static void transmit(void) {
     unsigned ta0 = atomic_load(&s_ta_seq);
     sleep_until_utc(T + AUDIO_AT_MS - AUDIO_LEAD_MS);
     int64_t audio_at = utc_ms();
-    bool playing = !atomic_load(&s_stop) && audio_monitor_tx_play(TX_SLOT);
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    const int slot = s_slot;
+    xSemaphoreGive(s_lock);
+    bool playing = !atomic_load(&s_stop) && audio_monitor_tx_play(slot);
+    if (playing) s_enc[slot].used_ms = utc_ms();
     xSemaphoreTake(s_lock, portMAX_DELAY);
     s_audio_late_ms = audio_at - (T + AUDIO_AT_MS - AUDIO_LEAD_MS);
     xSemaphoreGive(s_lock);
@@ -594,7 +727,10 @@ static void tx_task(void *arg) {
         int job = atomic_exchange(&s_job, JOB_FT8);
         if (job == JOB_TUNE) tune_job();
         else if (job == JOB_VOICE_END) voice_end_job();
-        else transmit();
+        else {
+            transmit();
+            audio_monitor_tx_set_next(-1);   // its slot may be reused (sent, or not)
+        }
     }
 }
 
@@ -847,14 +983,10 @@ const char *ft8_tx_send(int mode, const char *msg, int hz, int64_t window_ms, bo
     if (!dry && !rf_ok_at(window_ms)) return R_RATE;
     const char *why = refuse(mode, msg, hz, dry);
     if (why) return why;
-    uint8_t tones[FT4_NN > FT8_NN ? FT4_NN : FT8_NN];
-    if ((why = encode_tones(mode, msg, tones))) return why;
-    size_t bytes = synth_samples_of(mode) * sizeof(int16_t);
-    int16_t *audio = audio_monitor_tx_buffer_reserve(TX_SLOT, bytes);  // synthesized in place: no copy
-    if (!audio) return "TX slot 3 is busy, or out of PSRAM";
-    if (!synthesize(mode, tones, (float)hz, audio)) return "out of PSRAM";
-    if (!audio_monitor_tx_buffer_commit(TX_SLOT, bytes, msg, mode == FT8_TX_FT4 ? "BRIDGE FT4" : "BRIDGE FT8", hz)) return "TX slot 3 is busy";
+    const int slot = pool_put(mode, msg, hz, true, &why);   // its slot, now the next one
+    if (slot < 0) return why;
     xSemaphoreTake(s_lock, portMAX_DELAY);
+    s_slot = slot;
     s_mode = mode;
     strlcpy(s_msg, msg, sizeof(s_msg));
     s_hz = hz;
@@ -870,8 +1002,8 @@ const char *ft8_tx_send(int mode, const char *msg, int hz, int64_t window_ms, bo
     xSemaphoreGive(s_lock);
     atomic_store(&s_stop, false);
     xTaskNotifyGive(s_task);
-    ESP_LOGI(TAG, "%s \"%s\" at %d Hz scheduled for %lld.%03d%s", mp->name, msg, hz, (long long)(window_ms / 1000), (int)(window_ms % 1000),
-             dry ? " (dry)" : "");
+    ESP_LOGI(TAG, "%s \"%s\" at %d Hz scheduled for %lld.%03d from slot %d%s", mp->name, msg, hz, (long long)(window_ms / 1000),
+             (int)(window_ms % 1000), slot, dry ? " (dry)" : "");
     return NULL;
 }
 
@@ -880,6 +1012,7 @@ const char *ft8_tx_send(int mode, const char *msg, int hz, int64_t window_ms, bo
 #define UPDATE_BEFORE_MS 3000
 const char *ft8_tx_update(int hz, int dry) {
     if (hz != -1 && (hz < 200 || hz > 2900)) return "audio frequency must be 200-2900 Hz";
+    xSemaphoreTake(s_pool_mu, portMAX_DELAY);   // before s_lock, as pool_put
     xSemaphoreTake(s_lock, portMAX_DELAY);
     const char *why = NULL;
     if (s_state != TX_SCHEDULED) why = "no transmission waiting: the next one takes it";
@@ -889,21 +1022,19 @@ const char *ft8_tx_update(int hz, int dry) {
         else if (!rf_ok_at(s_window_ms)) why = R_RATE;
     }
     if (!why && hz != -1 && hz != s_hz) {
-        uint8_t tones[FT4_NN > FT8_NN ? FT4_NN : FT8_NN];
-        size_t bytes = synth_samples_of(s_mode) * sizeof(int16_t);
-        int16_t *audio = NULL;
-        if (encode_tones(s_mode, s_msg, tones)) why = "the message no longer encodes";
-        else if (!(audio = audio_monitor_tx_buffer_reserve(TX_SLOT, bytes))) why = "TX slot 3 is busy";
-        else {
-            if (!synthesize(s_mode, tones, (float)hz, audio) ||
-                !audio_monitor_tx_buffer_commit(TX_SLOT, bytes, s_msg, s_mode == FT8_TX_FT4 ? "BRIDGE FT4" : "BRIDGE FT8", hz))
-                why = "out of PSRAM";
-            else s_hz = hz;
-        }
-        if (why) { s_state = TX_FAILED; strlcpy(s_error, why, sizeof(s_error)); atomic_store(&s_stop, true); }   // its audio is gone
+        // its slot (the next one, not playing yet) re-encoded at the new Hz
+        audio_monitor_tx_status_t st;
+        audio_monitor_tx_get_status(&st);
+        if (s_slot < 0 || !pool_fill(s_slot, s_mode, s_msg, hz, s_enc[s_slot].tones, st.slots[s_slot].track)) {
+            why = "its TX slot would not take it";
+            s_state = TX_FAILED;
+            strlcpy(s_error, why, sizeof(s_error));
+            atomic_store(&s_stop, true);
+        } else s_hz = hz;
     }
     if (!why && dry != -1) s_dry = dry == 1;
     xSemaphoreGive(s_lock);
+    xSemaphoreGive(s_pool_mu);
     if (!why) ESP_LOGI(TAG, "\"%s\" now at %d Hz%s", s_msg, s_hz, s_dry ? " (dry)" : "");
     return why;
 }
@@ -1266,13 +1397,13 @@ void ft8_tx_start(void) {
         if (bridge_settings_get_str(NVS_TRK4, v, sizeof v)) s_tx_trk[1] = (uint16_t)atoi(v);
     }
     s_voice_lock = xSemaphoreCreateMutex();
-    // The TX audio's buffer (~1.2 MB of PSRAM), taken now and kept: the first transmission after a boot
-    // asked for it as its window began, while the deep decoder held most of the PSRAM ("out of PSRAM").
-    if (!audio_monitor_tx_buffer_reserve(TX_SLOT, synth_samples() * sizeof(int16_t)))
-        ESP_LOGE(TAG, "no PSRAM for the TX audio (%u bytes): transmissions will try again", (unsigned)(synth_samples() * sizeof(int16_t)));
+    // The GFSK pulses (39 KB of PSRAM), made now: the first transmission after a boot once asked for
+    // its memory as its window began, while the deep decoder held most of the PSRAM ("out of PSRAM").
+    s_pool_mu = xSemaphoreCreateMutex();
+    if (!pulse_init(FT8_TX_FT8) || !pulse_init(FT8_TX_FT4)) ESP_LOGE(TAG, "no PSRAM for the GFSK pulses: transmissions will try again");
     const esp_timer_create_args_t ta = { .callback = hard_stop, .name = "ft8_tx_stop" };
     const esp_timer_create_args_t vd = { .callback = voice_dog, .name = "voice_dog" };
-    if (!s_lock || !s_voice_lock || esp_timer_create(&ta, &s_hard_stop) != ESP_OK || esp_timer_create(&vd, &s_voice_dog) != ESP_OK ||
+    if (!s_lock || !s_voice_lock || !s_pool_mu || esp_timer_create(&ta, &s_hard_stop) != ESP_OK || esp_timer_create(&vd, &s_voice_dog) != ESP_OK ||
         task_create_caps(tx_task, "ft8_tx", 8192, NULL, 5, &s_task, 1, MALLOC_CAP_SPIRAM) != pdPASS) {
         ESP_LOGE(TAG, "could not start: FT8 TX disabled");
         return;

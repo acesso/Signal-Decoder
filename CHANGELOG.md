@@ -12,8 +12,28 @@ them into a version section when cutting a release.
 
 ## [Unreleased]
 
+### Added
+
+- Bridge (S3): ADIF export since the last export. `/ft8`'s Log card has
+  "Export ADIF since", filled in with the time of the last export (any time
+  can be picked), an Export and an All button, and says how many QSOs are
+  new since. `GET /ft8/log.adi?since=S&mark=1`; the plain `/ft8/log.adi`
+  is still the whole log, unmarked.
+
 ### Changed
 
+- Bridge (S3): the answer queue's replies go into the TX audio slots as
+  soon as they are queued, and the bridge's transmissions play from all
+  four slots, reused as needed (an empty one, then the one sent longest
+  ago; never the one playing or the next). Its slots hold the message
+  encoded, the samples made as it plays: the 404 KB of PSRAM slot 3 kept
+  for FT8 samples is free. The bridge page's TX cache shows each slot in
+  the colour of its track, with an FT8/FT4 tag and its state (next,
+  playing, sent, staged).
+- Bridge pages: a track has one colour on every page, /ft8's (its FT8 and
+  FT4 tracks in order, then the others, `colors.js`): /band's track bands,
+  cards and decoder boxes and the TX cache's stripes now use it too. Mode
+  pills and the band map's detections keep the mode colours.
 - Bridge (S3): a TX track per mode. `/ft8`'s Transmit card picks an FT8
   and an FT4 track (or Auto) for sends by hand and the automation's; the
   transmission keys on that track's dial (split), so a track drawn on any

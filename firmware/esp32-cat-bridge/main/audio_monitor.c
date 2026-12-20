@@ -1185,7 +1185,10 @@ void audio_monitor_tx_get_status(audio_monitor_tx_status_t *out) {
     out->playing_slot = atomic_load(&s_tx_playing_slot);
     out->position_ms = atomic_load(&s_tx_position_ms);
     out->duration_ms = out->playing ? audio_monitor_tx_buffer_duration_ms(out->playing_slot) : 0;
+    out->next_slot = -1;  // no bridge transmitter here
     for (int i = 0; i < TX_SLOT_COUNT; i++) {
+        out->slots[i].encoded = false;
+        out->slots[i].track = out->slots[i].plays = 0;
         out->slots[i].ready = audio_monitor_tx_buffer_ready(i);
         out->slots[i].byte_count = s_tx_slots[i].len_bytes;
         out->slots[i].duration_ms = audio_monitor_tx_buffer_duration_ms(i);

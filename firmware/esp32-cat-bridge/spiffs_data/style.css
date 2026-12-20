@@ -560,6 +560,22 @@ dl#pa-list {
   padding: 0.4rem 0.55rem;
 }
 .tx-slot-empty { opacity: 0.55; }
+/* The track it goes out on: its colour as a stripe and a tint (the colour's legend is the title beside it) */
+.tx-slot-trk {
+  border-left: 4px solid var(--tc);
+  background: color-mix(in srgb, var(--tc) 9%, var(--card-bg));
+}
+/* the type, as /ft8's tags */
+.tx-slot-tag {
+  font-size: 0.66rem;
+  font-weight: 600;
+  padding: 0 0.3rem;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  color: var(--accent);
+}
+.tx-slot-role-now { color: var(--accent); font-weight: 600; }
+.tx-slot-trk.tx-slot-playing { border-left-color: var(--tc); }   /* the track's stripe stays while it plays */
 .tx-slot-playing { border-color: var(--meter); }
 .tx-slot-head {
   display: flex;

@@ -1207,11 +1207,19 @@ setInterval(refreshSystemStats, SYSTEM_STATS_REFRESH_MS);
 const txCacheSlots = document.getElementById('tx-cache-slots');
 const txCacheReadout = document.getElementById('tx-cache-readout');
 
-// Named for the web app's own fixed slot roles (see useFTTransmit.ts's
-// TX_SLOT_AUTOCQ/TX_SLOT_QUEUE_LOOKAHEAD) — a convention between the app
-// and itself, not something the firmware enforces, so this is a display
-// hint rather than a guarantee about what any slot really contains.
-const TX_SLOT_ROLE = ['auto-CQ', 'queue +0', 'queue +1', 'spare'];
+// A slot's stripe: the colour of the track it goes out on, as /ft8 and /band draw it (colors.js, served
+// by the S3 only: the A1S has no tracks). The FT8/FT4 tag inside says the type.
+const txTrackColor = (id) => (typeof trackColor === 'function' ? trackColor(id, [...txTracks.values()]) : 'var(--accent)');
+let txTracks = new Map(), txTracksAge = 0;   // id -> track, refreshed with the slots
+async function refreshTxTracks() {
+  try {
+    const d = await (await fetch('/tracks', { cache: 'no-store' })).json();
+    txTracks = new Map((d.tracks || []).map((t) => [t.id, t]));
+  } catch { /* the slots show without their tracks' titles */ }
+}
+// FT8 or FT4: the bridge labels its own ("BRIDGE FT4"); an upload by its label, else by its length (FT4 5 s)
+const txSlotType = (slot) => (/FT4/i.test(slot.label || '') ? 'FT4' : /FT8/i.test(slot.label || '') ? 'FT8'
+  : slot.duration_ms && slot.duration_ms < 8000 ? 'FT4' : 'FT8');
 
 function fmtTxDuration(ms) {
   if (typeof ms !== 'number' || ms <= 0) return '—';
@@ -1223,31 +1231,50 @@ function renderTxCache(status) {
   const readyCount = slots.filter((s) => s.ready).length;
   txCacheReadout.textContent = status.playing
     ? `playing slot ${status.playing_slot}`
-    : `${readyCount}/${slots.length || 4} staged`;
+    : `${readyCount}/${slots.length || 4} filled`;
 
   txCacheSlots.replaceChildren();
   for (const slot of slots) {
     const row = document.createElement('div');
     row.className = 'tx-slot';
+    const playingThis = status.playing && status.playing_slot === slot.slot;
+    const next = status.next_slot === slot.slot;
     if (!slot.ready) row.classList.add('tx-slot-empty');
-    if (status.playing && status.playing_slot === slot.slot) row.classList.add('tx-slot-playing');
+    if (playingThis) row.classList.add('tx-slot-playing');
+    const track = slot.ready && slot.track ? txTracks.get(slot.track) : null;
+    if (slot.ready && slot.track) {
+      row.classList.add('tx-slot-trk');
+      row.style.setProperty('--tc', txTrackColor(slot.track));
+    }
 
     const head = document.createElement('div');
     head.className = 'tx-slot-head';
     const name = document.createElement('span');
     name.className = 'tx-slot-name';
     name.textContent = `Slot ${slot.slot}`;
+    head.append(name);
+    if (slot.ready) {
+      const tag = document.createElement('span');
+      tag.className = 'tx-slot-tag';
+      tag.textContent = txSlotType(slot);
+      tag.title = 'The message type';
+      head.append(tag);
+    }
     const role = document.createElement('span');
     role.className = 'tx-slot-role';
-    role.textContent = TX_SLOT_ROLE[slot.slot] || '';
-    head.append(name, role);
+    // what it is: the bridge's (encoded, its samples made as it plays) or an upload; its place
+    const state = !slot.ready ? '' : playingThis ? 'playing' : next ? 'next' : slot.plays ? `sent${slot.plays > 1 ? ` ×${slot.plays}` : ''}` : 'staged';
+    const who = !slot.ready ? '' : slot.encoded ? (track ? track.title : slot.track ? `track ${slot.track}` : 'no track') : 'upload';
+    role.textContent = [who, state].filter(Boolean).join(' · ');
+    if (next || playingThis) role.classList.add('tx-slot-role-now');
+    head.append(role);
 
     if (slot.ready) {
       const play = document.createElement('button');
       play.className = 'tx-slot-play';
       play.type = 'button';
       play.textContent = '▶ Play';
-      play.disabled = txPlayBusy || status.playing || liveActive;
+      play.disabled = txPlayBusy || status.playing || liveActive || next;
       play.title = txAutoPtt
         ? `Key the radio and transmit slot ${slot.slot}`
         : `Play slot ${slot.slot} on the bridge DAC (radio mic input) — not keyed, nothing goes on air`;
@@ -1259,11 +1286,10 @@ function renderTxCache(status) {
       clear.type = 'button';
       clear.textContent = 'Clear';
       // Never offer to yank the buffer out from under a live transmission —
-      // the play task reads this slot straight from PSRAM.
-      const playingThis = status.playing && status.playing_slot === slot.slot;
-      if (playingThis) {
+      // the play task reads this slot straight from PSRAM — or from the one waiting for its window.
+      if (playingThis || next) {
         clear.disabled = true;
-        clear.title = 'Cannot clear a slot while it is playing';
+        clear.title = playingThis ? 'Cannot clear a slot while it is playing' : 'The bridge transmits this slot in its next window';
       } else {
         clear.title = `Clear slot ${slot.slot}`;
         clear.addEventListener('click', () => clearTxSlot(slot.slot, clear));
@@ -1286,8 +1312,8 @@ function renderTxCache(status) {
       const bits = [];
       if (slot.audio_hz) bits.push(`${slot.audio_hz} Hz`);
       bits.push(fmtTxDuration(slot.duration_ms));
-      bits.push(fmtBytes(slot.bytes));
-      if (slot.label) bits.push(slot.label);
+      bits.push(slot.encoded ? 'encoded' : fmtBytes(slot.bytes));
+      if (slot.label && !slot.encoded) bits.push(slot.label);
       meta.textContent = bits.join(' · ');
 
       const hash = document.createElement('div');
@@ -1325,6 +1351,7 @@ async function clearTxSlot(slot, btn) {
 
 async function refreshTxCache() {
   try {
+    if (!txTracks.size || ++txTracksAge % 5 === 0) await refreshTxTracks();   // titles: every 5th poll
     const res = await fetch('/tx-status');
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     renderTxCache(await res.json());
@@ -1337,7 +1364,7 @@ async function refreshTxCache() {
 // Slower than the system-stats poll: slot contents only change when the web
 // app stages a message, which is a human-paced event, and this endpoint is
 // on the same shared httpd worker as everything else.
-const TX_CACHE_REFRESH_MS = 5000;
+const TX_CACHE_REFRESH_MS = 3000;
 refreshTxCache();
 setInterval(refreshTxCache, TX_CACHE_REFRESH_MS);
 

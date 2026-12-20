@@ -294,6 +294,11 @@ typedef struct {
     uint32_t audio_hz;
     char message[TX_SLOT_MESSAGE_MAX];
     char label[TX_SLOT_LABEL_MAX];
+    // S3: encoded (the bridge's: a message, its samples made as it plays, no PCM held), the track
+    // it goes out on (tracks.h id, 0: none) and how often it played since it was filled. A1S: 0.
+    bool encoded;
+    uint16_t track;
+    uint16_t plays;
 } audio_monitor_tx_slot_status_t;
 
 // Fixed at MIC_SEND_SAMPLE_RATE_HZ (16000 Hz mono Int16) — the exact same
@@ -313,6 +318,7 @@ typedef struct {
     bool playing;
     uint32_t position_ms;
     uint32_t duration_ms;
+    int next_slot;   // the slot a scheduled transmission plays (audio_monitor_tx_set_next), -1 none
     audio_monitor_tx_slot_status_t slots[TX_SLOT_COUNT];
 } audio_monitor_tx_status_t;
 
@@ -361,6 +367,16 @@ bool audio_monitor_tx_buffer_upload(int slot, const int16_t *data, size_t byte_c
 // hash as an upload). No copy: the peak is the audio alone.
 int16_t *audio_monitor_tx_buffer_reserve(int slot, size_t byte_count);
 bool audio_monitor_tx_buffer_commit(int slot, size_t byte_count, const char *message, const char *label, uint32_t audio_hz);
+
+// S3: a slot holding an encoded message (ft8_tx.c) instead of samples: gen(slot, pos, out, n) makes
+// samples pos..pos+n-1 as it plays, called in order from 0 by the one playback task. Its PCM buffer,
+// if any, is freed. hash: of what was encoded (the hash of an upload is of its bytes). False when
+// the slot is playing.
+typedef void (*audio_tx_gen_t)(int slot, size_t pos, int16_t *out, size_t n);
+bool audio_monitor_tx_slot_encoded(int slot, uint32_t samples, uint32_t hash, audio_tx_gen_t gen,
+                                   const char *message, const char *label, uint32_t audio_hz, uint16_t track);
+// S3: the slot a scheduled transmission will play (-1: none). Uploads and clears refuse it.
+void audio_monitor_tx_set_next(int slot);
 
 // True if slot has a buffer from audio_monitor_tx_buffer_upload() present
 // and ready for audio_monitor_tx_play() to start on — for POST /tx-play's

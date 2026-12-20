@@ -175,6 +175,9 @@ td.qd { color: var(--muted); font-style: italic; }
 .legend { display: flex; gap: 12px; font-size: 12px; color: var(--fg2); margin-top: 6px; flex-wrap: wrap; }
 .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; background: var(--c); }
 .empty { color: var(--muted); padding: 12px 6px; }
+.logx { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin-bottom: 8px; font-size: 13px; }
+.logx input { font: inherit; background: var(--card); color: var(--fg); border: 1px solid var(--border); border-radius: 4px; padding: 1px 4px; }
+.logx button { font-size: 12px; padding: 1px 10px; }
 .tip {
   position: fixed; pointer-events: none; z-index: 10; background: var(--card); color: var(--fg);
   border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; font-size: 12px;
@@ -404,7 +407,13 @@ body.pdragging .zone:empty { display: flex; }
 </section>
 
 <section class="card" id="p-log" data-panel>
-    <h2>Log <a href="/ft8/log.adi" class="hlink">ADIF</a></h2>
+    <h2>Log <a href="/ft8/log.adi" class="hlink" title="The whole log as an ADIF file (not marked as an export)">ADIF</a></h2>
+    <div class="logx">
+      <label title="QSOs that ended at this time or later (local time). Filled in with the last export.">Export ADIF since <input type="datetime-local" id="log-since"></label>
+      <button type="button" id="log-export" title="Download the QSOs since that time; this export becomes the last one">Export</button>
+      <button type="button" id="log-export-all" title="Download the whole log; this export becomes the last one">All</button>
+      <span class="sub" id="log-export-status"></span>
+    </div>
     <div class="scroll" style="max-height:30vh"><table>
       <thead><tr><th>UTC</th><th>Call</th><th>Grid</th><th class="num">Sent</th><th class="num">Rcvd</th><th>Band</th><th>Mode</th></tr></thead>
       <tbody id="log"></tbody>
@@ -428,6 +437,7 @@ body.pdragging .zone:empty { display: flex; }
 <p class="foot">PSK Reporter: the bridge uploads itself (UDP), from the call and grid under Transmit, while it runs, with this page closed too. Every FT8 channel the bridge decodes itself: channel 1 (its track's decoder on the FPGA or the S3) by ft8_lib's quick decode, then the deep decoder; channels 2 and 3 by the quick decode. Tracks set to the browser decoder are not here: the band page decodes those. The tiles, charts, automation and answers are channel 1's. Times in this browser's time zone. Messages collect while this page is open; the contacts are kept in this browser for 24 hours. Online map: OpenStreetMap tiles and Leaflet, loaded by this browser from the internet; Offline: Natural Earth outlines from the bridge. Panels: drag ⠿ to move one (to another column too), ⇔ for a full row, ▾ to collapse; kept in this browser.</p>
 <div id="tip" class="tip"></div>
 <script src="/callcolor.js"></script>
+<script src="/colors.js"></script>
 <script src="/panels.js"></script>
 <script src="/geo.js"></script>
 <script src="/ft8.js"></script>

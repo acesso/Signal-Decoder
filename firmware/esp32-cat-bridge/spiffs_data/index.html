@@ -601,8 +601,11 @@
       the transmitted signal. The message text and audio Hz shown here are
       metadata the uploader supplied alongside the audio; the device stores
       them verbatim and never interprets them (the Hz is already baked into
-      the samples themselves). Slot 0 is the standing auto-CQ waveform, 1&ndash;2
-      the head of the web app's TX queue, 3 spare.</p>
+      the samples themselves). The bridge's own FT8/FT4 messages are kept
+      encoded (their samples made as they play): each reply in the answer
+      queue gets a slot as soon as it is queued, and a slot already sent, or
+      empty, is reused as needed &mdash; never the one playing or the next one.
+      The stripe is the track it goes out on, the tag its type.</p>
       <div class="tx-controls">
         <button id="tx-autoptt-chip" type="button" class="chip">Auto-PTT</button>
         <button id="tx-monitor-chip" type="button" class="chip" title="Listen to the playback in this browser, through the mic sniffer (exactly what the DAC feeds the radio)">Monitor in browser</button>
@@ -703,6 +706,7 @@
 
 <p id="msg" role="status"></p>
 
+<script src="/colors.js"></script>
 <script src="/app.js"></script>
 <script src="/tang.js"></script>
 </body>

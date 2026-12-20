@@ -643,11 +643,15 @@ typedef struct {
     uint32_t hash, audio_hz;
     char message[TX_SLOT_MESSAGE_MAX];
     char label[TX_SLOT_LABEL_MAX];
+    audio_tx_gen_t gen;      // an encoded message: its samples made as it plays (no buf)
+    uint32_t gen_samples;
+    uint16_t track, plays;
 } tx_slot_t;
 
 static tx_slot_t s_slots[TX_SLOT_COUNT];
+EXT_RAM_BSS_ATTR static int16_t s_gen_chunk[TX_CHUNK_SAMPLES];  // an encoded slot's samples, a chunk at a time
 static _Atomic bool s_playing, s_stop_req;
-static _Atomic int s_playing_slot = -1, s_play_alive = -1;
+static _Atomic int s_playing_slot = -1, s_play_alive = -1, s_next_slot = -1;
 static _Atomic uint32_t s_pos_ms;
 static int s_play_arg;
 
@@ -670,10 +674,18 @@ static void copy_meta(char *dst, size_t cap, const char *src) {
     dst[cap - 1] = 0;
 }
 
+// A slot that may change now: not playing (or about to), and not the one a scheduled
+// transmission plays (audio_monitor_tx_set_next) unless the change is that transmission's.
+static bool slot_free(int slot, bool next_too) {
+    return slot_ok(slot) && atomic_load(&s_playing_slot) != slot && atomic_load(&s_play_alive) != slot &&
+           (next_too || atomic_load(&s_next_slot) != slot);
+}
+
 int16_t *audio_monitor_tx_buffer_reserve(int slot, size_t byte_count) {
-    if (!slot_ok(slot) || atomic_load(&s_playing_slot) == slot || atomic_load(&s_play_alive) == slot) return NULL;
+    if (!slot_free(slot, false)) return NULL;
     tx_slot_t *s = &s_slots[slot];
     s->len_bytes = 0;  // not ready until committed
+    s->gen = NULL;
     if (s->cap_bytes < byte_count) {
         heap_caps_free(s->buf);  // the old content is not kept: the peak is the new buffer alone
         s->buf = heap_caps_malloc(byte_count, MALLOC_CAP_SPIRAM);
@@ -690,10 +702,33 @@ bool audio_monitor_tx_buffer_commit(int slot, size_t byte_count, const char *mes
     s->len_bytes = byte_count;
     s->hash = esp_rom_crc32_le(0, (const uint8_t *)s->buf, byte_count);
     s->audio_hz = audio_hz;
+    s->track = s->plays = 0;
     copy_meta(s->message, sizeof(s->message), message);
     copy_meta(s->label, sizeof(s->label), label);
     return true;
 }
+
+bool audio_monitor_tx_slot_encoded(int slot, uint32_t samples, uint32_t hash, audio_tx_gen_t gen,
+                                   const char *message, const char *label, uint32_t audio_hz, uint16_t track) {
+    if (!gen || !samples || !slot_free(slot, true)) return false;
+    tx_slot_t *s = &s_slots[slot];
+    s->gen = NULL;                 // not ready while it changes
+    s->len_bytes = 0;
+    heap_caps_free(s->buf);        // no samples held: the PSRAM back
+    s->buf = NULL;
+    s->cap_bytes = 0;
+    s->gen_samples = samples;
+    s->hash = hash;
+    s->audio_hz = audio_hz;
+    s->track = track;
+    s->plays = 0;
+    copy_meta(s->message, sizeof(s->message), message);
+    copy_meta(s->label, sizeof(s->label), label);
+    s->gen = gen;
+    return true;
+}
+
+void audio_monitor_tx_set_next(int slot) { atomic_store(&s_next_slot, slot_ok(slot) ? slot : -1); }
 
 bool audio_monitor_tx_buffer_upload(int slot, const int16_t *data, size_t byte_count,
                                     const char *message, const char *label, uint32_t audio_hz) {
@@ -703,15 +738,21 @@ bool audio_monitor_tx_buffer_upload(int slot, const int16_t *data, size_t byte_c
     return audio_monitor_tx_buffer_commit(slot, byte_count, message, label, audio_hz);
 }
 
-bool audio_monitor_tx_buffer_ready(int slot) { return slot_ok(slot) && s_slots[slot].len_bytes > 0; }
+bool audio_monitor_tx_buffer_ready(int slot) { return slot_ok(slot) && (s_slots[slot].len_bytes > 0 || s_slots[slot].gen); }
 size_t audio_monitor_tx_buffer_byte_count(int slot) { return slot_ok(slot) ? s_slots[slot].len_bytes : 0; }
+static size_t slot_samples(int slot) {
+    const tx_slot_t *s = &s_slots[slot];
+    return s->gen ? s->gen_samples : s->len_bytes / sizeof(int16_t);
+}
 uint32_t audio_monitor_tx_buffer_duration_ms(int slot) {
-    return slot_ok(slot) ? (uint32_t)((uint64_t)s_slots[slot].len_bytes / sizeof(int16_t) * 1000 / MIC_SEND_RATE_HZ) : 0;
+    return slot_ok(slot) ? (uint32_t)((uint64_t)slot_samples(slot) * 1000 / MIC_SEND_RATE_HZ) : 0;
 }
 uint32_t audio_monitor_tx_slot_hash(int slot) { return slot_ok(slot) ? s_slots[slot].hash : 0; }
 
 bool audio_monitor_tx_buffer_clear(int slot) {
-    if (!slot_ok(slot) || atomic_load(&s_playing_slot) == slot) return false;
+    if (!slot_free(slot, false)) return false;
+    s_slots[slot].gen = NULL;
+    s_slots[slot].track = s_slots[slot].plays = 0;
     s_slots[slot].len_bytes = 0;
     s_slots[slot].hash = 0;
     s_slots[slot].audio_hz = 0;
@@ -721,14 +762,19 @@ bool audio_monitor_tx_buffer_clear(int slot) {
 
 static void play_slot(int slot) {
     tx_slot_t *s = &s_slots[slot];
-    size_t total = s->len_bytes / sizeof(int16_t), pos = 0;
+    audio_tx_gen_t gen = s->gen;
+    size_t total = slot_samples(slot), pos = 0;
     atomic_store(&s_pos_ms, 0);
     atomic_store(&s_playing_slot, slot);
     atomic_store(&s_playing, true);
-    ESP_LOGI(TAG, "TX playback started (slot %d, %u ms)", slot, (unsigned)audio_monitor_tx_buffer_duration_ms(slot));
+    if (s->plays < UINT16_MAX) s->plays++;
+    ESP_LOGI(TAG, "TX playback started (slot %d, %u ms%s)", slot, (unsigned)audio_monitor_tx_buffer_duration_ms(slot), gen ? ", encoded" : "");
     while (pos < total && !atomic_load(&s_stop_req)) {
         size_t n = total - pos > TX_CHUNK_SAMPLES ? TX_CHUNK_SAMPLES : total - pos;
-        audio_monitor_report_out_samples(s->buf + pos, n);
+        if (gen) {
+            gen(slot, pos, s_gen_chunk, n);
+            audio_monitor_report_out_samples(s_gen_chunk, n);
+        } else audio_monitor_report_out_samples(s->buf + pos, n);
         pos += n;
         atomic_store(&s_pos_ms, (uint32_t)((uint64_t)pos * 1000 / MIC_SEND_RATE_HZ));
     }
@@ -758,7 +804,11 @@ void audio_monitor_tx_get_status(audio_monitor_tx_status_t *out) {
     out->playing_slot = atomic_load(&s_playing_slot);
     out->position_ms = atomic_load(&s_pos_ms);
     out->duration_ms = out->playing ? audio_monitor_tx_buffer_duration_ms(out->playing_slot) : 0;
+    out->next_slot = atomic_load(&s_next_slot);
     for (int i = 0; i < TX_SLOT_COUNT; i++) {
+        out->slots[i].encoded = s_slots[i].gen != NULL;
+        out->slots[i].track = s_slots[i].track;
+        out->slots[i].plays = s_slots[i].plays;
         out->slots[i].ready = audio_monitor_tx_buffer_ready(i);
         out->slots[i].byte_count = s_slots[i].len_bytes;
         out->slots[i].duration_ms = audio_monitor_tx_buffer_duration_ms(i);

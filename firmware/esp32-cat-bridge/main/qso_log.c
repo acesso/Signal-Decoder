@@ -15,6 +15,7 @@
 #include "freertos/semphr.h"
 
 #include "bridge_config.h"
+#include "bridge_settings.h"
 #include "qso_adif.h"
 #include "ws_server.h"
 
@@ -41,10 +42,35 @@ static const esp_partition_t *s_part;
 static SemaphoreHandle_t s_lock;
 static int s_next;   // the first empty slot
 static int s_count;  // valid records
+// The newest export by the page (GET /ft8/log.adi?mark=1, UTC s, NVS), and how many records ended since
+#define NVS_EXPORTED "adif_last"
+static int64_t s_exported_s;
+static int s_new;
 
 static bool slot_valid(const slot_t *s) {
     return s->magic == MAGIC && s->len > 0 && s->len <= DATA_MAX &&
            esp_rom_crc32_le(0, (const uint8_t *)s->data, s->len) == s->crc;
+}
+
+// A record's end (its QSO_DATE_OFF and TIME_OFF), UTC s; 0 when it has none.
+static int64_t record_end_s(const char *data, int len) {
+    char r[DATA_MAX + 1];
+    if (len > DATA_MAX) len = DATA_MAX;
+    memcpy(r, data, len);
+    r[len] = '\0';
+    const char *d = strstr(r, "<QSO_DATE_OFF:8>"), *t = strstr(r, "<TIME_OFF:6>");
+    if (!d || !t) return 0;
+    d += 16;
+    t += 12;
+    int y = (d[0] - '0') * 1000 + (d[1] - '0') * 100 + (d[2] - '0') * 10 + (d[3] - '0');
+    int mo = (d[4] - '0') * 10 + (d[5] - '0'), dd = (d[6] - '0') * 10 + (d[7] - '0');
+    int hh = (t[0] - '0') * 10 + (t[1] - '0'), mi = (t[2] - '0') * 10 + (t[3] - '0'), ss = (t[4] - '0') * 10 + (t[5] - '0');
+    // days from 1970-01-01 (the civil calendar, H. Hinnant's days_from_civil)
+    y -= mo <= 2;
+    const int era = (y >= 0 ? y : y - 399) / 400, yoe = y - era * 400;
+    const int doy = (153 * (mo + (mo > 2 ? -3 : 9)) + 2) / 5 + dd - 1, doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    const int64_t days = (int64_t)era * 146097 + doe - 719468;
+    return days * 86400 + hh * 3600 + mi * 60 + ss;
 }
 
 bool qso_log_append(const qso_record_t *q) {
@@ -59,7 +85,7 @@ bool qso_log_append(const qso_record_t *q) {
     s.crc = esp_rom_crc32_le(0, (const uint8_t *)s.data, n);
     xSemaphoreTake(s_lock, portMAX_DELAY);
     bool ok = s_next < SLOTS && esp_partition_write(s_part, (size_t)s_next * SLOT, &s, sizeof(s)) == ESP_OK;
-    if (ok) { s_next++; s_count++; }
+    if (ok) { s_next++; s_count++; if (q->end_s >= s_exported_s) s_new++; }
     xSemaphoreGive(s_lock);
     if (ok) ESP_LOGI(TAG, "logged %s (%d records)", q->call, s_count);
     else ESP_LOGE(TAG, "could not log %s%s", q->call, s_next >= SLOTS ? ": the log is full" : "");
@@ -88,7 +114,11 @@ bool qso_log_void(const char *call, int64_t start_s, bool but_newest) {
         s->data[s->len < DATA_MAX ? s->len : DATA_MAX - 1] = '\0';
         if (strncmp(s->data, who, strlen(who)) || !strstr(s->data, when)) continue;
         const uint32_t v = VOID;
-        if (esp_partition_write(s_part, (size_t)i * SLOT, &v, sizeof(v)) == ESP_OK) { s_count--; done = true; }
+        if (esp_partition_write(s_part, (size_t)i * SLOT, &v, sizeof(v)) == ESP_OK) {
+            s_count--;
+            if (record_end_s(s->data, s->len) >= s_exported_s && s_new > 0) s_new--;
+            done = true;
+        }
     }
     xSemaphoreGive(s_lock);
     free(s);
@@ -105,11 +135,16 @@ static void scan(int from, void (*each)(const char *, int, void *), void *ctx) {
     }
 }
 
-typedef struct { httpd_req_t *req; bool json; int n; esp_err_t err; } out_t;
+typedef struct { httpd_req_t *req; bool json; int n; esp_err_t err; int64_t since; } out_t;
+
+static void count_new(const char *data, int len, void *ctx) {
+    if (record_end_s(data, len) >= s_exported_s) (*(int *)ctx)++;
+}
 
 static void send_record(const char *data, int len, void *ctx) {
     out_t *o = ctx;
     if (o->err != ESP_OK) return;
+    if (o->since && record_end_s(data, len) < o->since) return;
     if (o->json) {
         char esc[DATA_MAX * 2 + 4];
         int k = 0;
@@ -128,21 +163,51 @@ static void send_record(const char *data, int len, void *ctx) {
     o->n++;
 }
 
+// GET /ft8/log.adi[?since=S][&mark=1]: the records that ended at S (UTC s) or later ("last": since the
+// newest marked export), all without; mark: this export becomes the newest (the page's Export buttons).
 static esp_err_t adi_get(httpd_req_t *req) {
     httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
     if (!s_part) return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "no QSO log partition");
+    char q[64], v[24];
+    int64_t since = 0;
+    bool mark = false;
+    if (httpd_req_get_url_query_str(req, q, sizeof(q)) == ESP_OK) {
+        if (httpd_query_key_value(q, "since", v, sizeof(v)) == ESP_OK) since = !strcmp(v, "last") ? s_exported_s : strtoll(v, NULL, 10);
+        mark = httpd_query_key_value(q, "mark", v, sizeof(v)) == ESP_OK && !strcmp(v, "1");
+    }
+    if (since < 0) since = 0;
+    const int64_t now = (int64_t)time(NULL);
+    char fname[80] = "attachment; filename=\"bridge-ft8.adi\"";
+    if (since) {
+        struct tm tm;
+        time_t ts = (time_t)since;
+        gmtime_r(&ts, &tm);
+        strftime(fname, sizeof(fname), "attachment; filename=\"bridge-ft8-since-%Y%m%d-%H%M.adi\"", &tm);
+    }
     httpd_resp_set_type(req, "text/plain");
-    httpd_resp_set_hdr(req, "Content-Disposition", "attachment; filename=\"bridge-ft8.adi\"");
+    httpd_resp_set_hdr(req, "Content-Disposition", fname);
     char head[160];
     int n = snprintf(head, sizeof(head),
                      "Signal-Decoder bridge, standalone FT8\n<ADIF_VER:5>3.1.4 <PROGRAMID:21>Signal-Decoder bridge "
                      "<PROGRAMVERSION:%u>%s <EOH>\n", (unsigned)strlen(BRIDGE_FIRMWARE_VERSION), BRIDGE_FIRMWARE_VERSION);
     if (httpd_resp_send_chunk(req, head, n) != ESP_OK) return ESP_FAIL;
-    out_t o = { req, false, 0, ESP_OK };
+    out_t o = { req, false, 0, ESP_OK, since };
     xSemaphoreTake(s_lock, portMAX_DELAY);
     scan(0, send_record, &o);
     xSemaphoreGive(s_lock);
-    return o.err == ESP_OK ? httpd_resp_send_chunk(req, NULL, 0) : ESP_FAIL;
+    if (o.err != ESP_OK || httpd_resp_send_chunk(req, NULL, 0) != ESP_OK) return ESP_FAIL;
+    if (mark && now > 1700000000) {   // sent whole, with the clock set: the newest export
+        char sv[24];
+        snprintf(sv, sizeof(sv), "%lld", (long long)now);
+        bridge_settings_set_str(NVS_EXPORTED, sv);
+        xSemaphoreTake(s_lock, portMAX_DELAY);
+        s_exported_s = now;
+        s_new = 0;
+        scan(0, count_new, &s_new);   // a QSO that ended within this second
+        xSemaphoreGive(s_lock);
+        ESP_LOGI(TAG, "ADIF export of %d records since %lld marked", o.n, (long long)since);
+    }
+    return ESP_OK;
 }
 
 static esp_err_t log_get(httpd_req_t *req) {
@@ -152,10 +217,11 @@ static esp_err_t log_get(httpd_req_t *req) {
     int last = 50;
     if (httpd_req_get_url_query_str(req, q, sizeof(q)) == ESP_OK && httpd_query_key_value(q, "last", v, sizeof(v)) == ESP_OK)
         last = atoi(v) > 0 ? atoi(v) : 50;
-    char head[64];
-    int n = snprintf(head, sizeof(head), "{\"count\":%d,\"capacity\":%d,\"records\":[", s_count, SLOTS);
+    char head[112];
+    int n = snprintf(head, sizeof(head), "{\"count\":%d,\"capacity\":%d,\"last_export\":%lld,\"new\":%d,\"records\":[", s_count,
+                     SLOTS, (long long)s_exported_s, s_new);
     if (httpd_resp_send_chunk(req, head, n) != ESP_OK) return ESP_FAIL;
-    out_t o = { req, true, 0, ESP_OK };
+    out_t o = { req, true, 0, ESP_OK, 0 };
     if (s_part) {
         xSemaphoreTake(s_lock, portMAX_DELAY);
         scan(s_next > last ? s_next - last : 0, send_record, &o);
@@ -189,7 +255,10 @@ void qso_log_start(void) {
             if (slot_valid(s)) s_count++;
         }
         free(s);
-        ESP_LOGI(TAG, "QSO log: %d records, %d free slots", s_count, SLOTS - s_next);
+        char sv[24];
+        if (bridge_settings_get_str(NVS_EXPORTED, sv, sizeof(sv))) s_exported_s = strtoll(sv, NULL, 10);
+        scan(0, count_new, &s_new);
+        ESP_LOGI(TAG, "QSO log: %d records (%d since the last export), %d free slots", s_count, s_new, SLOTS - s_next);
     }
     httpd_handle_t server = ws_server_get_httpd();
     httpd_uri_t adi = { .uri = "/ft8/log.adi", .method = HTTP_GET, .handler = adi_get };

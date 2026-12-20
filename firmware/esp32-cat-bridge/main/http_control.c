@@ -1416,6 +1416,10 @@ static esp_err_t tx_audio_handler(httpd_req_t *req) {
         httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "this slot is currently playing — call POST /tx-stop first");
         return ESP_FAIL;
     }
+    if (status.next_slot == slot) {
+        httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "this slot waits for its window: the bridge's next transmission");
+        return ESP_FAIL;
+    }
 
     size_t content_len = req->content_len;
     if (content_len == 0) {
@@ -1570,7 +1574,7 @@ static esp_err_t tx_play_handler(httpd_req_t *req) {
     int slot;
     if (!tx_parse_slot_param(req, &slot)) return ESP_FAIL;
 #if CONFIG_BRIDGE_BOARD_S3
-    if (tx_control_owner() == TX_OWNER_BRIDGE) {  // the bridge's own FT8 plays slot 3 without this route
+    if (tx_control_owner() == TX_OWNER_BRIDGE) {  // the bridge's own FT8 plays its slots without this route
         set_cors(req);
         httpd_resp_set_status(req, "409 Conflict");
         return httpd_resp_sendstr(req, "TX control is with the bridge (its /ft8 page)");
@@ -1608,7 +1612,7 @@ static esp_err_t tx_clear_handler(httpd_req_t *req) {
     if (!tx_parse_slot_param(req, &slot)) return ESP_FAIL;
 
     if (!audio_monitor_tx_buffer_clear(slot)) {
-        httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "this slot is currently playing — call POST /tx-stop first");
+        httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "this slot is playing, or waits for its window (the bridge's next transmission)");
         return ESP_FAIL;
     }
 
@@ -1625,7 +1629,7 @@ static esp_err_t tx_clear_handler(httpd_req_t *req) {
 // no I/O, safe for a browser progress bar / queue-lookahead panel to poll
 // every few hundred ms continuously.
 static esp_err_t tx_status_handler(httpd_req_t *req) {
-    audio_monitor_tx_status_t status;
+    audio_monitor_tx_status_t status = { 0 };
     audio_monitor_tx_get_status(&status);
 
     // Built incrementally rather than as one unrolled snprintf() (which is
@@ -1635,7 +1639,7 @@ static esp_err_t tx_status_handler(httpd_req_t *req) {
     // Worst case is now ~4 * (fixed fields + escaped message + escaped
     // label), so the buffer is sized from those real bounds instead of a
     // round guess.
-    char resp_body[1024];
+    char resp_body[1536];
     size_t off = 0;
     off += (size_t)snprintf(resp_body + off, sizeof(resp_body) - off, "{\"slots\":[");
     for (int i = 0; i < TX_SLOT_COUNT && off < sizeof(resp_body); i++) {
@@ -1646,19 +1650,21 @@ static esp_err_t tx_status_handler(httpd_req_t *req) {
         json_escape(esc_label, sizeof(esc_label), status.slots[i].label);
         off += (size_t)snprintf(resp_body + off, sizeof(resp_body) - off,
                                 "%s{\"slot\":%d,\"ready\":%s,\"bytes\":%u,\"duration_ms\":%u,"
-                                "\"hash\":\"%08x\",\"audio_hz\":%u,\"message\":\"%s\",\"label\":\"%s\"}",
+                                "\"hash\":\"%08x\",\"audio_hz\":%u,\"message\":\"%s\",\"label\":\"%s\","
+                                "\"encoded\":%s,\"track\":%u,\"plays\":%u}",
                                 i == 0 ? "" : ",", i,
                                 status.slots[i].ready ? "true" : "false",
                                 (unsigned)status.slots[i].byte_count,
                                 (unsigned)status.slots[i].duration_ms,
                                 (unsigned)status.slots[i].hash,
                                 (unsigned)status.slots[i].audio_hz,
-                                esc_message, esc_label);
+                                esc_message, esc_label, status.slots[i].encoded ? "true" : "false",
+                                (unsigned)status.slots[i].track, (unsigned)status.slots[i].plays);
     }
     if (off < sizeof(resp_body)) {
         off += (size_t)snprintf(resp_body + off, sizeof(resp_body) - off,
-                                "],\"playing_slot\":%d,\"playing\":%s,\"position_ms\":%u,\"duration_ms\":%u}",
-                                status.playing_slot, status.playing ? "true" : "false",
+                                "],\"playing_slot\":%d,\"next_slot\":%d,\"playing\":%s,\"position_ms\":%u,\"duration_ms\":%u}",
+                                status.playing_slot, status.next_slot, status.playing ? "true" : "false",
                                 (unsigned)status.position_ms, (unsigned)status.duration_ms);
     }
     httpd_resp_set_type(req, "application/json");

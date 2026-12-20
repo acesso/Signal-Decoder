@@ -158,6 +158,27 @@ static void q_drop_mode(int mode) {
     for (int i = s_qn - 1; i >= 0; i--) if (s_q[i].mode == mode) q_remove(i);
 }
 
+// The replies to the stations in line (seq_answer's first message) into TX slots ahead, in order
+// (no lock held): ft8_tx.c plays them from there when their turn comes.
+static void q_prepare(void) {
+    answer_t q[ANSWER_Q_MAX];
+    char call[2][12], grid[2][8];
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    int n = s_qn, hz = s_tx_hz;
+    memcpy(q, s_q, (size_t)n * sizeof(*q));
+    for (int m = 0; m < 2; m++) {
+        strlcpy(call[m], seq_of(m)->cfg.call, sizeof(call[m]));
+        strlcpy(grid[m], seq_of(m)->cfg.grid, sizeof(grid[m]));
+    }
+    xSemaphoreGive(s_lock);
+    for (int i = 0; i < n; i++) {
+        char tx[36];
+        const int m = q[i].mode == FT8_TX_FT4;
+        snprintf(tx, sizeof(tx), "%s %s %s", q[i].call, call[m], grid[m]);
+        if (ft8_tx_prepare(q[i].mode, tx, hz) < 0) break;   // no slot left for the rest
+    }
+}
+
 // What a slot's decodes say about the stations waiting: calling CQ again, or working someone.
 static void q_refresh(int mode, int64_t slot_ms, const seq_msg_t *m, int n) {
     if (!s_qn) return;
@@ -734,6 +755,7 @@ static esp_err_t auto_post(httpd_req_t *req) {
         xSemaphoreGive(s_lock);
         if (!place) return send_error(req, "409 Conflict", "the queue is full (8): remove one first");
         ESP_LOGI(TAG, "queue: %s on %s, %d in line", them, mode_name(mode), place);
+        q_prepare();
         return auto_get(req);
     }
     if (json_word(body, "unqueue", them, sizeof(them))) {
@@ -770,6 +792,7 @@ static esp_err_t auto_post(httpd_req_t *req) {
             s_tx_hz = v;
             xSemaphoreGive(s_lock);
             if (ft8_tx_busy() && !ft8_tx_update(v, -1)) ESP_LOGI(TAG, "the waiting transmission moved to %d Hz", v);
+            q_prepare();   // the replies in line at the new Hz
         }
         if (json_word(body, "cq", cq, sizeof(cq))) {
             xSemaphoreTake(s_lock, portMAX_DELAY);

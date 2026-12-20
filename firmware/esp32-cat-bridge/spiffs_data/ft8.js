@@ -69,7 +69,6 @@ function kind(text, mycall) {
 
 // ── Sources: a track's FT8 channel, or channel 1 on the audio input ───────
 
-const PALETTE = ['#2a6fdb', '#c2410c', '#15803d', '#9333ea', '#b45309', '#0e7490', '#be185d', '#4d7c0f'];
 // a window's source key: the track it came from, else its channel (no track: the dial, or audio)
 const srcOf = (w) => (w.track ? `t${w.track}` : w.ch === 1 && !w.dial_rf_hz ? 'audio' : `c${w.ch}`);
 function srcName(src) {
@@ -78,13 +77,9 @@ function srcName(src) {
   const t = trackList.find((x) => `t${x.id}` === src);
   return t ? t.title : `Track ${src.slice(1)}`;
 }
-function srcColor(src) {         // the FT tracks in the bridge's order, then the rest
-  const ft = trackList.filter((t) => t.type === 'ft8' || t.type === 'ft4').map((t) => `t${t.id}`);
-  const i = ft.indexOf(src);
-  if (i >= 0) return PALETTE[i % PALETTE.length];
-  let h = 0;
-  for (const c of src) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-  return PALETTE[(h + ft.length) % PALETTE.length];
+function srcColor(src) {         // a track's colour (colors.js, every page's), else one from its name
+  const t = src[0] === 't' && trackList.find((x) => `t${x.id}` === src);
+  return t ? trackColor(t.id, trackList) : keyColor(src, trackList);
 }
 async function pollTracks() {
   try {
@@ -819,6 +814,7 @@ async function pollLog() {
   try {
     const d = await (await fetch('/ft8/log?last=100', { cache: 'no-store' })).json();
     $('log-count').textContent = `${d.count} QSOs in the bridge's log (room for ${d.capacity}).`;
+    showExport(d);
     workedCalls = new Set(d.records.map((r) => adif(r, 'CALL')).filter(Boolean));
     const rows = [...d.records].reverse().map((r) => {
       const date = adif(r, 'QSO_DATE'), time = adif(r, 'TIME_OFF');
@@ -829,6 +825,36 @@ async function pollLog() {
     $('log').innerHTML = rows.length ? rows.join('') : '<tr><td colspan="7" class="empty">No QSOs yet.</td></tr>';
   } catch { /* next poll */ }
 }
+
+// The ADIF export: since the last one by default (the bridge keeps its time), any time picked by hand.
+// The field holds the exact time (to the second) until it is edited; an export marks itself the last one.
+let logExported = -1, logSinceS = 0;
+const localInput = (s) => { const d = new Date(s * 1000); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
+function showExport(d) {
+  const last = d.last_export || 0;
+  if (last !== logExported) {   // a new last export (this page's, or another's): the field follows it
+    logExported = last;
+    logSinceS = last;
+    $('log-since').value = last ? localInput(last) : '';
+  }
+  const when = last ? new Date(last * 1000).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : '';
+  $('log-export-status').textContent = last ? `last export ${when} · ${d.new} new since` : `never exported · ${d.count} QSOs`;
+}
+$('log-since').addEventListener('change', () => {
+  const v = $('log-since').value;
+  logSinceS = v ? Math.floor(new Date(v).getTime() / 1000) : 0;
+});
+function exportAdif(since) {
+  const a = document.createElement('a');
+  a.href = `/ft8/log.adi?since=${since}&mark=1`;
+  a.download = '';
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(pollLog, 1500);   // the new last export
+}
+$('log-export').addEventListener('click', () => exportAdif(logSinceS));
+$('log-export-all').addEventListener('click', () => exportAdif(0));
 
 // ── Answering a CQ by hand ────────────────────────────────────────────────
 // With automation on, the sequencer takes the station and carries the QSO
