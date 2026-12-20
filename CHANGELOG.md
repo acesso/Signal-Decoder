@@ -42,6 +42,9 @@ them into a version section when cutting a release.
   it calls again, one not heard for 5 minutes is dropped, and no CQ goes
   out while anyone waits. `/ft8` shows the queue under the automation
   line, with a × per station, and marks queued CQs.
+- Bridge (S3): a contact card on `/ft8` (mine too) shows consecutive
+  repeats of a message once, with a ×N counter; hovering the row lists
+  every time (and SNR).
 - Bridge (S3): FT4 in automation, alone or with FT8. A second sequencer
   works FT4 on the S3's FT4 track (7.0475 or 21.140 MHz, its FPGA
   channel's dial, split TX), answering three slots on since an FT4 decode

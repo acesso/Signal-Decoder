@@ -175,8 +175,8 @@ function renderCards() {
     const last = c.msgs[c.msgs.length - 1];
     let more = '';
     if (c.call === ctSel) {
-      more = '<table>' + c.msgs.slice().reverse().map((m) => `<tr><td>${hms(m.utc * 1000)}</td><td class="num">${m.snr === undefined ? '' : signed(m.snr, 0)}</td>` +
-        `<td class="num">${m.hz}</td><td class="trk">${m.tx ? `<span class="tag" title="${m.dry ? 'Dry run: no RF' : 'Sent on air'}">${m.dry ? 'DRY' : 'TX'}</span>` : `<span style="--c:${srcColor(m.src)}">${esc(srcName(m.src))}</span>`}</td><td class="msg">${colorMessage(m.text)}</td></tr>`).join('') + '</table>' +
+      more = '<table>' + msgGroups(c.msgs).map((g) => { const m = g[0]; return `<tr${g.length > 1 ? ` title="${esc(groupTitle(g))}"` : ''}><td>${hms(m.utc * 1000)}${g.length > 1 ? ` <span class="rep">×${g.length}</span>` : ''}</td><td class="num">${m.snr === undefined ? '' : signed(m.snr, 0)}</td>` +
+        `<td class="num">${m.hz}</td><td class="trk">${m.tx ? `<span class="tag" title="${m.dry ? 'Dry run: no RF' : 'Sent on air'}">${m.dry ? 'DRY' : 'TX'}</span>` : `<span style="--c:${srcColor(m.src)}">${esc(srcName(m.src))}</span>`}</td><td class="msg">${colorMessage(m.text)}</td></tr>`; }).join('') + '</table>' +
         `<div class="cc-act"><button type="button" data-act="msgs">Its messages</button>` +
         `<a href="https://www.qrz.com/db/${encodeURIComponent(c.call)}" target="_blank" rel="noopener">QRZ ↗</a>` +
         `<a href="https://pskreporter.info/pskmap.html?preset&callsign=${encodeURIComponent(c.call)}&timerange=3600" target="_blank" rel="noopener">PSK Reporter ↗</a></div>`;
@@ -192,6 +192,23 @@ function renderCards() {
   }).join('');
   const el = $('ct-cards');
   el.innerHTML = html || `<div class="empty">${contacts.size ? 'None in this time or filter.' : 'No stations heard yet: they collect while this page is open.'}</div>`;
+}
+
+// A card's messages, newest first, consecutive repeats together (a step sent again, a CQ called
+// again): the same text, kind (TX, dry, heard) and source, at about the same audio Hz.
+function msgGroups(msgs) {
+  const groups = [];
+  for (let i = msgs.length - 1; i >= 0; i--) {
+    const m = msgs[i], g = groups[groups.length - 1], h = g && g[0];
+    if (h && h.text === m.text && !!h.tx === !!m.tx && !!h.dry === !!m.dry && h.src === m.src && Math.abs((h.hz || 0) - (m.hz || 0)) <= 10) g.push(m);
+    else groups.push([m]);
+  }
+  return groups;
+}
+// a group's hover: every time it went out or was heard (with its SNR), newest first
+function groupTitle(g) {
+  return `${g.length} times, ${hms(g[g.length - 1].utc * 1000)} to ${hms(g[0].utc * 1000)}:\n` +
+    g.map((m) => `${hms(m.utc * 1000)}${m.snr === undefined ? '' : `  ${signed(m.snr, 0)} dB`}  ${m.hz} Hz`).join('\n');
 }
 
 function spanName() { const o = $('map-span').selectedOptions[0]; return o ? `the last ${o.textContent}` : ''; }
