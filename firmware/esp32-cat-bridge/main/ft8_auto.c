@@ -39,7 +39,6 @@ static const char *TAG = "ft8_auto";
 #define TUNE_MS        5000       // as the web app's TUNE
 #define LISTEN_S       30         // after a band change: two windows before sending
 #define QSO_WAIT_S     120        // a band change waits this long for a QSO in progress
-#define QUIET_S        600        // nothing decoded this long: listen, don't call
 #define NVS_SCHED      "ft8_sched"     // "1"/"0"
 #define NVS_CQ_EVERY   "ft8_cq_every"  // minutes between CQs
 #define NVS_AFTER      "ft8_after"     // minutes after sunrise
@@ -371,15 +370,6 @@ static void on_window(const ft8_rx_window_t *w) {
         say_why(s_seq, "waiting: no consecutive TX");
         return;
     }
-    if (s_sched && !s_dry) {
-        int64_t last = ft8_rx_last_decoded_utc_s();
-        if (!last || now_s() - last > QUIET_S) {  // the band is closed: wait for it, or for the switch
-            xSemaphoreTake(s_lock, portMAX_DELAY);
-            strlcpy(s_seq->why, "band quiet: listening", sizeof(s_seq->why));
-            xSemaphoreGive(s_lock);
-            return;
-        }
-    }
     int n = w->n;
     for (int i = 0; i < w->n; i++) {
         strlcpy(s_msgs[i].text, w->msgs[i].text, sizeof(s_msgs[i].text));
@@ -412,10 +402,6 @@ static void on_slot4(const ft4_rx_slot_t *sl) {
     if (ft8_tx_busy()) return;
     const int64_t at = seq_tx_slot_ms(s_seq4, sl->start_ms);
     if (!s_dry && !ft8_tx_rf_ok_at(at)) { say_why(s_seq4, "waiting: no consecutive TX"); return; }
-    if (!s_dry) {
-        int64_t last = ft4_rx_last_decoded_utc_s();
-        if (!last || now_s() - last > QUIET_S) { say_why(s_seq4, "FT4 quiet: listening"); return; }
-    }
     int n = sl->n < FT4_RX_CB_MSGS ? sl->n : FT4_RX_CB_MSGS;
     for (int i = 0; i < n; i++) {
         strlcpy(s_msgs4[i].text, sl->m[i].text, sizeof(s_msgs4[i].text));
@@ -529,10 +515,8 @@ static const char *start_refused(void) {
     if (!call[0] || strlen(grid) != 4) return "set the station call and a 4-character grid first";
     if (!time_sync_ok()) return "the clock is not synced (NTP)";
     if (!s_use8 && !s_use4) return "neither FT8 nor FT4 chosen";
-    if (s_use8 && !ft8_tx_dial_for(FT8_TX_FT8)) return "the dial must be on 7.074 or 21.074 MHz, or the FPGA FT8 channel there (split)";
+    if ((s_use8 || s_use4) && !ft8_tx_rx_dial()) return "no receive dial known yet (the radio reports its VFO)";
     if (s_use4 && !ft4_rx_is_on()) return "FT4: the FT4 receiver is off (POST /ft4)";
-    if (s_use4 && !ft8_tx_dial_for(FT8_TX_FT4))
-        return "FT4: an FT4 track on the S3 on 7.0475 or 21.140 MHz is needed (its FPGA channel, split)";
     if (ft8_tx_radio_mode() != 2) return "the radio must be in USB";
     if (ft8_tx_busy()) return "a transmission is in progress";
     return NULL;
@@ -768,9 +752,7 @@ static esp_err_t auto_post(httpd_req_t *req) {
         if (f8 != -1 || f4 != -1) {
             bool u8 = f8 == -1 ? s_use8 : f8 == 1, u4 = f4 == -1 ? s_use4 : f4 == 1;
             if (!u8 && !u4) return send_error(req, "409 Conflict", "one mode at least: or switch automation off");
-            if (u8 && !s_use8 && !ft8_tx_dial_for(FT8_TX_FT8)) return send_error(req, "409 Conflict", "FT8: no FT8 dial in reach");
-            if (u4 && !s_use4 && (!ft4_rx_is_on() || !ft8_tx_dial_for(FT8_TX_FT4)))
-                return send_error(req, "409 Conflict", "FT4: an FT4 track on the S3 on 7.0475 or 21.140 MHz is needed");
+            if (u4 && !s_use4 && !ft4_rx_is_on()) return send_error(req, "409 Conflict", "FT4: the FT4 receiver is off (POST /ft4)");
             xSemaphoreTake(s_lock, portMAX_DELAY);
             if (!u8 && s_use8) { seq_reset(s_seq); q_drop_mode(FT8_TX_FT8); }    // its QSO and queue are dropped
             if (!u4 && s_use4) { seq_reset(s_seq4); q_drop_mode(FT8_TX_FT4); }

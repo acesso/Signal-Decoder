@@ -25,13 +25,12 @@
 //   - the station call is set and the message is from it (its sender);
 //   - NTP synced within the hour, the band's median DT within ±0.5 s (once
 //     10 messages are in: one station's bad clock does not count);
-//   - the dial on 7.074 or 21.074 MHz in USB (FT4: 7.0475 or 21.140), the
-//     audio at 200-2900 Hz; or split: the FPGA FT8 channel on that dial (FT4:
-//     channel 2 or 3), the radio's dial up to 48 kHz off it (the FPGA's
-//     receive dial). The dial then hops to the FT8 dial
+//   - the radio in USB, the audio at 200-2900 Hz, any dial: the receive dial,
+//     or split: the FPGA channel the mode decodes on (FT8 channel 1, FT4 an FT4
+//     track's channel 2 or 3), the radio's dial up to 48 kHz off it (the FPGA's
+//     receive dial). The dial then hops to the channel's dial
 //     before keying (read back from the radio, or nothing keys) and back after
 //     key-up; the receive side keeps the receive dial meanwhile;
-//   - on air (not dry): something decoded in the last 10 minutes;
 //   - nothing else transmitting (a web app slot, the radio already keyed);
 //   - on air: the newest TX audio report (TA) did not say "no audio" (a dry
 //     run that shows audio lifts this).
@@ -100,10 +99,9 @@ const char *ft8_tx_set_dial(long hz);
 /** The receive dial: the radio's dial, or while a split transmission has it
  *  hopped to the FT8 dial, the dial it returns to. */
 uint32_t ft8_tx_rx_dial(void);
-/** The dial a transmission keys on, 0: none (refused). The receive dial when
- *  it is 7.074 or 21.074 MHz; else, with the FPGA as the receiver, the FPGA FT8
- *  channel's dial when that is 7.074 or 21.074 MHz within 48 kHz of the
- *  receive dial: a split transmission (the dial hops there and back). */
+/** The dial a transmission keys on, 0: none (no receive dial known yet). Any frequency: the
+ *  receive dial, or with the FPGA as the receiver the FPGA FT8 channel's dial within 48 kHz of
+ *  the receive dial: a split transmission (the dial hops there and back). */
 uint32_t ft8_tx_dial_for_tx(void);
-/** The same for a mode: FT4 on 7.0475 or 21.140 MHz, split from FPGA FT8 channel 2 or 3. */
+/** The same for a mode: FT4 on an FT4 track's channel (FPGA FT8 channel 2 or 3), split. */
 uint32_t ft8_tx_dial_for(int mode);

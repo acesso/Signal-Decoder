@@ -36,7 +36,7 @@ bool ft4_rx_deep(void);
  *  {"ch","recent":[...]} each led by a comma unless *first (cleared by the first). Returns the new o. */
 size_t ft4_rx_channels_json(char *b, size_t o, size_t cap, int *first);
 
-/** UTC s of the newest slot with a message decoded (0: none yet): on air needs one in 10 minutes. */
+/** UTC s of the newest slot with a message decoded (0: none yet). */
 int64_t ft4_rx_last_decoded_utc_s(void);
 
 /** A slot's messages once its decode is done (the deep pass's too), for the automation (ft8_auto.c). */

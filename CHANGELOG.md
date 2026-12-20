@@ -14,6 +14,13 @@ them into a version section when cutting a release.
 
 ### Changed
 
+- Bridge (S3): FT8 and FT4 go out on any frequency. The dial fence
+  (7.074/21.074 MHz, FT4 7.0475/21.140) is gone: a transmission keys on the
+  receive dial, or split on the FPGA channel its mode decodes on, wherever
+  that sits. The "nothing decoded in 10 minutes" refusal and the
+  automation's quiet-band waits (FT8 with the schedule on, FT4 always) are
+  gone too: a CQ goes out on a silent band. The 7 s gap between RF
+  transmissions stays.
 - Bridge (S3): each `/iq-passband` client has its own passband (two at most),
   with its own centre, rate and gain, set by a text message on its socket.
   Two `/band` pages listen to two signals; before, the S3 had one passband
@@ -46,8 +53,9 @@ them into a version section when cutting a release.
   outlined and the busy ones dashed; queued CQs are marked in the list.
 - Bridge (S3): the RGB LED runs through a full rainbow while the radio is
   keyed (any transmission, dry runs too); a PA emergency still outranks it.
-- Bridge v3 FPGA (ft8 0.30): the Dock's LED2-LED5 are a wave in place of
-  the I2S blink and the PLL light: rolling while the radio is keyed, a dot
+- Bridge v3 FPGA (ft8 0.30, all six LEDs from 0.31): the Dock's LEDs are a
+  wave in place of the I2S blink and the PLL light (LED0/LED1, on the
+  DONE/READY pins, show the configuration first): rolling while the radio is keyed, a dot
   sweeping fast during a quick decode and slowly during a deep pass on the
   FPGA's engines, off when idle. The S3 sets the mode in CONTROL bits 3:2.
 - Bridge (S3): a contact card on `/ft8` (mine too) shows consecutive

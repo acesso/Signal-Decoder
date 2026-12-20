@@ -28,6 +28,7 @@
 #include "fpga_ft8.h"
 #include "fpga_link.h"
 #include "ft4_rx.h"
+#include "fpga_track.h"
 #include "ft8_rx.h"
 #include "time_sync.h"
 #include "tx_control.h"
@@ -42,7 +43,6 @@ static const char *TAG = "ft8_tx";
 #define AUDIO_AT_MS    500          // FT8 and FT4 start 0.5 s into the slot (DT 0)
 #define AUDIO_LEAD_MS  100          // the DAC queue ahead of the converter
 #define PREP_MS        1200         // a request needs this long before its slot
-#define DECODE_WINDOW_S 600         // on air: something decoded in the last 10 minutes
 // The two modes: slot, symbols, the hard stop (un-keyed by then whatever happens), how late a slot
 // may have begun (a reply to an early decode) and by when a late start still un-keys
 typedef struct { const char *name; int slot_ms, nn, hard_stop_ms, late_max_ms, slot_end_ms; float bt, sym_s; } mode_par_t;
@@ -241,7 +241,6 @@ static bool synthesize(int mode, const uint8_t *tones, float f0, int16_t *out) {
 // Refusals that are a passing condition, not a fault: automation skips that
 // transmission and carries on (ft8_tx_refusal_passing).
 static const char R_DT[] = "the band's median DT is beyond 0.5 s: check the clock";
-static const char R_QUIET[] = "nothing decoded in 10 minutes: is the receiver deaf?";
 static const char R_OTHER[] = "something else is transmitting";
 static const char R_BUSY[] = "a transmission is in progress";
 static const char R_LATE[] = "too late for that window";
@@ -270,7 +269,7 @@ bool ft8_tx_rf_ok_at(int64_t keydown_ms) { return rf_ok_at(keydown_ms); }
 static const char R_OWNER[] = "TX control is with the web app (POST /tx-control)";
 
 bool ft8_tx_refusal_passing(const char *why) {
-    return why == R_DT || why == R_QUIET || why == R_OTHER || why == R_BUSY || why == R_LATE || why == R_RATE;
+    return why == R_DT || why == R_OTHER || why == R_BUSY || why == R_LATE || why == R_RATE;
 }
 
 static esp_timer_handle_t s_hard_stop;
@@ -315,7 +314,7 @@ static void unkey(void) {
 // ── Split: receive off the FT8 dial, transmit on it ────────────────────────
 // The FPGA receiver wants the radio's dial away from the FT8 sub-band (the
 // zero-IF noise near the dial), the transmitter wants it on the FT8 dial (TX =
-// dial + audio, the fence in refuse()). A split transmission moves the dial to
+// dial + audio). A split transmission moves the dial to
 // the FT8 channel's dial before keying and back after key-up, each move read
 // back from the radio (the web app's Fake Split, on the bridge). The receive
 // side keeps the receive dial meanwhile (fpga_link_vfo_hold), and the receive
@@ -335,19 +334,25 @@ uint32_t ft8_tx_rx_dial(void) {
     return bs.last_vfo_hz;
 }
 
-// FT8: the receive dial, or FPGA FT8 channel 1's (the FT8 receiver's); FT4: the receive dial, or
-// channel 2's or 3's (where FT4 tracks sit, ft4_rx.h). The decodes' audio Hz count from that dial.
+// Any frequency: the receive dial (the radio's), or with the FPGA as the receiver the channel the
+// mode decodes on, its dial within 48 kHz of the receive dial (split): FT8 channel 1, FT4 an FT4
+// track's channel (2 or 3). A channel on a usual dial (7.074, 21.074; FT4 7.0475, 21.140) first.
+// The decodes' audio Hz count from that dial, so an answer goes out where its call was heard.
 uint32_t ft8_tx_dial_for(int mode) {
     uint32_t rx = ft8_tx_rx_dial();
-    if (is_mode_dial(mode, rx)) return rx;
-    if (!rx || !ft8_rx_source_fpga()) return 0;
-    for (int ch = mode == FT8_TX_FT4 ? 1 : 0; ch <= (mode == FT8_TX_FT4 ? 2 : 0); ch++) {
+    if (!rx) return 0;
+    if (is_mode_dial(mode, rx) || !ft8_rx_source_fpga()) return rx;
+    const bool ft4 = mode == FT8_TX_FT4;
+    uint32_t any = 0;
+    for (int ch = ft4 ? 1 : 0; ch <= (ft4 ? 2 : 0); ch++) {
         if (fpga_ft8_channel_out(ch)) continue;
         uint32_t dial = fpga_ft8_channel_dial(ch);
         int64_t d = (int64_t)dial - rx;
-        if (is_mode_dial(mode, dial) && d >= -SPLIT_REACH_HZ && d <= SPLIT_REACH_HZ) return dial;
+        if (!dial || d < -SPLIT_REACH_HZ || d > SPLIT_REACH_HZ) continue;
+        if (is_mode_dial(mode, dial)) return dial;
+        if (!any && (!ft4 || fpga_track_ft4_track(ch))) any = dial;
     }
-    return 0;
+    return any ? any : rx;
 }
 uint32_t ft8_tx_dial_for_tx(void) { return ft8_tx_dial_for(FT8_TX_FT8); }
 
@@ -416,8 +421,7 @@ static void transmit(void) {
     }
     if (s_dry && atomic_load(&s_radio_diag) != 1) { fail("not in diagnostic mode: a dry run keys nothing"); return; }
     if (!s_dry && !rf_ok_at(T)) { fail(R_RATE); return; }
-    if (!tx_dial) { fail(ft8 ? "the dial must be on 7.074 or 21.074 MHz, or the FPGA FT8 channel there"
-                             : "the dial must be on 7.0475 or 21.140 MHz, or an FPGA FT4 channel there"); goto undiag; }
+    if (!tx_dial) { fail("no receive dial known yet (the radio reports its VFO)"); goto undiag; }
     const char *hop = split_begin(tx_dial);
     if (hop) { fail(hop); goto undiag; }
     xSemaphoreTake(s_lock, portMAX_DELAY);
@@ -552,16 +556,10 @@ static const char *refuse(int mode, const char *msg, int hz, bool dry) {
     int dt_n;
     float dt = ft8_rx_median_dt(&dt_n);
     if (dt_n >= DT_MIN_MESSAGES && fabsf(dt) > 0.5f) return R_DT;
-    if (!ft8_tx_dial_for(mode))
-        return mode == FT8_TX_FT4 ? "the dial must be on 7.0475 or 21.140 MHz, or an FPGA FT4 channel there (split)"
-                                  : "the dial must be on 7.074 or 21.074 MHz, or the FPGA FT8 channel there (split)";
+    if (!ft8_tx_dial_for(mode)) return "no receive dial known yet (the radio reports its VFO)";
     if (atomic_load(&s_radio_mode) != 2) return "the radio must be in USB";
     if (!dry && s_no_audio_block)
         return "the last TX audio report: no audio at the radio (loop mode?). Route the TX audio to the radio, then a dry run";
-    if (!dry) {
-        int64_t last = mode == FT8_TX_FT4 ? ft4_rx_last_decoded_utc_s() : ft8_rx_last_decoded_utc_s();
-        if (!last || utc_ms() / 1000 - last > DECODE_WINDOW_S) return R_QUIET;
-    }
     audio_monitor_tx_status_t st;
     audio_monitor_tx_get_status(&st);
     if (st.playing || atomic_load(&s_radio_tx)) return R_OTHER;
