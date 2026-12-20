@@ -515,8 +515,9 @@ static const char *start_refused(void) {
     if (!call[0] || strlen(grid) != 4) return "set the station call and a 4-character grid first";
     if (!time_sync_ok()) return "the clock is not synced (NTP)";
     if (!s_use8 && !s_use4) return "neither FT8 nor FT4 chosen";
-    if ((s_use8 || s_use4) && !ft8_tx_rx_dial()) return "no receive dial known yet (the radio reports its VFO)";
+    if (s_use8 && !ft8_tx_dial_for(FT8_TX_FT8)) return ft8_tx_dial_err(FT8_TX_FT8);
     if (s_use4 && !ft4_rx_is_on()) return "FT4: the FT4 receiver is off (POST /ft4)";
+    if (s_use4 && !ft8_tx_dial_for(FT8_TX_FT4)) return ft8_tx_dial_err(FT8_TX_FT4);
     if (ft8_tx_radio_mode() != 2) return "the radio must be in USB";
     if (ft8_tx_busy()) return "a transmission is in progress";
     return NULL;

@@ -23,6 +23,7 @@
 #include "ft4_rx.h"
 #include "time_sync.h"
 #include "track_dec.h"
+#include "ft8_tx.h"
 #include "tracks.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
@@ -379,6 +380,11 @@ static bool s_ft4_ch[4];                                      // its track is FT
 void fpga_track_capacity(int *slots_used, int *slots_max, uint16_t *ft8_track) {
     *slots_used = s_slots_used; *slots_max = s_active ? NSLOT : 0; *ft8_track = s_ft8_track;   // none in a design without them
 }
+int fpga_track_channel_of(uint16_t id) {
+    int n = fpga_ft8_channels();
+    for (int k = 0; id && k < n && k < 4; k++) if (s_ft8_ch[k] == id) return k;
+    return -1;
+}
 uint16_t fpga_track_ft4_track(int ch) { return ch > 0 && ch < 4 && s_ft4_ch[ch] ? s_ft8_ch[ch] : 0; }
 int fpga_track_ft8_channels(uint16_t *tracks, int max) {
     int n = fpga_ft8_channels();
@@ -421,6 +427,14 @@ static void tracks_alloc(void) {
     // of the VFO: one the VFO left frees its channel
     int nch = fpga_ft8_channels(), nc = nch < 1 ? 1 : nch > 4 ? 4 : nch;
     uint16_t chan[4] = { 0 };
+    // the TX tracks first (ft8_tx.h): FT8's on the first channel (the automation's decodes, the deep
+    // pass), FT4's on the first free one past it
+    const uint16_t tx8 = ft8_tx_track(FT8_TX_FT8), tx4 = ft8_tx_track(FT8_TX_FT4);
+    for (int i = 0; i < s_ntr; i++) {
+        if (out[i] || !on_ft8_channel(&s_tr[i])) continue;
+        if (s_tr[i].id == tx8 && !strcmp(s_tr[i].type, "ft8")) chan[0] = tx8;
+        if (s_tr[i].id == tx4 && ft4_s3(&s_tr[i]) && nc > 1) chan[1] = tx4;
+    }
     for (int i = 0; i < s_ntr && !chan[0]; i++)
         if (!out[i] && !strcmp(s_tr[i].type, "ft8") && s_tr[i].dec && s_tr[i].engine == TRACK_ENG_FPGA && fpga_ldpc_present())
             chan[0] = s_tr[i].id;

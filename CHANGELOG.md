@@ -14,6 +14,12 @@ them into a version section when cutting a release.
 
 ### Changed
 
+- Bridge (S3): a TX track per mode. `/ft8`'s Transmit card picks an FT8
+  and an FT4 track (or Auto) for sends by hand and the automation's; the
+  transmission keys on that track's dial (split), so a track drawn on any
+  range, a DX window say, is where the station calls and answers. The FT8
+  one takes FPGA channel 1 (the deep pass, the automation's decodes), the
+  FT4 one channel 2. `POST /ft8/tx {"track_ft8":N}`, saved.
 - Bridge (S3): FT8 and FT4 go out on any frequency. The dial fence
   (7.074/21.074 MHz, FT4 7.0475/21.140) is gone: a transmission keys on the
   receive dial, or split on the FPGA channel its mode decodes on, wherever

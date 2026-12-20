@@ -372,6 +372,11 @@ body.pdragging .zone:empty { display: flex; }
     <button id="tx-send" type="button" class="send">Send</button>
     <button id="tx-stop" type="button" disabled title="Interrupts the transmission going on now">Stop</button>
   </div>
+  <div class="row">
+    <label title="FT8 transmissions, by hand and the automation's, go out on this track: its dial (split), and the track takes FT8 channel 1 (the deep pass, the automation's decodes). Auto: FT8 channel 1's dial, or the radio's">TX track: FT8 <select id="tx-trk8"><option value="0">Auto</option></select></label>
+    <label title="FT4 transmissions, by hand and the automation's, go out on this FT4 track's channel (decoded on the S3). Auto: the first FT4 track's channel">FT4 <select id="tx-trk4"><option value="0">Auto</option></select></label>
+    <span class="status" id="tx-trk-status"></span>
+  </div>
   <div class="status" id="tx-status">Idle.</div>
 </section>
 

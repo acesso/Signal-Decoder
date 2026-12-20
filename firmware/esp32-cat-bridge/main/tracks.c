@@ -49,6 +49,15 @@ int tracks_copy(track_t *out, int max) {
     return n;
 }
 
+bool tracks_find(uint16_t id, track_t *out) {
+    bool found = false;
+    if (!s_mu) return false;                 // before tracks_start()
+    xSemaphoreTake(s_mu, portMAX_DELAY);
+    for (int i = 0; i < s_n && !found; i++) if (s_t[i].id == id) { *out = s_t[i]; found = true; }
+    xSemaphoreGive(s_mu);
+    return found;
+}
+
 void tracks_set_runtime(uint16_t id, int slot, const char *state, bool out) {
     xSemaphoreTake(s_mu, portMAX_DELAY);
     for (int i = 0; i < s_n; i++)

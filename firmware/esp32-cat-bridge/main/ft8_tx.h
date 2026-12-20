@@ -103,5 +103,13 @@ uint32_t ft8_tx_rx_dial(void);
  *  receive dial, or with the FPGA as the receiver the FPGA FT8 channel's dial within 48 kHz of
  *  the receive dial: a split transmission (the dial hops there and back). */
 uint32_t ft8_tx_dial_for_tx(void);
-/** The same for a mode: FT4 on an FT4 track's channel (FPGA FT8 channel 2 or 3), split. */
+/** The same for a mode: FT4 on an FT4 track's channel (FPGA FT8 channel 2 or 3), split. With a TX
+ *  track chosen for the mode: its FT8 channel's dial only (0 while it has none or is out of reach). */
 uint32_t ft8_tx_dial_for(int mode);
+/** Why ft8_tx_dial_for(mode) is 0 (NULL when it is not). */
+const char *ft8_tx_dial_err(int mode);
+/** The TX track of a mode (tracks.h id; 0: none chosen, the channels decide), saved: POST /ft8/tx
+ *  {"track_ft8":N} / {"track_ft4":N}. The FT8 one takes FT8 channel 1 (the automation's decodes),
+ *  the FT4 one channel 2 (fpga_track.c). NULL, or why not (no such track, the wrong type). */
+uint16_t ft8_tx_track(int mode);
+const char *ft8_tx_set_track(int mode, uint16_t id);

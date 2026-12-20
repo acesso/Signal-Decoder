@@ -29,6 +29,7 @@
 #include "fpga_link.h"
 #include "ft4_rx.h"
 #include "fpga_track.h"
+#include "tracks.h"
 #include "ft8_rx.h"
 #include "time_sync.h"
 #include "tx_control.h"
@@ -55,6 +56,8 @@ static const mode_par_t MODES[2] = {
 #define GATED_EDGE_PCT 3            // more gating than this: the carrier dropped out (txReport.ts)
 #define NVS_CALL       "ft8_call"
 #define NVS_GRID       "ft8_grid"
+#define NVS_TRK8       "tx_trk8"      // the TX track per mode (tracks.h id), 0: by the channels
+#define NVS_TRK4       "tx_trk4"
 #define NVS_SPLIT_RX   "ft8_split_rx" // the receive dial while a split TX has the dial hopped, else 0
 #define HOP_READBACK_MS 1000        // the radio reads back a new dial in ~0.1 s
 #define SPLIT_REACH_HZ 48000        // a split TX dial within the I/Q span of the receive dial (the same band)
@@ -334,13 +337,63 @@ uint32_t ft8_tx_rx_dial(void) {
     return bs.last_vfo_hz;
 }
 
-// Any frequency: the receive dial (the radio's), or with the FPGA as the receiver the channel the
+// Any frequency. A chosen TX track (ft8_tx_set_track): its FT8 channel's dial, nothing else. Else
+// the receive dial (the radio's), or with the FPGA as the receiver the channel the
 // mode decodes on, its dial within 48 kHz of the receive dial (split): FT8 channel 1, FT4 an FT4
 // track's channel (2 or 3). A channel on a usual dial (7.074, 21.074; FT4 7.0475, 21.140) first.
 // The decodes' audio Hz count from that dial, so an answer goes out where its call was heard.
+static volatile uint16_t s_tx_trk[2];   // the TX track per mode, 0: none chosen
+
+uint16_t ft8_tx_track(int mode) {
+    uint16_t id = s_tx_trk[mode == FT8_TX_FT4];
+    track_t t;
+    return id && tracks_find(id, &t) ? id : 0;   // a deleted track: none
+}
+
+const char *ft8_tx_set_track(int mode, uint16_t id) {
+    track_t t;
+    if (id && !tracks_find(id, &t)) return "no such track";
+    if (id && strcmp(t.type, mode == FT8_TX_FT4 ? "ft4" : "ft8")) return mode == FT8_TX_FT4 ? "not an FT4 track" : "not an FT8 track";
+    s_tx_trk[mode == FT8_TX_FT4] = id;
+    char v[8];
+    snprintf(v, sizeof v, "%u", id);
+    bridge_settings_set_str(mode == FT8_TX_FT4 ? NVS_TRK4 : NVS_TRK8, v);
+    return NULL;
+}
+
+// The chosen track's dial: its FT8 channel's, within the split's reach; 0 and why not
+static uint32_t track_dial(int mode, uint16_t id, uint32_t rx, const char **why) {
+    *why = NULL;
+    int ch = fpga_track_channel_of(id);
+    if (!ft8_rx_source_fpga()) { *why = "the TX track needs the FPGA receiver (FT8 source fpga)"; return 0; }
+    if (ch < 0 || (mode == FT8_TX_FT4 && fpga_track_ft4_track(ch) != id)) {
+        *why = mode == FT8_TX_FT4 ? "the TX track has no FT8 channel: decode it on the S3 (channels 2 and 3)"
+                                  : "the TX track has no FT8 channel: decode it on the S3 or the FPGA";
+        return 0;
+    }
+    uint32_t dial = fpga_ft8_channel_dial(ch);
+    int64_t d = (int64_t)dial - rx;
+    if (!dial || fpga_ft8_channel_out(ch) || d < -SPLIT_REACH_HZ || d > SPLIT_REACH_HZ) {
+        *why = "the TX track is out of reach (more than 48 kHz from the receive dial)";
+        return 0;
+    }
+    return dial;
+}
+
+const char *ft8_tx_dial_err(int mode) {
+    uint32_t rx = ft8_tx_rx_dial();
+    if (!rx) return "no receive dial known yet (the radio reports its VFO)";
+    uint16_t id = ft8_tx_track(mode);
+    const char *why = NULL;
+    if (id) track_dial(mode, id, rx, &why);
+    return why;
+}
+
 uint32_t ft8_tx_dial_for(int mode) {
     uint32_t rx = ft8_tx_rx_dial();
     if (!rx) return 0;
+    uint16_t id = ft8_tx_track(mode);
+    if (id) { const char *why; return track_dial(mode, id, rx, &why); }
     if (is_mode_dial(mode, rx) || !ft8_rx_source_fpga()) return rx;
     const bool ft4 = mode == FT8_TX_FT4;
     uint32_t any = 0;
@@ -421,7 +474,7 @@ static void transmit(void) {
     }
     if (s_dry && atomic_load(&s_radio_diag) != 1) { fail("not in diagnostic mode: a dry run keys nothing"); return; }
     if (!s_dry && !rf_ok_at(T)) { fail(R_RATE); return; }
-    if (!tx_dial) { fail("no receive dial known yet (the radio reports its VFO)"); goto undiag; }
+    if (!tx_dial) { const char *e = ft8_tx_dial_err(s_mode); fail(e ? e : "no dial to transmit on"); goto undiag; }
     const char *hop = split_begin(tx_dial);
     if (hop) { fail(hop); goto undiag; }
     xSemaphoreTake(s_lock, portMAX_DELAY);
@@ -556,7 +609,7 @@ static const char *refuse(int mode, const char *msg, int hz, bool dry) {
     int dt_n;
     float dt = ft8_rx_median_dt(&dt_n);
     if (dt_n >= DT_MIN_MESSAGES && fabsf(dt) > 0.5f) return R_DT;
-    if (!ft8_tx_dial_for(mode)) return "no receive dial known yet (the radio reports its VFO)";
+    if (!ft8_tx_dial_for(mode)) return ft8_tx_dial_err(mode);
     if (atomic_load(&s_radio_mode) != 2) return "the radio must be in USB";
     if (!dry && s_no_audio_block)
         return "the last TX audio report: no audio at the radio (loop mode?). Route the TX audio to the radio, then a dry run";
@@ -594,9 +647,11 @@ static bool json_str(const char *body, const char *key, char *out, size_t cap) {
 }
 
 static esp_err_t tx_get(httpd_req_t *req) {
-    char b[768];
+    char b[1100];
     bridge_state_t bs;
     bridge_state_get(&bs);
+    uint16_t trk[2]; uint32_t tdial[2]; const char *terr[2];   // the TX tracks (outside s_lock: other modules' locks)
+    for (int m = 0; m < 2; m++) { trk[m] = ft8_tx_track(m); tdial[m] = ft8_tx_dial_for(m); terr[m] = ft8_tx_dial_err(m); }
     xSemaphoreTake(s_lock, portMAX_DELAY);
     int n = snprintf(b, sizeof(b),
         "{\"state\":\"%s\",\"error\":\"%s\",\"call\":\"%s\",\"grid\":\"%s\",\"msg\":\"%s\",\"hz\":%d,\"dry\":%s,\"by\":\"%s\",\"mode\":\"%s\","
@@ -612,6 +667,9 @@ static esp_err_t tx_get(httpd_req_t *req) {
     else n += snprintf(b + n, sizeof(b) - n, "\"own_decode\":null,");
     n += snprintf(b + n, sizeof(b) - n, "\"on_air_blocked\":%s,\"tx_dial_hz\":%lu,\"split\":%s,", s_no_audio_block ? "true" : "false",
                   (unsigned long)s_tx_dial, s_split ? "true" : "false");
+    for (int m = 0; m < 2; m++)
+        n += snprintf(b + n, sizeof(b) - n, "\"%s\":{\"track\":%u,\"dial_hz\":%lu,\"error\":\"%s\"},", m ? "tx_ft4" : "tx_ft8",
+                      trk[m], (unsigned long)tdial[m], terr[m] ? terr[m] : "");
     n += snprintf(b + n, sizeof(b) - n, "\"radio\":{\"vfo_hz\":%lu,\"mode\":%d,\"keyed\":%s,\"diag\":%d}}",
                   (unsigned long)bs.last_vfo_hz, atomic_load(&s_radio_mode), atomic_load(&s_radio_tx) ? "true" : "false",
                   atomic_load(&s_radio_diag));
@@ -878,6 +936,14 @@ static esp_err_t tx_post(httpd_req_t *req) {
         return tx_get(req);
     }
     char msg[40], parity[8] = "NEXT";
+    const char *k8 = strstr(body, "\"track_ft8\""), *k4 = strstr(body, "\"track_ft4\"");
+    if (!json_str(body, "msg", msg, sizeof(msg)) && (k8 || k4)) {   // the TX tracks (0: by the channels)
+        const char *why = NULL;
+        if (k8 && (k8 = strchr(k8, ':'))) why = ft8_tx_set_track(FT8_TX_FT8, (uint16_t)atoi(k8 + 1));
+        if (!why && k4 && (k4 = strchr(k4, ':'))) why = ft8_tx_set_track(FT8_TX_FT4, (uint16_t)atoi(k4 + 1));
+        if (why) return send_error(req, "400 Bad Request", why);
+        return tx_get(req);
+    }
     if (!json_str(body, "msg", msg, sizeof(msg)) && (strstr(body, "\"hz\"") || json_flag(body, "dry") != -1)) {
         int hz = -1;
         const char *hp = strstr(body, "\"hz\"");
@@ -1194,6 +1260,11 @@ void ft8_tx_start(void) {
     atomic_store(&s_radio_drive, -1);
     bridge_settings_get_str(NVS_CALL, s_call, sizeof(s_call));
     bridge_settings_get_str(NVS_GRID, s_grid, sizeof(s_grid));
+    {
+        char v[8];
+        if (bridge_settings_get_str(NVS_TRK8, v, sizeof v)) s_tx_trk[0] = (uint16_t)atoi(v);
+        if (bridge_settings_get_str(NVS_TRK4, v, sizeof v)) s_tx_trk[1] = (uint16_t)atoi(v);
+    }
     s_voice_lock = xSemaphoreCreateMutex();
     // The TX audio's buffer (~1.2 MB of PSRAM), taken now and kept: the first transmission after a boot
     // asked for it as its window began, while the deep decoder held most of the PSRAM ("out of PSRAM").

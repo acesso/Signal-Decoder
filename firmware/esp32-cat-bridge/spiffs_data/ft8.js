@@ -93,6 +93,7 @@ async function pollTracks() {
     ch1Track = d.capacity && d.capacity.ft8 ? d.capacity.ft8.track || 0 : 0;
     showRxOf();
     showMessages();
+    fillTxTracks();
     if (psk) showPsk();        // the spots' track names
   } catch { /* next poll */ }
 }
@@ -477,7 +478,38 @@ $('psk-spots').addEventListener('click', (e) => {
 let txActive = false;
 const ACTIVE = new Set(['scheduled', 'keying', 'sending', 'finishing']);
 
+// the TX tracks (one per mode, shared with the automation): GET/POST /ft8/tx track_ft8, track_ft4
+let txTrk = { ft8: 0, ft4: 0 };
+const TX_TRK = [['ft8', 'tx-trk8'], ['ft4', 'tx-trk4']];
+function fillTxTracks() {
+  for (const [m, id] of TX_TRK) {
+    const sel = $(id);
+    if (document.activeElement === sel) continue;          // not while it is open
+    const html = [`<option value="0">Auto${m === 'ft8' ? ' (channel 1)' : ''}</option>`].concat(trackList.filter((t) => t.type === m).map((t) =>
+      `<option value="${t.id}">${esc(t.title || m.toUpperCase())} · ${(t.lo / 1e6).toFixed(4)}–${(t.hi / 1e6).toFixed(4)}</option>`)).join('');
+    if (sel.dataset.html !== html) { sel.innerHTML = html; sel.dataset.html = html; }
+    sel.value = String(txTrk[m] || 0);
+  }
+}
+function showTxTracks(t) {
+  if (!t.tx_ft8 || !t.tx_ft4) return;
+  txTrk = { ft8: t.tx_ft8.track, ft4: t.tx_ft4.track };
+  fillTxTracks();
+  const part = (n, x) => !x.track ? '' : x.error ? `<span class="bad">${n}: ${esc(x.error)}</span>`
+    : `${n} on ${(x.dial_hz / 1e6).toFixed(4)} MHz`;
+  $('tx-trk-status').innerHTML = [part('FT8', t.tx_ft8), part('FT4', t.tx_ft4)].filter(Boolean).join(' · ');
+}
+for (const [m, id] of TX_TRK) {
+  $(id).addEventListener('change', async () => {
+    const r = await fetch('/ft8/tx', { method: 'POST', body: JSON.stringify({ [`track_${m}`]: Number($(id).value) }) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { $('tx-trk-status').innerHTML = `<span class="bad">${esc(d.error || r.statusText)}</span>`; return; }
+    showTx(d);
+  });
+}
+
 function showTx(t) {
+  showTxTracks(t);
   const el = $('tx-status');
   if (t.error && t.state === 'failed') { el.innerHTML = `<span class="bad">${esc(t.error)}</span>`; return; }
   if (t.state === 'idle') { el.textContent = 'Idle.'; return; }

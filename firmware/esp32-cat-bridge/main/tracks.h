@@ -49,6 +49,8 @@ typedef struct {
 void tracks_start(void);
 /** The tracks, in the user's order. */
 int tracks_copy(track_t *out, int max);
+/** One track by id into *out; false when there is none. */
+bool tracks_find(uint16_t id, track_t *out);
 /** What the slots' scheduler made of a track: its slot (-1 none), a line for the page, and whether
  *  the I/Q span leaves it out (the VFO moved away: no slot, no decoder; GET "out":true). */
 void tracks_set_runtime(uint16_t id, int slot, const char *state, bool out);
