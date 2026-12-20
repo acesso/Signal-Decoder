@@ -341,7 +341,7 @@ function showMessages() {
     const dtCls = Math.abs(r.dt) > 0.5 ? ' off' : '';
     const how = r.mode === 'ft4' ? (r.via === 'deep' ? 'the FT4 deep pass' : 'ft8_lib FT4 (quick)')
       : r.ch === 1 ? (r.via === 'deep' ? 'the deep decoder' : 'ft8_lib (quick)') : 'ft8_lib (quick)';
-    const canAnswer = k === 'cq' && !r.own && (r.ch === 1 || r.mode === 'ft4') && STD_CALL.test(sender(r.text) || '');   // FT8: channel 1's dial; FT4: its channel's
+    const canAnswer = k === 'cq' && !r.own && (r.ch === 1 || r.mode === 'ft4' || r.track) && STD_CALL.test(sender(r.text) || '');   // FT8: channel 1's dial; FT4: its channel's
     html += `<tr class="${cls}"><td>${hms(r.utc * 1000)}</td>` +
       `<td class="trk"><span style="--c:${srcColor(r.src)}" title="${esc(srcName(r.src))} · FT8 channel ${r.ch} · ${how}">${esc(srcName(r.src))}</span></td>` +
       `<td class="num${snrCls}">${r.snr === undefined ? '' : signed(r.snr, 0)}</td>` +
@@ -713,6 +713,7 @@ function showAuto(a) {
   const el = $('au-status');
   if (!a.on) {
     el.innerHTML = a.stopped_because ? `Off: <span class="bad">${esc(a.stopped_because)}</span>` : 'Off.';
+    showListening(a);
     return;
   }
   if (document.activeElement !== $('au-every')) $('au-every').value = a.cq_every_min;
@@ -734,8 +735,10 @@ function showAuto(a) {
   const line4 = `FT4 · ${qso4} · last sent <b>${f4.last_tx ? colorMessage(f4.last_tx) : '–'}</b> · ${esc(f4.why || '')}`;
   const lines = [a.ft8_on !== false ? line8 : '', a.ft4_on ? line4 : ''].filter(Boolean);
   el.innerHTML = `<span class="good">On${a.dry ? ' (dry, no RF)' : ', on air'}</span> · ${a.tx_hz} Hz · CQ ${a.cq_even ? 'even' : 'odd'}` +
-    ` on ${esc((a.cq_mode || 'ft8').toUpperCase())} · ${a.qsos} QSOs this session<br>${lines.join('<br>')}`;
+    ` on ${esc((a.cq_mode || 'ft8').toUpperCase())} · ${a.qsos} QSOs this session<br>${lines.join('<br>')}` +
+    (a.listen && a.listen.length ? `<br>Listening for the next CQ of ${a.listen.map((l) => callHtml(l.call)).join(', ')}` : '');
   showQueue(a);
+  showListening(a);
 }
 
 // The answer queue: the CQs picked while something ran, in order, each with its ×
@@ -759,6 +762,21 @@ function showQueue(a) {
     `<button type="button" class="qx" data-call="${esc(e.call)}" title="Out of the queue">×</button></div>`).join('') + '</div>' : '');
 }
 let queued = new Set();
+let listening = new Map(), listenKey = '';   // the stations whose next CQ the automation answers (call -> {track, since_s})
+function showListening(a) {
+  const l = a.on && Array.isArray(a.listen) ? a.listen : [];
+  const key = l.map((x) => `${x.call}:${x.track}`).join(',');
+  listening = new Map(l.map((x) => [x.call, x]));
+  if (key !== listenKey) { listenKey = key; if (typeof ftContactsShow === 'function') ftContactsShow(); }
+}
+// track > 0: only there; 0: any track; -1: stop listening
+async function listenFor(call, track) {
+  const body = track < 0 ? { unlisten: call } : { listen: call, track };
+  const r = await fetch('/ft8/auto', { method: 'POST', body: JSON.stringify(body) });
+  const d = await r.json();
+  if (!r.ok) { $('au-status').innerHTML = `<span class="bad">Not listening: ${esc(d.error || r.statusText)}</span>`; return; }
+  showAuto(d);
+}
 $('au-queue').addEventListener('click', async (ev) => {
   const b = ev.target.closest('.qx');
   if (!b) return;
@@ -869,7 +887,7 @@ async function answer(r) {
   if (!call) return;
   const mode = rowFt4(r) ? 'FT4' : 'FT8';
   if (auOn) {
-    const res = await fetch('/ft8/auto', { method: 'POST', body: JSON.stringify({ answer: call, grid, mode, window_ms: Math.round(r.utc * 1000), snr: r.snr ?? -10 }) });
+    const res = await fetch('/ft8/auto', { method: 'POST', body: JSON.stringify({ answer: call, grid, mode, window_ms: Math.round(r.utc * 1000), snr: r.snr ?? -10, track: r.track || 0 }) });
     const d = await res.json();
     if (res.ok) showAuto(d);   // answering now (the automation line), or in the queue line
     else $('au-status').innerHTML = `<span class="bad">Not answered: ${esc(d.error || res.statusText)}</span>`;

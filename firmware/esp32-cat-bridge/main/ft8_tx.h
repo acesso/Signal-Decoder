@@ -73,6 +73,9 @@ bool ft8_tx_refusal_passing(const char *why);
  *  last RF key-up (while keyed, its latest end). */
 bool ft8_tx_rf_ok_at(int64_t keydown_ms);
 void ft8_tx_stop(void);
+/** The automation's CQ waiting for its window (not keyed, not by hand) dropped, for an answer in its
+ *  place: true once the transmitter is free. */
+bool ft8_tx_cancel_cq(void);
 /** The transmission waiting for its window at another audio hz and/or dry (-1: as it is), up to 3 s
  *  before it (POST /ft8/tx {"hz"} {"dry"}; the automation's own settings): NULL, or why not. */
 const char *ft8_tx_update(int hz, int dry);
@@ -118,3 +121,8 @@ const char *ft8_tx_dial_err(int mode);
  *  the FT4 one channel 2 (fpga_track.c). NULL, or why not (no such track, the wrong type). */
 uint16_t ft8_tx_track(int mode);
 const char *ft8_tx_set_track(int mode, uint16_t id);
+/** A QSO's own track (ft8_auto.c: the track its CQ was heard on; 0: none), not saved: while set,
+ *  ft8_tx_track() returns it (so it takes the mode's channel, and the QSO keys on its dial).
+ *  GET /ft8/tx: "qso_track". */
+void ft8_tx_set_qso_track(int mode, uint16_t id);
+uint16_t ft8_tx_qso_track(int mode);

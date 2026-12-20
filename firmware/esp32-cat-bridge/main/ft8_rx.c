@@ -217,6 +217,9 @@ void ft8_rx_add_window_cb(ft8_rx_window_cb_t cb) {
     for (int i = 0; i < WINDOW_CBS; i++)
         if (!s_window_cb[i]) { s_window_cb[i] = cb; return; }
 }
+static void (*s_extra_cb)(const ft8_rx_extra_t *x);
+EXT_RAM_BSS_ATTR static ft8_rx_extra_t s_extra;   // the decoder task's, handed to s_extra_cb
+void ft8_rx_set_extra_cb(void (*cb)(const ft8_rx_extra_t *x)) { s_extra_cb = cb; }
 static void call_window_cbs(const ft8_rx_window_t *w) {
     for (int i = 0; i < WINDOW_CBS && s_window_cb[i]; i++) s_window_cb[i](w);
 }
@@ -873,6 +876,19 @@ static void decode_extra(int64_t win_ms) {
         xSemaphoreGive(s_lock);
         for (int i = 0; i < n; i++)   // the quick decode only: no hint matches here
             psk_report_offer(ch, s_mem->new_msgs[i].text, s_mem->new_msgs[i].hz, s_mem->new_msgs[i].snr, win_ms / 1000);
+        if (s_extra_cb) {
+            s_extra.utc_s = win_ms / 1000;
+            s_extra.ch = ch;
+            s_extra.track = ch < 4 ? trk[ch] : 0;
+            s_extra.dial = dial;
+            s_extra.n = n < FT8_RX_CB_MSGS ? n : FT8_RX_CB_MSGS;
+            for (int i = 0; i < s_extra.n; i++) {
+                strlcpy(s_extra.msgs[i].text, s_mem->new_msgs[i].text, sizeof(s_extra.msgs[i].text));
+                s_extra.msgs[i].hz = s_mem->new_msgs[i].hz;
+                s_extra.msgs[i].snr = s_mem->new_msgs[i].snr;
+            }
+            s_extra_cb(&s_extra);
+        }
         ESP_LOGI(TAG, "FT8 channel %d %lld: %d of %d candidates, %.0f ms", ch + 1, (long long)(win_ms / 1000), n,
                  w.candidates, w.find_ms + w.ldpc_ms);
     }

@@ -472,12 +472,27 @@ uint32_t ft8_tx_rx_dial(void) {
 // track's channel (2 or 3). A channel on a usual dial (7.074, 21.074; FT4 7.0475, 21.140) first.
 // The decodes' audio Hz count from that dial, so an answer goes out where its call was heard.
 static volatile uint16_t s_tx_trk[2];   // the TX track per mode, 0: none chosen
+static volatile uint16_t s_qso_trk[2];  // a QSO's own track (its CQ heard there), before the TX track
 
-uint16_t ft8_tx_track(int mode) {
+static uint16_t saved_track(int mode) {
     uint16_t id = s_tx_trk[mode == FT8_TX_FT4];
     track_t t;
     return id && tracks_find(id, &t) ? id : 0;   // a deleted track: none
 }
+
+uint16_t ft8_tx_track(int mode) {
+    uint16_t q = s_qso_trk[mode == FT8_TX_FT4];
+    track_t t;
+    if (q && tracks_find(q, &t) && !strcmp(t.type, mode == FT8_TX_FT4 ? "ft4" : "ft8")) return q;
+    return saved_track(mode);
+}
+
+void ft8_tx_set_qso_track(int mode, uint16_t id) {
+    if (s_qso_trk[mode == FT8_TX_FT4] == id) return;
+    s_qso_trk[mode == FT8_TX_FT4] = id;
+    ESP_LOGI(TAG, "%s QSO track: %u", MODES[mode == FT8_TX_FT4].name, id);
+}
+uint16_t ft8_tx_qso_track(int mode) { return s_qso_trk[mode == FT8_TX_FT4]; }
 
 const char *ft8_tx_set_track(int mode, uint16_t id) {
     track_t t;
@@ -786,8 +801,13 @@ static esp_err_t tx_get(httpd_req_t *req) {
     char b[1100];
     bridge_state_t bs;
     bridge_state_get(&bs);
-    uint16_t trk[2]; uint32_t tdial[2]; const char *terr[2];   // the TX tracks (outside s_lock: other modules' locks)
-    for (int m = 0; m < 2; m++) { trk[m] = ft8_tx_track(m); tdial[m] = ft8_tx_dial_for(m); terr[m] = ft8_tx_dial_err(m); }
+    uint16_t trk[2], qtrk[2]; uint32_t tdial[2]; const char *terr[2];   // the TX tracks (outside s_lock: other modules' locks)
+    for (int m = 0; m < 2; m++) {
+        trk[m] = saved_track(m);
+        qtrk[m] = ft8_tx_track(m) != trk[m] ? ft8_tx_track(m) : 0;
+        tdial[m] = ft8_tx_dial_for(m);
+        terr[m] = ft8_tx_dial_err(m);
+    }
     xSemaphoreTake(s_lock, portMAX_DELAY);
     int n = snprintf(b, sizeof(b),
         "{\"state\":\"%s\",\"error\":\"%s\",\"call\":\"%s\",\"grid\":\"%s\",\"msg\":\"%s\",\"hz\":%d,\"dry\":%s,\"by\":\"%s\",\"mode\":\"%s\","
@@ -804,8 +824,8 @@ static esp_err_t tx_get(httpd_req_t *req) {
     n += snprintf(b + n, sizeof(b) - n, "\"on_air_blocked\":%s,\"tx_dial_hz\":%lu,\"split\":%s,", s_no_audio_block ? "true" : "false",
                   (unsigned long)s_tx_dial, s_split ? "true" : "false");
     for (int m = 0; m < 2; m++)
-        n += snprintf(b + n, sizeof(b) - n, "\"%s\":{\"track\":%u,\"dial_hz\":%lu,\"error\":\"%s\"},", m ? "tx_ft4" : "tx_ft8",
-                      trk[m], (unsigned long)tdial[m], terr[m] ? terr[m] : "");
+        n += snprintf(b + n, sizeof(b) - n, "\"%s\":{\"track\":%u,\"qso_track\":%u,\"dial_hz\":%lu,\"error\":\"%s\"},",
+                      m ? "tx_ft4" : "tx_ft8", trk[m], qtrk[m], (unsigned long)tdial[m], terr[m] ? terr[m] : "");
     n += snprintf(b + n, sizeof(b) - n, "\"radio\":{\"vfo_hz\":%lu,\"mode\":%d,\"keyed\":%s,\"diag\":%d}}",
                   (unsigned long)bs.last_vfo_hz, atomic_load(&s_radio_mode), atomic_load(&s_radio_tx) ? "true" : "false",
                   atomic_load(&s_radio_diag));
@@ -1037,6 +1057,20 @@ const char *ft8_tx_update(int hz, int dry) {
     xSemaphoreGive(s_pool_mu);
     if (!why) ESP_LOGI(TAG, "\"%s\" now at %d Hz%s", s_msg, s_hz, s_dry ? " (dry)" : "");
     return why;
+}
+
+bool ft8_tx_cancel_cq(void) {
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    // not keyed yet: transmit() checks the stop up to the window's start, then fails unkeyed (the dial back)
+    bool cq = (s_state == TX_SCHEDULED || s_state == TX_KEYING) && !s_manage_diag && !strncmp(s_msg, "CQ ", 3) &&
+              utc_ms() < s_window_ms - 100;
+    if (cq) atomic_store(&s_stop, true);
+    xSemaphoreGive(s_lock);
+    if (!cq) return false;
+    for (int t = 0; t < 800 && ft8_tx_busy(); t += 20) vTaskDelay(pdMS_TO_TICKS(20));
+    if (ft8_tx_busy()) return false;
+    ESP_LOGI(TAG, "the waiting CQ cancelled: an answer goes instead");
+    return true;
 }
 
 void ft8_tx_stop(void) {

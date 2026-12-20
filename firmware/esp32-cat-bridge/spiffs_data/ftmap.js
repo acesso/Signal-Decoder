@@ -49,7 +49,7 @@ function ftContactsAdd(list) {
     c.srcs[r.src] = Math.max(c.srcs[r.src] || 0, r.utc);
     const g = gridOf(r.text);
     if (g) c.grid = g;
-    if (r.text.trim().startsWith('CQ ')) c.cq = true;
+    if (r.text.trim().startsWith('CQ ')) { c.cq = true; if (r.utc >= (c.cqAt || 0)) { c.cqAt = r.utc; c.cqSrc = r.src; } }
     changed = true;
   }
   if (changed) { ctDirty = true; ftContactsShow(); }
@@ -169,7 +169,8 @@ function renderCards() {
     const marks = [c.mine ? '<span class="mymark" title="What this station sent">MY TX</span>' : '',
       c.cq && !c.mine ? '<span class="cqmark" title="Called CQ">CQ</span>' : '',
       pskCalls.has(c.call) ? '<span class="pskmark" title="Spotted to PSK Reporter">PSK</span>' : '',
-      workedCalls.has(c.call) ? '<span class="wkd" title="In the bridge\'s QSO log">QSO</span>' : ''].join('');
+      workedCalls.has(c.call) ? '<span class="wkd" title="In the bridge\'s QSO log">QSO</span>' : '',
+      listening.has(c.call) ? `<span class="lsnmark" title="${esc(listenTitle(listening.get(c.call)))}">LISTEN</span>` : ''].join('');
     const srcs = Object.keys(c.srcs).sort((a, b) => c.srcs[b] - c.srcs[a])
       .map((s) => `<span style="--c:${srcColor(s)}">${esc(srcName(s))}</span>`).join('');
     const last = c.msgs[c.msgs.length - 1];
@@ -177,7 +178,7 @@ function renderCards() {
     if (c.call === ctSel) {
       more = '<table>' + msgGroups(c.msgs).map((g) => { const m = g[0]; return `<tr${g.length > 1 ? ` title="${esc(groupTitle(g))}"` : ''}><td>${hms(m.utc * 1000)}${g.length > 1 ? ` <span class="rep">×${g.length}</span>` : ''}</td><td class="num">${m.snr === undefined ? '' : signed(m.snr, 0)}</td>` +
         `<td class="num">${m.hz}</td><td class="trk">${m.tx ? `<span class="tag" title="${m.dry ? 'Dry run: no RF' : 'Sent on air'}">${m.dry ? 'DRY' : 'TX'}</span>` : `<span style="--c:${srcColor(m.src)}">${esc(srcName(m.src))}</span>`}</td><td class="msg">${colorMessage(m.text)}</td></tr>`; }).join('') + '</table>' +
-        `<div class="cc-act"><button type="button" data-act="msgs">Its messages</button>` +
+        `<div class="cc-act"><button type="button" data-act="msgs">Its messages</button>${c.mine ? '' : listenCtl(c)}` +
         `<a href="https://www.qrz.com/db/${encodeURIComponent(c.call)}" target="_blank" rel="noopener">QRZ ↗</a>` +
         `<a href="https://pskreporter.info/pskmap.html?preset&callsign=${encodeURIComponent(c.call)}&timerange=3600" target="_blank" rel="noopener">PSK Reporter ↗</a></div>`;
     }
@@ -193,6 +194,29 @@ function renderCards() {
   const el = $('ct-cards');
   el.innerHTML = html || `<div class="empty">${contacts.size ? 'None in this time or filter.' : 'No stations heard yet: they collect while this page is open.'}</div>`;
 }
+
+// Listening for a contact's next CQ (the automation answers it at once, on the track it calls on):
+// on any track, or one it was heard on; by default the track of its last CQ
+const listenPick = new Map();   // call -> the track picked in its card ('0': any)
+function listenTitle(l) {
+  const t = l.track && trackList.find((x) => x.id === l.track);
+  return `Its next CQ ${l.track ? `on ${t ? t.title : 'track ' + l.track}` : 'on any track'} is answered at once, on the track it calls on (listening ${ctAgo(l.since_s)})`;
+}
+function listenCtl(c) {
+  if (listening.has(c.call))
+    return `<button type="button" data-act="unlisten" class="lsn on" title="${esc(listenTitle(listening.get(c.call)))}">Listening… stop</button>`;
+  const trks = Object.keys(c.srcs || {}).filter((s) => s[0] === 't').map((s) => trackList.find((x) => `t${x.id}` === s))
+    .filter((t) => t && (t.type === 'ft8' || t.type === 'ft4'));
+  const def = listenPick.get(c.call) ?? (c.cqSrc && c.cqSrc[0] === 't' && trks.some((t) => `t${t.id}` === c.cqSrc) ? c.cqSrc.slice(1) : '0');
+  const sel = trks.length ? `<select class="lsn-trk" data-call="${esc(c.call)}" title="Where its CQ is listened for">` +
+    `<option value="0"${def === '0' ? ' selected' : ''}>any track</option>` +
+    trks.map((t) => `<option value="${t.id}"${String(t.id) === def ? ' selected' : ''}>${esc(t.title)}</option>`).join('') + '</select>' : '';
+  return `<button type="button" data-act="listen" class="lsn" title="${auOn ? 'Answer its next CQ at once (the slot right after it), on the track it calls on: automation carries the QSO through' : 'Needs automation on: it answers the CQ'}"${auOn ? '' : ' disabled'}>Listen for CQ</button>${sel}`;
+}
+$('ct-cards').addEventListener('change', (e) => {
+  const s = e.target.closest('select.lsn-trk');
+  if (s) listenPick.set(s.dataset.call, s.value);
+});
 
 // A card's messages, newest first, consecutive repeats together (a step sent again, a CQ called
 // again): the same text, kind (TX, dry, heard) and source, at about the same audio Hz.
@@ -236,7 +260,14 @@ $('ct-cards').addEventListener('click', (e) => {
   const card = e.target.closest('.cc');
   if (!card) return;
   if (e.target.closest('a')) return;
+  if (e.target.closest('select')) return;
   const b = e.target.closest('button[data-act]');
+  if (b && b.dataset.act === 'listen') {
+    const sel = card.querySelector('select.lsn-trk');
+    listenFor(card.dataset.call, sel ? Number(sel.value) : 0);
+    return;
+  }
+  if (b && b.dataset.act === 'unlisten') { listenFor(card.dataset.call, -1); return; }
   if (b) {
     $('filter').value = card.dataset.call;
     showMessages();

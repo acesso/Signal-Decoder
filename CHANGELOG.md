@@ -14,6 +14,15 @@ them into a version section when cutting a release.
 
 ### Added
 
+- Bridge (S3): listen for a contact's next CQ. The contact card on /ft8 has
+  **Listen for CQ** (any track, or one it was heard on; its last CQ's by
+  default): the automation answers that CQ at once, in the slot right
+  after it, on the track it called on, its own waiting CQ giving way;
+  during a QSO it goes first in line. The reply is encoded into a TX slot
+  as soon as it listens. Answers by hand (↩) and the queue also go out on
+  the track the CQ was heard on now, FT8 tracks past channel 1 included:
+  the QSO's track takes the mode's channel while it runs.
+
 - Bridge (S3): ADIF export since the last export. `/ft8`'s Log card has
   "Export ADIF since", filled in with the time of the last export (any time
   can be picked), an Export and an All button, and says how many QSOs are

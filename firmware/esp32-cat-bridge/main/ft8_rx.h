@@ -110,6 +110,18 @@ typedef void (*ft8_rx_window_cb_t)(const ft8_rx_window_t *w);
  *  messages only the deep decoder found. */
 void ft8_rx_add_window_cb(ft8_rx_window_cb_t cb);   // up to 3, before the receiver starts
 
+/** The other FT8 channels' quick decodes (past the first: a track's dial each), as each is decoded,
+ *  after the first channel's: ch 0-based (1, 2...), its track (tracks.h id, 0: none) and dial. */
+typedef struct {
+    int64_t utc_s;
+    int ch;
+    uint16_t track;
+    uint32_t dial;
+    int n;
+    struct { char text[36]; float hz; int snr; } msgs[FT8_RX_CB_MSGS];
+} ft8_rx_extra_t;
+void ft8_rx_set_extra_cb(void (*cb)(const ft8_rx_extra_t *x));   // one, from the decoder task
+
 /** UTC start of the newest window with any decode, 0 when none of the last 80. */
 int64_t ft8_rx_last_decoded_utc_s(void);
 
