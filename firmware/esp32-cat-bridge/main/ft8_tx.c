@@ -646,11 +646,9 @@ static void service_cleanup(void) {
     if (atomic_load(&s_radio_mode) != 2) { cat("MD2;"); wait_int(&s_radio_mode, 2, 800, "MD;"); }
 }
 
-// A carrier frequency for TUNE or voice: in the band (40 m or 15 m) and within the I/Q span of the
-// receive dial (the radio's LPF the same, the signal on the waterfall). NULL, or why not.
+// A carrier frequency for TUNE or voice: any frequency within the I/Q span of the receive dial (the
+// split hop's reach: the signal on the waterfall). NULL, or why not.
 static const char *in_reach(uint32_t rf) {
-    bool band = (rf >= 7000000 && rf <= 7300000) || (rf >= 21000000 && rf <= 21450000);
-    if (!band) return "only on 40 m (7.000-7.300) or 15 m (21.000-21.450)";
     int64_t d = (int64_t)rf - ft8_tx_rx_dial();
     if (!ft8_tx_rx_dial() || d < -SPLIT_REACH_HZ || d > SPLIT_REACH_HZ) return "more than 48 kHz from the receive dial";
     return NULL;

@@ -19,8 +19,9 @@ them into a version section when cutting a release.
   receive dial, or split on the FPGA channel its mode decodes on, wherever
   that sits. The "nothing decoded in 10 minutes" refusal and the
   automation's quiet-band waits (FT8 with the schedule on, FT4 always) are
-  gone too: a CQ goes out on a silent band. The 7 s gap between RF
-  transmissions stays.
+  gone too: a CQ goes out on a silent band. TUNE and voice by hand
+  likewise take any frequency (they were held to 40 m and 15 m). The 7 s
+  gap between RF transmissions and the 48 kHz split reach stay.
 - Bridge (S3): each `/iq-passband` client has its own passband (two at most),
   with its own centre, rate and gain, set by a text message on its socket.
   Two `/band` pages listen to two signals; before, the S3 had one passband
