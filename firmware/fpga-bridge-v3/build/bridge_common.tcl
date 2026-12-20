@@ -69,6 +69,10 @@ set_option -use_sspi_as_gpio 1
 # The MSPI pins (the configuration flash) become user IO once the design runs:
 # flash_spi writes new bitstreams into the flash (POST /fpga-ota).
 set_option -use_mspi_as_gpio 1
+# DONE (C13) and READY (A13) carry the Dock's LED0/LED1: they show the configuration, then are user IO
+# for the LED wave (led_wave, design 0.31).
+set_option -use_done_as_gpio 1
+set_option -use_ready_as_gpio 1
 # RECONFIG_N (B10) stays a configuration pin: as a GPIO (designs 0.20-0.21) a pulse from the design
 # did not reload the chip, and the Dock's KEY4 stopped reloading it too.
 # The router's timing-driven option: with every block RAM used, the default

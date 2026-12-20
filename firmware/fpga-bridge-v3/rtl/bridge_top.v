@@ -6,8 +6,8 @@
 //   this pass-through.
 // - The same stream is received (i2s_rx): frame count, frames per second
 //   and the last left/right sample are readable over SPI (PMOD1).
-// - LED2-LED5 (N16, N14, L14, L16): a wave the S3 asks for (0.30, led_wave.v: transmitting, decoding).
-//   LED0/LED1 (C13/A13) are the DONE/READY pins and are left alone.
+// - LED0-LED5 (C13, A13, N16, N14, L14, L16): a wave the S3 asks for (0.30, led_wave.v: transmitting, decoding).
+//   LED0/LED1 sit on DONE/READY: the configuration, then user IO (0.31).
 // - PMOD0 T9 drives the Dock's WS2812: held low.
 // - No SD recorder (dropped in 0.8: a card, if any, will sit on the S3's
 //   board; rtl/sd_rec.v and its bench stay for later).
@@ -90,6 +90,8 @@ module bridge_top #(
     input  wire spi_cs_n,       // M15
     output wire spi_miso,       // J16
     // Dock LEDs (active low: the LED's anode is on 3V3)
+    output wire led0_n,         // C13 (DONE until the design runs)
+    output wire led1_n,         // A13 (READY until the design runs)
     output wire led2_n,         // N16
     output wire led3_n,         // N14
     output wire led4_n,         // L14
@@ -631,6 +633,6 @@ module bridge_top #(
 
     assign ws2812 = 1'b0;
     // the LED row: the S3's CONTROL bits 3:2 (0.30): off, transmitting, the quick decode, the deep pass
-    led_wave u_leds (.clk(clk), .mode(control[3:2]), .led_n({led5_n, led4_n, led3_n, led2_n}));
+    led_wave u_leds (.clk(clk), .mode(control[3:2]), .led_n({led5_n, led4_n, led3_n, led2_n, led1_n, led0_n}));
 endmodule
 `default_nettype wire

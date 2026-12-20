@@ -36,7 +36,8 @@ silkscreen (PMOD0 P9), as in the wiring files.
 | `bridge` 0.26 | 0.23 with the monitor's common-mode canceller (`mon_cmc`, CONTROL bit 1, CAPS bit 7): per bin pair, the part of X(k) locked to its mirror X(-k) (a line made after the radio's mixer, the same on I and Q) learnt as an angle and a level ratio (medians, 2048 x 18 RAM) and scaled down; a CORDIC and shifts, ~131 clocks a bin; the FT8 engines' timing lines in their own file (`cst/bridge_ldpc.sdc`) | `tb_cmc` (a locked pair 51 dB down to the noise, a one-sided station unchanged, bin 0 exact), `tb_mon`, `tb_bridge`: pass; on air (7069 kHz, the radio's own noise gone that evening): the floor ~1 dB lower, stations kept | 74 % logic (65 % before), 95 % CLS, 45 of 46 block RAMs; 108 MHz and 99.56 MHz met (110.2, 99.88); the first build, with barrel shifts and three magnitude units, reached 78 % and missed both clocks |
 | `ft8` 0.28 | the FT8 channels' samples in the DDR3 (`ch_store`, in groups of 8 instants, 2^18 instants a channel) in place of the per-channel rings; `ft8_multi`'s FFT reads its windows back through `ch_win`, the store's client port shared by `ch_arb`; the LDPC engine's edge memories and the OSD engine's tables in block RAM; one SDC per design | `tb_ft8m` (3 channels, 5 hops, bit for bit), `tb_ldpc`, `tb_osd`, `tb_bridge`: pass; on air: 187 rows a window on all three channels, none lost | 63 % logic; 108 MHz met (110) |
 | `ft8` 0.29 | the deep decoder's demodulator (`ft8_demod`, `dm_link`, below "The deep decoder's demodulator") on the store's port with `ch_win`; a DDR3 reader for the S3 (TRK_ADDR 0x8B-0x8C); `ch_store`'s reads as commands of 2^k beats inside a DDR3 page (below, "DDR3"); the store's and arbiters' state at TRK_ADDR 0x8E (12 bytes, debugging) | `tb_demod` (6 recorded candidates bit for bit against the model, the DSPs on Gowin's own model of them, the DDR3 model's pages and command rules checked), `tb_bridge`: pass; on air: the window's 2,552 downsampled samples equal the model's from the same DDR3 samples, and the deep decoder's first pass decodes through it (6 messages on a window the PC model also decodes 6 on) | 79 % logic, 93 % CLS, 46 of 46 block RAMs, every DSP; 108 MHz and 99.56 MHz missed by 0.28 and 1.03 ns at worst (105.9, 98.2 MHz), working on the board |
-| `ft8` 0.30 | 0.29 with the Dock's LED2-LED5 as a wave (`led_wave`, CONTROL bits 3:2 from the S3: TX, quick decode, deep pass on the FPGA) in place of the I2S blink and the PLL light | `tb_led` (each mode lights every LED, the rates in order, off again), `tb_bridge`: pass | 51 % logic, 75 % CLS, 43 of 46 block RAMs; 108 MHz missed by 0.90 ns at worst, all in `osd_eng` (the LEDs' paths registered in three stages), the DDR3's clock met |
+| `ft8` 0.30 | 0.29 with the Dock's LED2-LED5 as a wave (`led_wave`, CONTROL bits 3:2 from the S3: TX, quick decode, deep pass on the FPGA) in place of the I2S blink and the PLL light | `tb_led` (each mode lights every LED, the rates in order, off again), `tb_bridge`: pass | 51 % logic, 75 % CLS, 43 of 46 block RAMs; 108 MHz missed by 0.90 ns at worst, all in `osd_eng` (the LEDs' paths registered in three stages), the DDR3's clock met; on the board after a KEY4 reload: DDR3 not calibrated |
+| `ft8` 0.31 | 0.30 with all six LEDs in the wave: LED0/LED1 on DONE/READY as user IO (`use_done_as_gpio`, `use_ready_as_gpio`) | `tb_led` (six LEDs), `tb_bridge`: pass; on the board the wave runs | 52 % logic, 75 % CLS, 43 of 46 block RAMs; every clock met (108 MHz +0.30 ns); after a KEY4 reload DDR3 not calibrated (0.29 was, before the reloads) |
 
 Status (2026-12-05): `bridge` 0.10 runs on the board, written to its flash
 through the S3 (`POST /fpga-ota`, below, "Updates over the link"); its DDR3
@@ -514,7 +515,8 @@ reload (its layout registers back at 0) the S3 writes everything again.
 
 ## LEDs and the Dock's own pins
 
-- LED2-LED5 (N16, N14, L14, L16, in a row) are a wave (`led_wave`, 0.30),
+- LED0-LED5 (C13, A13, N16, N14, L14, L16, in a row) are a wave (`led_wave`;
+  0.30 LED2-LED5, 0.31 all six),
   its mode from the S3 in CONTROL bits 3:2: off when idle; while the radio
   is keyed, a bright wave rolls along the row twice a second; during a quick
   decode (FT8 or FT4) a dot sweeps to and fro five times a second; during a
@@ -523,7 +525,9 @@ reload (its layout registers back at 0) the S3 writes everything again.
   (TX, then quick, then deep) on its status LED's 50 ms tick and writes
   CONTROL only when it changes. Before 0.30 LED2 blinked with the I2S
   frames and LED3 showed the PLL lock. The Dock's LEDs are active low.
-- LED0/LED1 (C13/A13) are the DONE and READY pins and are left alone.
+- LED0/LED1 (C13/A13) sit on the DONE and READY pins: they show the
+  configuration until the design runs, then the builds make them user IO
+  (`use_done_as_gpio`, `use_ready_as_gpio`, 0.31).
 - PMOD0 T9 drives the Dock's WS2812 RGB LED and is held low.
 - T9 and P9 are also the FPGA's slave-SPI configuration pins (DIN, DOUT).
   The board boots from its own flash, so the builds free them as GPIO

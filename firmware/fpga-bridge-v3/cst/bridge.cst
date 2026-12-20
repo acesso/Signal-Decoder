@@ -41,6 +41,10 @@ IO_LOC "spi_miso" J16;
 IO_PORT "spi_miso" IO_TYPE=LVCMOS33 DRIVE=8;
 
 // Dock LEDs (active low)
+IO_LOC "led0_n" C13;
+IO_PORT "led0_n" IO_TYPE=LVCMOS33 DRIVE=8;
+IO_LOC "led1_n" A13;
+IO_PORT "led1_n" IO_TYPE=LVCMOS33 DRIVE=8;
 IO_LOC "led2_n" N16;
 IO_PORT "led2_n" IO_TYPE=LVCMOS33 DRIVE=8;
 IO_LOC "led3_n" N14;
