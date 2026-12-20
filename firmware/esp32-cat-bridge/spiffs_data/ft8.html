@@ -123,9 +123,26 @@ td.trk { padding-right: 2px; }
 tr.own td.msg { font-style: italic; }
 button.answer { font-size: 12px; line-height: 1; padding: 1px 6px; margin-left: 6px; color: var(--cq); border-color: var(--cq); background: transparent; }
 button.answer:hover { background: var(--cq); color: var(--card); }
-.qitem { white-space: nowrap; margin-right: 8px; }
-.qitem.qbusy { opacity: .6; }
+.qhead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.qhead b { color: var(--fg); }
+.qslots { display: inline-flex; gap: 3px; }
+.qslots i { width: 9px; height: 9px; border-radius: 2px; border: 1px solid var(--border); background: var(--bg); }
+.qslots i.on { background: var(--mark); border-color: var(--mark); }
+.qn { font-variant-numeric: tabular-nums; color: var(--fg); font-weight: 600; }
+.qhint { color: var(--muted); font-size: 12px; }
+.qclear { margin-left: auto; }
+.qlist { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.qitem { display: flex; align-items: center; gap: 8px; background: var(--card); border: 1px solid var(--border); border-radius: 6px; padding: 4px 6px 4px 4px; min-width: 150px; }
+.qitem.qnext { border-color: var(--mark); box-shadow: inset 3px 0 0 var(--mark); }
+.qitem.qbusy { opacity: .6; border-style: dashed; }
+.qpos { width: 20px; height: 20px; border-radius: 50%; background: var(--bg); color: var(--fg2); font-size: 11px; font-weight: 600; display: flex; align-items: center; justify-content: center; flex: none; }
+.qnext .qpos { background: var(--mark); color: var(--card); }
+.qmain { display: flex; flex-direction: column; line-height: 1.25; }
+.qcall { font-weight: 600; color: var(--fg); }
+.qsub { font-size: 11px; color: var(--fg2); font-variant-numeric: tabular-nums; }
+.qsub .tag { margin-right: 4px; }
 .qx { padding: 0 5px; font-size: 11px; line-height: 1.4; }
+.qitem .qx { margin-left: auto; }
 .tag { font-size: 11px; font-weight: 600; color: var(--mark); border: 1px solid currentColor; border-radius: 4px; padding: 0 4px; margin-right: 6px; font-style: normal; }
 .tx { margin-bottom: 12px; }
 .tx .row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-bottom: 8px; }

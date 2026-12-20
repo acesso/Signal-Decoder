@@ -26,6 +26,11 @@ void fpga_ft8_start(void);
 // the full-span monitor's common-mode canceller (CONTROL bit 1, design 0.26): on/off, saved
 void fpga_ft8_set_cmc(bool on);
 bool fpga_ft8_cmc(void);
+/** The Dock LED wave (design 0.30, CONTROL bits 3:2): a decode starts (delta +1) or ends (-1);
+ *  what 0 is a quick decode, 1 a deep pass that runs on the FPGA. */
+void fpga_ft8_leds_busy(int what, int delta);
+/** Picks the wave (TX first, then quick, then deep) and writes it when it changes; led_status's tick. */
+void fpga_ft8_leds_update(bool keyed);
 /** The FPGA answers and has the FT8 channel (design version 0.4 or later). */
 bool fpga_ft8_active(void);
 /** The FT8 dial above the VFO now, Hz: dial_offset_hz, or with the lock on, whatever keeps

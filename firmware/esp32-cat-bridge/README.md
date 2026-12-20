@@ -132,6 +132,13 @@ One onboard LED (GPIO22) shows, in priority order (highest wins):
 | Wi-Fi connecting | Blinks (~400ms) — joining, not stuck yet                                     |
 | Normal           | Pulses dim-to-bright-to-dim (2s, floors at ~17% not 0%) — "still alive"       |
 
+With the FPGA's ft8 design 0.30 or later, the Tang Dock's four free LEDs
+(LED2-LED5) also show what the bridge does: a wave rolling along them while
+the radio is keyed, a dot sweeping fast during a quick decode (FT8 or FT4),
+and the same dot slowly during a deep pass that runs on the FPGA's engines.
+They are off otherwise. The S3 sets the mode (`fpga_ft8_leds_update`, from
+`led_status`).
+
 The 2s pulse is a permanent "still alive" base layer, present whether or
 not CAT is linked. This board originally had two status LEDs (GPIO22 +
 GPIO19), one per audio direction, with real audio level riding on top of

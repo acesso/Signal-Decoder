@@ -16,6 +16,7 @@
 #include "esp_timer.h"
 #include "fpga_demod.h"
 #include "fpga_ft8.h"
+#include "fpga_ldpc.h"
 #include "fpga_track.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
@@ -138,7 +139,14 @@ static void yield(void) {
     s_last_yield = esp_timer_get_time();
 }
 
-typedef struct { int ch; int64_t start_ms; uint32_t dial; uint16_t track; int cands; bool deep; const ft4d_stats_t *st; } slot_ctx_t;
+typedef struct { int ch; int64_t start_ms; uint32_t dial; uint16_t track; int cands; bool deep; const ft4d_stats_t *st;
+                 int led; } slot_ctx_t;   // led: the FPGA's LED wave marked 0 for the quick decode, 1 the deep pass, -1 none
+
+static void led_mark(slot_ctx_t *c, int what) {
+    if (c->led >= 0) fpga_ft8_leds_busy(c->led, -1);
+    c->led = what;
+    if (what >= 0) fpga_ft8_leds_busy(what, 1);
+}
 
 // the results into the channel's newest slot (a new one on the quick decode, replaced by the final)
 static _Atomic int64_t s_last_decoded_s;
@@ -198,6 +206,7 @@ static void publish(const slot_ctx_t *c, const ft4d_result_t *res, int n, bool p
 static void on_quick(const ft4d_result_t *res, int n, void *arg) {
     slot_ctx_t *c = arg;
     c->cands = c->st->cands;                 // (the search is done by now)
+    led_mark(c, c->deep && fpga_ldpc_present() && fpga_ldpc_use() ? 1 : -1);   // the deep pass: on the FPGA's engines?
     if (c->deep) publish(c, res, n, true, true);
 }
 
@@ -260,8 +269,10 @@ static void decode_slot(int ch, uint16_t track, uint32_t dial, int64_t start_ms)
     ft4d_now_us = now_us;
     ft4d_yield = yield;
     ft4d_stats_t st;
-    slot_ctx_t c = { .ch = ch, .start_ms = start_ms, .dial = dial, .track = track, .deep = cfg.deep, .st = &st };
+    slot_ctx_t c = { .ch = ch, .start_ms = start_ms, .dial = dial, .track = track, .deep = cfg.deep, .st = &st, .led = -1 };
+    led_mark(&c, 0);
     int n = ft4d_decode(&iq, &wf, &cfg, s_m->res, MAX_RES, &st, on_quick, &c);
+    led_mark(&c, -1);
     ft4d_wf_free(&wf);
     ft4d_release();
     ft8_rx_big_give();

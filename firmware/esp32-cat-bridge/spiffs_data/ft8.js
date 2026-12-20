@@ -713,15 +713,23 @@ function showAuto(a) {
 
 // The answer queue: the CQs picked while something ran, in order, each with its ×
 function showQueue(a) {
-  const el = $('au-queue'), q = a.on && Array.isArray(a.queue) ? a.queue : [];
+  const el = $('au-queue'), q = a.on && Array.isArray(a.queue) ? a.queue : [], max = a.queue_max || 8;
   queued = new Set(q.map((e) => `${e.mode}:${e.call}`));
   el.hidden = !a.on;   // shown while automation runs, empty or not
-  if (!q.length) { el.innerHTML = `Queue: empty (0/${a.queue_max || 8}): a ↩ on a CQ while a QSO runs waits here`; return; }
-  el.innerHTML = `Queue (${q.length}/${a.queue_max || 8}, answered in order, no CQ meanwhile): ` + q.map((e, i) =>
-    `<span class="qitem${e.busy ? ' qbusy' : ''}" title="${e.busy ? 'heard working someone since its CQ: after the others' : `its CQ heard ${e.heard_s} s ago`}">` +
-    `${i + 1}. ${callHtml(e.call)} <span class="tag">${esc(e.mode)}</span>${e.grid ? ' ' + esc(e.grid) : ''} ${signed(e.snr, 0)}` +
-    ` <button type="button" class="qx" data-call="${esc(e.call)}" title="Out of the queue">×</button></span>`).join(' ') +
-    (q.length > 1 ? ` <button type="button" class="qx" data-call="*" title="Empty the queue">clear</button>` : '');
+  const slots = Array.from({ length: max }, (_, i) => `<i class="${i < q.length ? 'on' : ''}"></i>`).join('');
+  const next = q.findIndex((e) => !e.busy);   // the one answered when the station goes idle
+  const head = `<div class="qhead"><b>Answer queue</b> <span class="qslots" title="${q.length} of ${max} places taken">${slots}</span> ` +
+    `<span class="qn">${q.length}/${max}</span>` +
+    (q.length ? '<span class="qhint">answered in order as the station goes idle; no CQ meanwhile</span>'
+              : '<span class="qhint">empty: a ↩ on a CQ while a QSO runs waits here</span>') +
+    (q.length > 1 ? '<button type="button" class="qx qclear" data-call="*" title="Empty the queue">Clear all</button>' : '') + '</div>';
+  el.innerHTML = head + (q.length ? '<div class="qlist">' + q.map((e, i) =>
+    `<div class="qitem${e.busy ? ' qbusy' : ''}${i === next ? ' qnext' : ''}" title="${e.busy ? 'heard working someone since its CQ: after the others' : `its CQ heard ${e.heard_s} s ago`}">` +
+    `<span class="qpos">${i + 1}</span>` +
+    `<span class="qmain"><span class="qcall">${callHtml(e.call)}</span>` +
+    `<span class="qsub"><span class="tag">${esc(e.mode)}</span>${e.grid ? esc(e.grid) + ' · ' : ''}${signed(e.snr, 0)} dB · ` +
+    `${e.busy ? 'busy' : i === next ? 'next' : `${Math.round(e.heard_s || 0)} s ago`}</span></span>` +
+    `<button type="button" class="qx" data-call="${esc(e.call)}" title="Out of the queue">×</button></div>`).join('') + '</div>' : '');
 }
 let queued = new Set();
 $('au-queue').addEventListener('click', async (ev) => {

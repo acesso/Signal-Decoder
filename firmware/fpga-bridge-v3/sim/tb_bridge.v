@@ -42,7 +42,7 @@ module tb_bridge;
     end
 
     // ---- DUT ----
-    wire s3_bclk, s3_lrck, s3_data, ws2812, miso, led2_n, led3_n;
+    wire s3_bclk, s3_lrck, s3_data, ws2812, miso, led2_n, led3_n, led4_n, led5_n;
     reg sclk = 1'b0, mosi = 1'b0, cs_n = 1'b1;
     reg [3:0] key_n = 4'hF;
     wire f_cs_n, f_clk, f_mosi, f_miso;
@@ -50,7 +50,7 @@ module tb_bridge;
         .clk27(clk), .wm_bclk(bclk), .wm_lrck(lrck), .wm_data(data),
         .s3_bclk(s3_bclk), .s3_lrck(s3_lrck), .s3_data(s3_data), .ws2812(ws2812),
         .spi_sclk(sclk), .spi_mosi(mosi), .spi_cs_n(cs_n), .spi_miso(miso),
-        .led2_n(led2_n), .led3_n(led3_n), .key_n(key_n),
+        .led2_n(led2_n), .led3_n(led3_n), .led4_n(led4_n), .led5_n(led5_n), .key_n(key_n),
         .flash_cs_n(f_cs_n), .flash_clk(f_clk), .flash_mosi(f_mosi), .flash_miso(f_miso)
     );
     flash_model u_fm (.cs_n(f_cs_n), .sclk(f_clk), .mosi(f_mosi), .miso(f_miso));
@@ -138,7 +138,7 @@ module tb_bridge;
     initial begin
         $dumpfile("tb_bridge.vcd"); $dumpvars(0, tb_bridge);
         #2_500_000;   // 2.5 ms: about 240 frames, two "seconds"
-        rd(8'h00, 4, v);  check("ID and version", v[31:0], 32'h4233_001D);
+        rd(8'h00, 4, v);  check("ID and version", v[31:0], 32'h4233_001E);
         wr(8'h20, 8'h5A);
         rd(8'h20, 1, v);  check("scratch write/read", v[7:0], 8'h5A);
         rd(8'h08, 1, v);  check("status (bclk, frames, lock)", v[7:0], 8'h0B);

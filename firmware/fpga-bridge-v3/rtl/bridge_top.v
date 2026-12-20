@@ -6,7 +6,7 @@
 //   this pass-through.
 // - The same stream is received (i2s_rx): frame count, frames per second
 //   and the last left/right sample are readable over SPI (PMOD1).
-// - LED2 (N16) blinks while I2S frames arrive; LED3 (N14) shows the PLL lock.
+// - LED2-LED5 (N16, N14, L14, L16): a wave the S3 asks for (0.30, led_wave.v: transmitting, decoding).
 //   LED0/LED1 (C13/A13) are the DONE/READY pins and are left alone.
 // - PMOD0 T9 drives the Dock's WS2812: held low.
 // - No SD recorder (dropped in 0.8: a card, if any, will sit on the S3's
@@ -92,6 +92,8 @@ module bridge_top #(
     // Dock LEDs (active low: the LED's anode is on 3V3)
     output wire led2_n,         // N16
     output wire led3_n,         // N14
+    output wire led4_n,         // L14
+    output wire led5_n,         // L16
     // PMOD3: the station display (ST7789, write-only SPI)
     output wire lcd_sclk,       // B11
     output wire lcd_mosi,       // D11
@@ -134,7 +136,7 @@ module bridge_top #(
     sync3 #(.W(1), .INIT(1'b1)) u_sync_cs (.clk(clk), .d(spi_cs_n), .q(cs_n_s));
 
     /* verilator lint_off UNUSEDSIGNAL */
-    wire [7:0] control, scratch;          // scratch: link test only; control: bit 0 swaps I and Q (0.15), bit 1 the monitor's common-mode canceller (0.26), the rest reserved
+    wire [7:0] control, scratch;          // scratch: link test only; control: bit 0 swaps I and Q (0.15), bit 1 the monitor's common-mode canceller (0.26), bits 3:2 the LED row's wave (0.30: 0 off, 1 TX, 2 quick decode, 3 deep pass), the rest reserved
     /* verilator lint_on UNUSEDSIGNAL */
 
     // pass-through: all three lines take the same path, so their relative
@@ -167,17 +169,15 @@ module bridge_top #(
     reg [31:0] sec_cnt;
     reg [23:0] last_l, last_r;
     reg [15:0] bclk_seen;           // counts down after each bit clock edge
-    reg [23:0] blink;
     always @(posedge clk) begin
         if (rst) begin
             frames <= 32'd0; frame_rate <= 24'd0; rate_acc <= 24'd0; sec_cnt <= 32'd0;
-            last_l <= 24'd0; last_r <= 24'd0; bclk_seen <= 16'd0; blink <= 24'd0;
+            last_l <= 24'd0; last_r <= 24'd0; bclk_seen <= 16'd0;
         end else begin
             if (valid) begin
                 frames <= frames + 32'd1;
                 last_l <= left;
                 last_r <= right;
-                blink  <= blink + 24'd1;
             end
             if (sec_cnt == CLK_HZ - 1) begin
                 sec_cnt    <= 32'd0;
@@ -630,7 +630,7 @@ module bridge_top #(
     assign spi_miso = miso_r;
 
     assign ws2812 = 1'b0;
-    assign led2_n = ~(blink[15] & (frame_rate != 24'd0));   // ~1.5 Hz at 96 kHz
-    assign led3_n = ~lock;
+    // the LED row: the S3's CONTROL bits 3:2 (0.30): off, transmitting, the quick decode, the deep pass
+    led_wave u_leds (.clk(clk), .mode(control[3:2]), .led_n({led5_n, led4_n, led3_n, led2_n}));
 endmodule
 `default_nettype wire

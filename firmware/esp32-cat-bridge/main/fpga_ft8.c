@@ -149,7 +149,12 @@ static void set_ch(int c) {
     uint8_t b[6] = { (uint8_t)(0x80 | c << 4 | (x->on ? 1 : 0)), (uint8_t)s_ofs, inc >> 24, inc >> 16, inc >> 8, inc };
     fpga_link_write(R_CTRL, b, sizeof(b));
 }
-static void wr_control(void) { wr8(R_CONTROL, (s_iq_swap ? 0x01 : 0x00) | (s_cmc ? 0x02 : 0x00)); }
+// the Dock LED wave (CONTROL bits 3:2, design 0.30): 0 off, 1 TX, 2 a quick decode, 3 a deep pass
+static atomic_int s_led_mode;
+static atomic_int s_led_busy[2];        // decodes running now: [0] quick, [1] deep on the FPGA
+static void wr_control(void) {
+    wr8(R_CONTROL, (s_iq_swap ? 0x01 : 0x00) | (s_cmc ? 0x02 : 0x00) | (atomic_load(&s_led_mode) & 3) << 2);
+}
 
 // the sample queue flushed and on; its lost counter as the baseline
 static void iq_on(void) {
@@ -712,6 +717,14 @@ void fpga_ft8_set_cmc(bool on) {
     if (atomic_load(&s_active)) wr_control();
 }
 bool fpga_ft8_cmc(void) { return s_cmc; }
+
+void fpga_ft8_leds_busy(int what, int delta) {
+    if (what >= 0 && what < 2) atomic_fetch_add(&s_led_busy[what], delta);
+}
+void fpga_ft8_leds_update(bool keyed) {
+    int m = keyed ? 1 : atomic_load(&s_led_busy[0]) > 0 ? 2 : atomic_load(&s_led_busy[1]) > 0 ? 3 : 0;
+    if (atomic_exchange(&s_led_mode, m) != m && atomic_load(&s_active)) wr_control();
+}
 
 void fpga_ft8_start(void) {
     s_lock = xSemaphoreCreateMutex();

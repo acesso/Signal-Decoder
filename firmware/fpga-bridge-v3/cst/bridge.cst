@@ -45,6 +45,10 @@ IO_LOC "led2_n" N16;
 IO_PORT "led2_n" IO_TYPE=LVCMOS33 DRIVE=8;
 IO_LOC "led3_n" N14;
 IO_PORT "led3_n" IO_TYPE=LVCMOS33 DRIVE=8;
+IO_LOC "led4_n" L14;
+IO_PORT "led4_n" IO_TYPE=LVCMOS33 DRIVE=8;
+IO_LOC "led5_n" L16;
+IO_PORT "led5_n" IO_TYPE=LVCMOS33 DRIVE=8;
 
 // PMOD3, the station display (ST7789 module, write-only SPI)
 IO_LOC "lcd_sclk" B11;

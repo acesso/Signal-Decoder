@@ -10,6 +10,9 @@
 #if CONFIG_BRIDGE_BOARD_S3
 #include "led_strip.h"
 #include "ft8_tx.h"
+#if CONFIG_BRIDGE_BOARD_S3
+#include "fpga_ft8.h"
+#endif
 #endif
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -106,6 +109,9 @@ static void led_task(void *arg) {
     uint32_t tick = 0;
     for (;;) {
         tick++;
+#if CONFIG_BRIDGE_BOARD_S3
+        fpga_ft8_leds_update(ft8_tx_radio_keyed());   // the FPGA's Dock LED wave
+#endif
 
         if (!atomic_load(&s_leds_enabled)) {
             // Force the channel fully off (not just "skip the update") —

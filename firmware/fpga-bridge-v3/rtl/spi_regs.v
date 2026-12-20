@@ -200,7 +200,7 @@ module spi_regs (
     output reg  [7:0]  fl_wd
 );
     localparam [7:0] ID0 = 8'h42, ID1 = 8'h33;   // "B3"
-    localparam [7:0] VER_MAJ = 8'd0, VER_MIN = 8'd29;
+    localparam [7:0] VER_MAJ = 8'd0, VER_MIN = 8'd30;
     reg [1:0] nco_sel;                     // FT8_NCO's channel (0.27)
 
     reg sclk_q, cs_q;
@@ -442,7 +442,7 @@ module spi_regs (
             sclk_q <= 1'b0; cs_q <= 1'b1;
             bitc <= 3'd0; have_addr <= 1'b0; wr <= 1'b0; addr <= 8'd0;
             sr_in <= 8'd0; sr_out <= 8'd0; miso <= 1'b0;
-            control <= 8'h00;                    // bit 0 swaps I and Q (0.15), the rest reserved
+            control <= 8'h00;                    // bit 0 swaps I and Q (0.15), bit 1 the CMC (0.26), bits 3:2 the LED row (0.30)
             scratch <= 8'h00;
             fl_addr <= 24'd0; fl_wd <= 8'd0; fl_port <= 1'b0; tk_port <= 1'b0;
             trk_addr <= 8'd0; ld_ptr <= 8'd0; ld_addr <= 8'd0; ld_data <= 6'd0; ld_iter <= 6'd25; ld_early <= 1'b1; os_sel <= 1'b0; os_addr <= 8'd0; os_data <= 8'd0; os_depth <= 2'd2; os_pairs <= 7'd40; os_ref <= 1'b0; trk_en <= 4'd0; trk_dec <= 8'd0; trk_gain <= 8'd0; trk_nco <= 128'd0; trk_sh <= 24'd0; ring_region <= 3'd0;

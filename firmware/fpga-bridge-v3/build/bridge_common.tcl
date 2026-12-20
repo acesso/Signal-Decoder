@@ -23,6 +23,7 @@ add_file ../../rtl/ch_win.v
 add_file ../../rtl/ft8_demod.v
 add_file ../../rtl/dm_macc.v
 add_file ../../rtl/dm_link.v
+add_file ../../rtl/led_wave.v
 add_file ../../rtl/flash_spi.v
 add_file ../../rtl/ddr_if.v
 add_file ../../rtl/iq_ring.v

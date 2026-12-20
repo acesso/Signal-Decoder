@@ -8,7 +8,7 @@
 #                        running; BRIDGE=host, default usdx-bridge-s3.local); it starts at
 #                        the next reconfiguration (the Dock's reconfigure key, or a power cycle)
 #   make map-<design>    out/<design>/fpga-map.html: the build's resource map (tools/gen_fpga_map.ts)
-RTL      := rtl/sync3.v rtl/i2s_rx.v rtl/spi_regs.v rtl/pll108.v rtl/mon_fft.v rtl/mon_cmc.v rtl/mon_view.v rtl/wf_rom.v rtl/tft_view.v rtl/ft8_chan.v rtl/ft8_multi.v rtl/ft8_rom.v rtl/ch_fifo.v rtl/flash_spi.v rtl/ddr_if.v rtl/iq_ring.v rtl/trk_chan.v rtl/trk_sin_rom.v rtl/ldpc_bp.v rtl/ldpc_tabs.v rtl/osd_eng.v rtl/osd_tab.v rtl/ch_store.v rtl/ch_win.v rtl/ch_arb.v rtl/ft8_demod.v rtl/dm_macc.v rtl/dm_link.v
+RTL      := rtl/sync3.v rtl/i2s_rx.v rtl/spi_regs.v rtl/pll108.v rtl/mon_fft.v rtl/mon_cmc.v rtl/mon_view.v rtl/wf_rom.v rtl/tft_view.v rtl/ft8_chan.v rtl/ft8_multi.v rtl/ft8_rom.v rtl/ch_fifo.v rtl/flash_spi.v rtl/ddr_if.v rtl/iq_ring.v rtl/trk_chan.v rtl/trk_sin_rom.v rtl/ldpc_bp.v rtl/ldpc_tabs.v rtl/osd_eng.v rtl/osd_tab.v rtl/ch_store.v rtl/ch_win.v rtl/ch_arb.v rtl/ft8_demod.v rtl/dm_macc.v rtl/dm_link.v rtl/led_wave.v
 GOWIN    ?= $(HOME)/gowin-edu
 SLOT     ?= 0
 VERSION  := $(shell sed -n "s/.*VER_MAJ = 8'd\([0-9]*\), VER_MIN = 8'd\([0-9]*\);.*/\1.\2/p" rtl/spi_regs.v)
@@ -24,7 +24,7 @@ DESIGNS  := bridge bandlcd ft8 pinfinder
 
 .PHONY: sim lint build clean $(addprefix load-,$(DESIGNS)) $(addprefix flash-,$(DESIGNS)) $(addprefix ota-,$(DESIGNS))
 
-sim: out/tb_bridge.ok out/tb_pinfinder.ok out/tb_chfifo.ok out/tb_flash.ok out/tb_mon.ok out/tb_trk.ok out/tb_ldpc.ok out/tb_osd.ok out/tb_cmc.ok   # out/tb_sdrec.ok: the SD recorder, not in the design now
+sim: out/tb_bridge.ok out/tb_pinfinder.ok out/tb_chfifo.ok out/tb_flash.ok out/tb_mon.ok out/tb_trk.ok out/tb_ldpc.ok out/tb_osd.ok out/tb_cmc.ok out/tb_led.ok   # out/tb_sdrec.ok: the SD recorder, not in the design now
 
 out/tb_bridge.ok: sim/tb_bridge.v sim/flash_model.v rtl/bridge_top.v $(RTL) rtl/mon_cos.hex rtl/ldpc_edges.hex rtl/osd_gen.hex rtl/wf_sin.hex
 	@mkdir -p out
@@ -32,6 +32,13 @@ out/tb_bridge.ok: sim/tb_bridge.v sim/flash_model.v rtl/bridge_top.v $(RTL) rtl/
 	cp rtl/mon_cos.hex rtl/ldpc_edges.hex rtl/osd_gen.hex rtl/wf_sin.hex out/
 	cd out && vvp -n tb_bridge.vvp | tee tb_bridge.log
 	grep -q '^PASS tb_bridge' out/tb_bridge.log && touch $@
+
+# the LED row's wave (0.30): off, the three waves, their rates
+out/tb_led.ok: sim/tb_led.v rtl/led_wave.v
+	@mkdir -p out
+	iverilog -g2012 -DSIM -Wall -o out/tb_led.vvp sim/tb_led.v rtl/led_wave.v
+	cd out && vvp -n tb_led.vvp | tee tb_led.log
+	grep -q '^PASS tb_led' out/tb_led.log && touch $@
 
 out/tb_sdrec.ok: sim/tb_sdrec.v sim/sd_card_model.v rtl/sd_rec.v rtl/sd_spi.v
 	@mkdir -p out

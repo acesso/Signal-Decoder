@@ -19,6 +19,7 @@
 #include "freertos/stream_buffer.h"
 #include "freertos/task.h"
 #include "fpga_ft8.h"
+#include "fpga_ldpc.h"
 #include "fpga_demod.h"
 #include "fpga_track.h"
 #include "ft4_rx.h"
@@ -383,7 +384,7 @@ static int s_xhead[XCH_MAX], s_xcount[XCH_MAX];
 
 // Candidates and LDPC on the spectrogram the monitor holds; fills w, and
 // s_mem->new_msgs with the messages (best first). Returns their number.
-static int decode_window(monitor_t *mon, bench_window_t *w) {
+static int decode_window_(monitor_t *mon, bench_window_t *w) {
     ftx_candidate_t *cands = s_mem->cands;
     ftx_message_t *seen = s_mem->seen;
     bench_msg_t *msgs = s_mem->new_msgs;
@@ -440,6 +441,13 @@ static int decode_window(monitor_t *mon, bench_window_t *w) {
     if (!s_no_age) hash_age();
     track_memory();
     return num_seen;
+}
+// the same, the FPGA's LED wave fast meanwhile
+static int decode_window(monitor_t *mon, bench_window_t *w) {
+    fpga_ft8_leds_busy(0, 1);
+    int n = decode_window_(mon, w);
+    fpga_ft8_leds_busy(0, -1);
+    return n;
 }
 
 // ── The spectrogram's source: this side's audio, the FPGA's channel, or both ──
@@ -599,7 +607,10 @@ static int decode_deep(monitor_t *mon, bench_window_t *w, int64_t win_ms) {
     bool two = s_cores > 1 && s_helper;
     ft8d_spawn = two ? deep_spawn : NULL;
     ft8d_join = two ? deep_join : NULL;
+    const bool on_fpga = cfg.dm_hw || (fpga_ldpc_present() && fpga_ldpc_use());   // the LED wave, slow
+    if (on_fpga) fpga_ft8_leds_busy(1, 1);
     int n = ft8d_decode_iq(&mon->wf, &iq, &cfg, s_deep_res, MAX_MESSAGES, &st);
+    if (on_fpga) fpga_ft8_leds_busy(1, -1);
     ft8_rx_big_give();
     bench_msg_t *msgs = s_mem->new_msgs;
     int num = 0;

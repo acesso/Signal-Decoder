@@ -41,9 +41,15 @@ them into a version section when cutting a release.
   of its latest CQ heard. One heard working someone is passed over until
   it calls again, one not heard for 5 minutes is dropped, and no CQ goes
   out while anyone waits. `/ft8` shows the queue under the automation
-  line, with a × per station, and marks queued CQs.
+  line: its places taken out of 8, then a card per station in order (mode,
+  grid, SNR, how long ago its CQ was heard, a ×), the next one answered
+  outlined and the busy ones dashed; queued CQs are marked in the list.
 - Bridge (S3): the RGB LED runs through a full rainbow while the radio is
   keyed (any transmission, dry runs too); a PA emergency still outranks it.
+- Bridge v3 FPGA (ft8 0.30): the Dock's LED2-LED5 are a wave in place of
+  the I2S blink and the PLL light: rolling while the radio is keyed, a dot
+  sweeping fast during a quick decode and slowly during a deep pass on the
+  FPGA's engines, off when idle. The S3 sets the mode in CONTROL bits 3:2.
 - Bridge (S3): a contact card on `/ft8` (mine too) shows consecutive
   repeats of a message once, with a ×N counter; hovering the row lists
   every time (and SNR).
