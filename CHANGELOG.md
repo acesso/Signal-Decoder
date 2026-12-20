@@ -53,7 +53,7 @@ them into a version section when cutting a release.
   outlined and the busy ones dashed; queued CQs are marked in the list.
 - Bridge (S3): the RGB LED runs through a full rainbow while the radio is
   keyed (any transmission, dry runs too); a PA emergency still outranks it.
-- Bridge v3 FPGA (ft8 0.30, all six LEDs from 0.31): the Dock's LEDs are a
+- Bridge v3 FPGA (ft8 0.32; 0.30 and 0.31 were built without the DDR3 by mistake): the Dock's LEDs are a
   wave in place of the I2S blink and the PLL light (LED0/LED1, on the
   DONE/READY pins, show the configuration first): rolling while the radio is keyed, a dot
   sweeping fast during a quick decode and slowly during a deep pass on the

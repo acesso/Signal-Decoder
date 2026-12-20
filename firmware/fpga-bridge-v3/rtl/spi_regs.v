@@ -200,7 +200,7 @@ module spi_regs (
     output reg  [7:0]  fl_wd
 );
     localparam [7:0] ID0 = 8'h42, ID1 = 8'h33;   // "B3"
-    localparam [7:0] VER_MAJ = 8'd0, VER_MIN = 8'd31;
+    localparam [7:0] VER_MAJ = 8'd0, VER_MIN = 8'd32;
     reg [1:0] nco_sel;                     // FT8_NCO's channel (0.27)
 
     reg sclk_q, cs_q;
