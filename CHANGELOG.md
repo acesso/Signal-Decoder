@@ -21,7 +21,9 @@ them into a version section when cutting a release.
   during a QSO it goes first in line. The reply is encoded into a TX slot
   as soon as it listens. Answers by hand (↩) and the queue also go out on
   the track the CQ was heard on now, FT8 tracks past channel 1 included:
-  the QSO's track takes the mode's channel while it runs.
+  the QSO's track takes the mode's channel while it runs. A CQ only the
+  deep pass decodes (a weak station) counts too: that pass is often done
+  within a second of the next slot, still in time for it.
 
 - Bridge (S3): ADIF export since the last export. `/ft8`'s Log card has
   "Export ADIF since", filled in with the time of the last export (any time

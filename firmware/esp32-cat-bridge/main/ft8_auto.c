@@ -470,12 +470,25 @@ static void stop(const char *why) {
 typedef struct { int64_t utc_s; int n; seq_msg_t m[FT8_RX_CB_MSGS]; } late_t;
 static late_t *s_late;  // [2], by (utc_s / 15) % 2
 
+// A station listened for, calling CQ in a channel 1 window (the quick decode's, or the deep pass's
+// late part: weak stations are often only there, and it is often done within a second of the slot).
+static bool heard_window(const ft8_rx_window_t *w) {
+    if (!s_on || !s_ln || !s_use8 || s_switching || s_tune_pending) return false;
+    static const char *texts[FT8_RX_CB_MSGS];
+    static int snrs[FT8_RX_CB_MSGS];
+    uint16_t trk[4] = { 0 };
+    if (ft8_rx_source_fpga()) fpga_track_ft8_channels(trk, 4);
+    for (int i = 0; i < w->n; i++) { texts[i] = w->msgs[i].text; snrs[i] = w->msgs[i].snr; }
+    return heard(FT8_TX_FT8, w->utc_s * 1000, trk[0], texts, snrs, w->n);
+}
+
 static void on_window(const ft8_rx_window_t *w) {
     // channel 1's spots; never the bridge's own TX (the loop), never a hint match (not decoded on its own)
     for (int i = 0; i < w->n && !w->loop; i++)
         if (!w->msgs[i].hint) psk_report_offer(0, w->msgs[i].text, w->msgs[i].hz, w->msgs[i].snr, w->utc_s);
     if (w->late) {
         if (w->loop || !s_late) return;
+        heard_window(w);
         xSemaphoreTake(s_lock, portMAX_DELAY);
         late_t *l = &s_late[(w->utc_s / 15) % 2];
         l->utc_s = w->utc_s;
@@ -492,14 +505,7 @@ static void on_window(const ft8_rx_window_t *w) {
     if (!s_on || w->loop || !s_use8) return;  // a loop window is our own transmission
     if (s_switching || s_tune_pending || now_s() < s_hold_until_s) return;  // a band change, or just after
     if (dial() != s_dial_hz) { stop("the dial changed at the radio"); return; }
-    {   // a station listened for, calling CQ on channel 1
-        static const char *texts[FT8_RX_CB_MSGS];
-        static int snrs[FT8_RX_CB_MSGS];
-        uint16_t trk[4] = { 0 };
-        if (ft8_rx_source_fpga()) fpga_track_ft8_channels(trk, 4);
-        for (int i = 0; i < w->n; i++) { texts[i] = w->msgs[i].text; snrs[i] = w->msgs[i].snr; }
-        if (heard(FT8_TX_FT8, w->utc_s * 1000, trk[0], texts, snrs, w->n)) return;
-    }
+    if (heard_window(w)) return;
     if (ft8_tx_busy()) return;
     if (!s_dry && !ft8_tx_rf_ok_at((w->utc_s + 15) * 1000)) {
         // Never two consecutive slots (a guard: FT8's own cadence keeps to it; FT4's may not).
