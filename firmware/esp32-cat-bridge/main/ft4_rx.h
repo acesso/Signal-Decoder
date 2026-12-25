@@ -36,6 +36,9 @@ bool ft4_rx_deep(void);
  *  {"ch","recent":[...]} each led by a comma unless *first (cleared by the first). Returns the new o. */
 size_t ft4_rx_channels_json(char *b, size_t o, size_t cap, int *first);
 
+/** The call is in the FT4 receiver's callsign table (ft8_rx_call_known's, for FT4). */
+bool ft4_rx_call_known(const char *call);
+
 /** UTC s of the newest slot with a message decoded (0: none yet). */
 int64_t ft4_rx_last_decoded_utc_s(void);
 

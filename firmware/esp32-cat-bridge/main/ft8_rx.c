@@ -302,6 +302,46 @@ static void hash_age(void) {
 
 static ftx_callsign_hash_interface_t s_hash_if = { .lookup_hash = hash_lookup, .save_hash = hash_add };
 
+// Calls kept in the callsign tables (ft8_auto.c sets them): my call and the QSOs' partners, so a
+// message carrying one hashed (<PU7FTW> PI26SANTA RR73, PU7FTW <PI26SANTA> -10) still decodes by
+// name. Saved again after each aging (an encode saves its calls), this table's and the FT4 one's.
+static char s_keep[FT8_RX_KEEP][12];
+static portMUX_TYPE s_keep_mux = portMUX_INITIALIZER_UNLOCKED;
+
+void ft8_rx_keep_call(int slot, const char *call) {
+    if (slot < 0 || slot >= FT8_RX_KEEP) return;
+    taskENTER_CRITICAL(&s_keep_mux);
+    strlcpy(s_keep[slot], call ? call : "", sizeof(s_keep[slot]));
+    taskEXIT_CRITICAL(&s_keep_mux);
+}
+
+int ft8_rx_kept_calls(char out[][12]) {
+    int n = 0;
+    taskENTER_CRITICAL(&s_keep_mux);
+    for (int i = 0; i < FT8_RX_KEEP; i++)
+        if (s_keep[i][0]) memcpy(out[n++], s_keep[i], 12);
+    taskEXIT_CRITICAL(&s_keep_mux);
+    return n;
+}
+
+static void hash_keep(void) {
+    char k[FT8_RX_KEEP][12];
+    const int n = ft8_rx_kept_calls(k);
+    for (int i = 0; i < n; i++) {
+        char t[16];
+        ftx_message_t m;
+        snprintf(t, sizeof(t), "CQ %.11s", k[i]);
+        ftx_message_encode(&m, &s_hash_if, t);
+    }
+}
+
+bool ft8_rx_call_known(const char *call) {
+    if (!s_mem || !call[0]) return false;
+    for (int i = 0; i < HASH_SIZE; i++)
+        if (s_mem->calls[i].callsign[0] && !strcmp(s_mem->calls[i].callsign, call)) return true;
+    return false;
+}
+
 // ── Decoding ───────────────────────────────────────────────────────────────
 
 static float ms_since(int64_t t0) { return (esp_timer_get_time() - t0) / 1000.0f; }
@@ -441,7 +481,7 @@ static int decode_window_(monitor_t *mon, bench_window_t *w) {
     }
     w->ldpc_ms = ms_since(t0);
     w->decoded = num_seen;
-    if (!s_no_age) hash_age();
+    if (!s_no_age) { hash_age(); hash_keep(); }
     track_memory();
     return num_seen;
 }
@@ -649,6 +689,7 @@ static int decode_deep(monitor_t *mon, bench_window_t *w, int64_t win_ms) {
     ESP_LOGI(TAG, "deep %lld: %d (bp %d, osd %d, ap %d, hint %d of %d) of %d candidates, %.0f ms (%s)", (long long)(win_ms / 1000), num, st.bp,
              st.osd, st.ap, st.hint, cfg.n_hints, st.cands, w->ldpc_ms, s_dp.stages);
     hash_age();
+    hash_keep();
     track_memory();
     return num;
 }

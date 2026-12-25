@@ -14,6 +14,15 @@ them into a version section when cutting a release.
 
 ### Added
 
+- Bridge (S3): QSOs with long callsigns (PI26SANTA, PJ4/K1ABC, up to 11
+  characters). The ↩ by their CQ, the answer queue, Listen and the
+  automation's callers take them; the QSO's messages carry one call hashed,
+  as WSJT-X's (`<PI26SANTA> PU7FTW HI22`, `PU7FTW <PI26SANTA> -10`,
+  `<PU7FTW> PI26SANTA RR73`), logged under the full call. A long call is
+  answered only once the receivers decoded it as a callsign, so a free
+  text's word is still refused; my call and the QSO's partner stay in the
+  receivers' callsign tables meanwhile, so their hashed form decodes by name.
+
 - Bridge (S3): listen for a contact's next CQ. The contact card on /ft8 has
   **Listen for CQ** (any track, or one it was heard on; its last CQ's by
   default): the automation answers that CQ at once, in the slot right

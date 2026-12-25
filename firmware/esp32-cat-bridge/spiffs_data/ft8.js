@@ -46,11 +46,15 @@ function sender(text) {
   let c = null;
   if (w[0] === 'CQ') c = w.slice(1).find((x) => /\d/.test(x) && !GRID.test(x)) || null;
   else c = w[1];
+  if (c && /^<[^.].*>$/.test(c)) c = c.slice(1, -1);   // a hashed call shown by name: <PI26SANTA>
   if (!c || c.startsWith('<') || !/\d/.test(c) || c.length < 3) return null;
   return c;
 }
-// a callsign a standard message carries: what the bridge can answer (prefix, area digit, up to 3 letters, /P /R)
+// a callsign a standard message carries (prefix, area digit, up to 3 letters, /P /R)
 const STD_CALL = /^(?=[A-Z0-9]{0,2}[A-Z])[A-Z0-9]{1,2}[0-9][A-Z]{0,3}(\/[PR])?$/;
+// what the bridge can answer: a standard call, or a longer one (PI26SANTA, PJ4/K1ABC; the bridge
+// takes it once its receivers decoded it as a callsign, not a free text's word)
+const isCall = (c) => STD_CALL.test(c) || (c.length <= 11 && /^[A-Z0-9][A-Z0-9/]*[A-Z0-9]$/.test(c) && /\d/.test(c) && /[A-Z]/.test(c) && !GRID.test(c) && c !== 'RR73');
 function gridOf(text) {
   const w = words(text);
   const last = w[w.length - 1];
@@ -341,7 +345,7 @@ function showMessages() {
     const dtCls = Math.abs(r.dt) > 0.5 ? ' off' : '';
     const how = r.mode === 'ft4' ? (r.via === 'deep' ? 'the FT4 deep pass' : 'ft8_lib FT4 (quick)')
       : r.ch === 1 ? (r.via === 'deep' ? 'the deep decoder' : 'ft8_lib (quick)') : 'ft8_lib (quick)';
-    const canAnswer = k === 'cq' && !r.own && (r.ch === 1 || r.mode === 'ft4' || r.track) && STD_CALL.test(sender(r.text) || '');   // FT8: channel 1's dial; FT4: its channel's
+    const canAnswer = k === 'cq' && !r.own && (r.ch === 1 || r.mode === 'ft4' || r.track) && isCall(sender(r.text) || '');   // FT8: channel 1's dial; FT4: its channel's
     html += `<tr class="${cls}"><td>${hms(r.utc * 1000)}</td>` +
       `<td class="trk"><span style="--c:${srcColor(r.src)}" title="${esc(srcName(r.src))} · FT8 channel ${r.ch} · ${how}">${esc(srcName(r.src))}</span></td>` +
       `<td class="num${snrCls}">${r.snr === undefined ? '' : signed(r.snr, 0)}</td>` +

@@ -18,7 +18,14 @@ static void split(const char *text, words_t *o) {
         while (*p == ' ') p++;
         int k = 0;
         while (*p && *p != ' ') { if (k < 13) o->w[o->n][k++] = *p; p++; }
-        if (k) o->w[o->n++][k] = '\0';
+        if (k) {
+            char *w = o->w[o->n++];
+            w[k] = '\0';
+            if (k > 2 && w[0] == '<' && w[k - 1] == '>') {   // a hashed call shown by name: <PI26SANTA> as PI26SANTA
+                memmove(w, w + 1, (size_t)k - 2);
+                w[k - 2] = '\0';
+            }
+        }
     }
 }
 
@@ -47,6 +54,32 @@ static bool is_call(const char *c) {
 }
 
 bool seq_is_call(const char *c) { return is_call(c); }
+
+static bool is_signoff(const char *s);
+
+// A callsign longer or other than a standard one (PI26SANTA, PJ4/K1ABC): up to 11 of A-Z 0-9 /, a
+// digit and a letter, and none of the words a message carries otherwise. Its shape only: a free
+// text's word (EN35UARL) has the same, so the sequencer takes one only if the receivers decoded it
+// as a callsign (the known hook: their callsign tables).
+bool seq_is_long_call(const char *c) {
+    size_t n = strlen(c);
+    if (n < 3 || n > 11 || is_call(c) || is_grid(c) || is_signoff(c)) return false;
+    bool dig = false, let = false;
+    for (size_t i = 0; i < n; i++) {
+        if (c[i] >= '0' && c[i] <= '9') dig = true;
+        else if (c[i] >= 'A' && c[i] <= 'Z') let = true;
+        else if (c[i] != '/') return false;
+    }
+    if (c[0] == '/' || c[n - 1] == '/') return false;
+    return dig && let;
+}
+
+static bool (*s_known)(const char *call);
+void seq_set_known(bool (*known)(const char *call)) { s_known = known; }
+
+// A callsign the sequencer works: a standard one, or a long one the receivers decoded as a callsign.
+static bool is_any_call(const char *c) { return is_call(c) || (seq_is_long_call(c) && s_known && s_known(c)); }
+bool seq_is_any_call(const char *c) { return is_any_call(c); }
 
 // "-05" / "+03": a report; "R-05": an R report.
 static bool parse_report(const char *s, int *rpt, bool *r) {
@@ -188,7 +221,7 @@ static const seq_msg_t *best_cq(const seq_t *s, const seq_msg_t *m, int n, int64
     for (int i = 0; i < n; i++) {
         split(m[i].text, &w);
         if (w.n < 2 || w.n > 3 || strcmp(w.w[0], "CQ")) continue;           // plain CQ: CQ CALL [GRID]
-        if (!is_call(w.w[1]) || !strcmp(w.w[1], s->cfg.call)) continue;
+        if (!is_any_call(w.w[1]) || !strcmp(w.w[1], s->cfg.call)) continue;
         if (w.n == 3 && !is_grid(w.w[2])) continue;                           // CQ DX CALL, CQ POTA ...
         if (worked_recently(s, w.w[1], window_ms)) continue;
         if (!best || m[i].snr > best->snr) { best = &m[i]; *best_w = w; }
@@ -236,7 +269,7 @@ static bool cq(seq_t *s, int64_t window_ms, char *tx) {
 
 bool seq_answer(seq_t *s, const char *them, const char *grid, int snr, int64_t tx_slot_ms, char *tx) {
     bool busy = s->them[0] && s->step != STEP_RR73 && s->step != STEP_73;
-    if (busy || !is_call(them)) return false;
+    if (busy || !is_any_call(them)) return false;
     start(s, them, grid && is_grid(grid) ? grid : "", snr, tx_slot_ms - lead_ms(s), STEP_CALLING);
     char t[36];
     snprintf(t, sizeof(t), "%s %s %s", s->them, s->cfg.call, s->cfg.grid);
@@ -252,7 +285,7 @@ bool seq_on_window(seq_t *s, int64_t window_ms, const seq_msg_t *m, int n, char 
     const seq_msg_t *got;
     for (int i = 0; i < n; i++) {               // the grids heard: "CQ [DX] CALL GRID", "TO CALL GRID"
         split(m[i].text, &w);
-        if (w.n >= 3 && is_grid(w.w[w.n - 1]) && is_call(w.w[w.n - 2]) && strcmp(w.w[w.n - 2], s->cfg.call))
+        if (w.n >= 3 && is_grid(w.w[w.n - 1]) && is_any_call(w.w[w.n - 2]) && strcmp(w.w[w.n - 2], s->cfg.call))
             grid_heard(s, w.w[w.n - 2], w.w[w.n - 1], window_ms);
     }
     bool next_ok = s->step == STEP_IDLE || s->step == STEP_CQ || slot_even(s, window_ms + slot_len(s)) == s->tx_even;
@@ -340,9 +373,10 @@ bool seq_on_window(seq_t *s, int64_t window_ms, const seq_msg_t *m, int n, char 
         words_t bw;
         for (int i = 0; i < n; i++) {
             split(m[i].text, &w);
-            if (w.n < 3 || strcmp(w.w[0], s->cfg.call) || !is_call(w.w[1])) continue;
+            if (w.n < 2 || strcmp(w.w[0], s->cfg.call) || !is_any_call(w.w[1])) continue;
             int rpt; bool isr;
-            bool grid = is_grid(w.w[2]);
+            if (w.n == 2) w.w[2][0] = '\0';   // ME THEM: no grid (a long call's first call can carry none)
+            bool grid = w.n == 2 || is_grid(w.w[2]);
             if (!grid && !(parse_report(w.w[2], &rpt, &isr) && !isr)) continue;  // their grid, or a report
             if (worked_recently(s, w.w[1], window_ms)) continue;
             if (!best || m[i].snr > best->snr) { best = &m[i]; bw = w; }
@@ -350,7 +384,7 @@ bool seq_on_window(seq_t *s, int64_t window_ms, const seq_msg_t *m, int n, char 
         if (best) {
             s->cq_unanswered = 0;
             int rpt; bool isr;
-            if (parse_report(bw.w[2], &rpt, &isr)) {
+            if (bw.w[2][0] && parse_report(bw.w[2], &rpt, &isr)) {
                 // they began with my report (no grid): R+report back, then their RR73 (WSJT-X's Tx3)
                 start(s, bw.w[1], "", best->snr, window_ms, STEP_R_REPORT);
                 s->rpt_rcvd = rpt;

@@ -122,6 +122,25 @@ static void hash_age(void) {
 
 static ftx_callsign_hash_interface_t s_hash_if = { .lookup_hash = hash_lookup, .save_hash = hash_add };
 
+// The calls the automation keeps (ft8_rx_keep_call), saved again after each aging.
+static void hash_keep(void) {
+    char k[FT8_RX_KEEP][12];
+    const int n = ft8_rx_kept_calls(k);
+    for (int i = 0; i < n; i++) {
+        char t[16];
+        ftx_message_t m;
+        snprintf(t, sizeof(t), "CQ %.11s", k[i]);
+        ftx_message_encode(&m, &s_hash_if, t);
+    }
+}
+
+bool ft4_rx_call_known(const char *call) {
+    if (!s_m || !call[0]) return false;
+    for (int i = 0; i < HASH_SIZE; i++)
+        if (s_m->calls[i].callsign[0] && !strcmp(s_m->calls[i].callsign, call)) return true;
+    return false;
+}
+
 // ── decoding ──
 static int64_t utc_ms(void) {
     struct timeval tv;
@@ -278,7 +297,7 @@ static void decode_slot(int ch, uint16_t track, uint32_t dial, int64_t start_ms)
     ft8_rx_big_give();
     c.cands = st.cands;
     publish(&c, s_m->res, n, false, !cfg.deep);
-    if (start_ms != win15) hash_age();       // once every 15 s, as the FT8 receiver's
+    if (start_ms != win15) { hash_age(); hash_keep(); }   // once every 15 s, as the FT8 receiver's
     const float after_s = (utc_ms() - (start_ms + SLOT_MS)) / 1000.0f;
     xSemaphoreTake(s_lock, portMAX_DELAY);
     s_st.decoded += n; s_st.quick += st.quick; s_st.bp += st.bp; s_st.osd += st.osd; s_st.ap += st.ap;

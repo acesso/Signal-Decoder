@@ -6,7 +6,9 @@
 // decode comes ~3 s after a slot ends, past the next one's start); either way
 // the other half from the station answered. Times are UTC milliseconds.
 //
-// Standard messages only, one QSO at a time:
+// One QSO at a time, in standard messages; a long call (PI26SANTA) works the
+// same, its messages carrying one of the two calls hashed (decoded as <CALL>,
+// read as CALL), its first call to me with no grid (ME THEM):
 //   run (my CQ):    CQ ME GRID  <- ME THEM GRID   -> THEM ME -05
 //                               <- ME THEM R-12   -> THEM ME RR73   (logged)
 //   pounce (a CQ):  CQ THEM GRID -> THEM ME GRID  <- ME THEM -12
@@ -102,6 +104,17 @@ bool seq_busy(const seq_t *s);
 // Fills tx; false while a QSO is in progress (nothing changes).
 /** A callsign a standard message carries (prefix, area digit, up to 3 letters, /P or /R). */
 bool seq_is_call(const char *c);
+
+/** A longer or other callsign's shape (PI26SANTA, PJ4/K1ABC: up to 11 of A-Z 0-9 /); a free
+ *  text's word has it too. */
+bool seq_is_long_call(const char *c);
+
+/** The receivers' check of a long call: true when they decoded it as a callsign (seen in their
+ *  callsign tables). Unset, only standard calls are worked. */
+void seq_set_known(bool (*known)(const char *call));
+
+/** A callsign the sequencer works: standard, or long and known (seq_set_known). */
+bool seq_is_any_call(const char *c);
 
 bool seq_answer(seq_t *s, const char *them, const char *grid, int snr, int64_t tx_slot_ms, char *tx);
 

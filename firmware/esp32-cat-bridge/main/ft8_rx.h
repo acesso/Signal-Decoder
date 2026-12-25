@@ -122,6 +122,17 @@ typedef struct {
 } ft8_rx_extra_t;
 void ft8_rx_set_extra_cb(void (*cb)(const ft8_rx_extra_t *x));   // one, from the decoder task
 
+/** Calls kept in the FT8 and FT4 receivers' callsign tables (never aged out): slot 0 my call, 1 the
+ *  FT8 QSO's partner, 2 the FT4 one's ("" or NULL: none). A message carrying one of them hashed
+ *  (a long call's QSO: <PU7FTW> PI26SANTA RR73) then decodes by name. */
+#define FT8_RX_KEEP 3
+void ft8_rx_keep_call(int slot, const char *call);
+/** The kept calls (out: FT8_RX_KEEP); how many. */
+int ft8_rx_kept_calls(char out[][12]);
+/** The call is in the FT8 receiver's callsign table: decoded as a callsign lately (a long call's CQ
+ *  puts it there, a free text's word never). */
+bool ft8_rx_call_known(const char *call);
+
 /** UTC start of the newest window with any decode, 0 when none of the last 80. */
 int64_t ft8_rx_last_decoded_utc_s(void);
 

@@ -212,11 +212,14 @@ static void q_refresh(int mode, int64_t slot_ms, const seq_msg_t *m, int n) {
         if (nw < 2) continue;
         if (!strcmp(w[0], "CQ")) {
             // "CQ CALL GRID" or "CQ DX CALL GRID": the first word that is a callsign
-            const char *c = seq_is_call(w[1]) ? w[1] : nw > 2 && seq_is_call(w[2]) ? w[2] : NULL;
+            const char *c = seq_is_any_call(w[1]) ? w[1] : nw > 2 && seq_is_any_call(w[2]) ? w[2] : NULL;
             int i = c ? q_find(c, mode) : -1;
             if (i >= 0 && slot_ms >= s_q[i].cq_ms) { s_q[i].cq_ms = slot_ms; s_q[i].heard_ms = now_ms(); s_q[i].snr = m[k].snr; }
         } else {
-            int i = q_find(w[1], mode);  // "OTHER CALL ...": it is working OTHER
+            char *c = w[1];
+            size_t cn = strlen(c);
+            if (cn > 2 && c[0] == '<' && c[cn - 1] == '>') { c[cn - 1] = '\0'; c++; }  // a hashed call by name
+            int i = q_find(c, mode);  // "OTHER CALL ...": it is working OTHER
             if (i >= 0 && slot_ms > s_q[i].cq_ms) s_q[i].busy_ms = slot_ms;
         }
     }
@@ -298,7 +301,7 @@ static bool cq_of(const char *text, char *call, char *grid) {
     char w[4][14] = { { 0 } };
     int nw = sscanf(text, "%13s %13s %13s %13s", w[0], w[1], w[2], w[3]);
     if (nw < 2 || strcmp(w[0], "CQ")) return false;
-    int c = seq_is_call(w[1]) ? 1 : nw > 2 && seq_is_call(w[2]) ? 2 : 0;
+    int c = seq_is_any_call(w[1]) ? 1 : nw > 2 && seq_is_any_call(w[2]) ? 2 : 0;
     if (!c) return false;
     strlcpy(call, w[c], 12);
     grid[0] = '\0';
@@ -482,7 +485,25 @@ static bool heard_window(const ft8_rx_window_t *w) {
     return heard(FT8_TX_FT8, w->utc_s * 1000, trk[0], texts, snrs, w->n);
 }
 
+// My call and the QSOs' partners, kept in the receivers' callsign tables: a long call's QSO carries
+// one of them hashed.
+static void keep_calls(void) {
+    char me[12], a[12], b[12];
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    strlcpy(me, s_seq->cfg.call, sizeof(me));
+    strlcpy(a, s_seq->them, sizeof(a));
+    strlcpy(b, s_seq4->them, sizeof(b));
+    xSemaphoreGive(s_lock);
+    ft8_rx_keep_call(0, me);
+    ft8_rx_keep_call(1, a);
+    ft8_rx_keep_call(2, b);
+}
+
+// A long call the receivers decoded as a callsign lately (a free text's word never is).
+static bool call_known(const char *call) { return ft8_rx_call_known(call) || ft4_rx_call_known(call); }
+
 static void on_window(const ft8_rx_window_t *w) {
+    if (!w->late) keep_calls();
     // channel 1's spots; never the bridge's own TX (the loop), never a hint match (not decoded on its own)
     for (int i = 0; i < w->n && !w->loop; i++)
         if (!w->msgs[i].hint) psk_report_offer(0, w->msgs[i].text, w->msgs[i].hz, w->msgs[i].snr, w->utc_s);
@@ -537,6 +558,7 @@ static void on_window(const ft8_rx_window_t *w) {
 
 // An FT4 slot decoded (ft4_rx.c's task): its decision, for three slots on.
 static void on_slot4(const ft4_rx_slot_t *sl) {
+    keep_calls();
     if (!s_on || !s_use4 || !s_seq4) return;
     if (s_switching || s_tune_pending || now_s() < s_hold_until_s) return;
     if (dial() != s_dial_hz) { stop("the dial changed at the radio"); return; }
@@ -866,7 +888,8 @@ static esp_err_t auto_post(httpd_req_t *req) {
         char mw[8] = "ft8";
         json_word(body, "mode", mw, sizeof(mw));
         const int mode = !strcmp(mw, "ft4") || !strcmp(mw, "FT4") ? FT8_TX_FT4 : FT8_TX_FT8;
-        if (!seq_is_call(them)) return send_error(req, "400 Bad Request", "not a callsign a standard message carries");
+        if (!seq_is_any_call(them))
+            return send_error(req, "400 Bad Request", seq_is_long_call(them) ? "not decoded as a callsign lately (a free text's word?)" : "not a callsign");
         if (!(mode == FT8_TX_FT4 ? s_use4 : s_use8)) return send_error(req, "409 Conflict", "that mode is not on in this session");
         int cq_window = 0, snr = -10;
         int64_t cq_ms = 0;
@@ -905,7 +928,7 @@ static esp_err_t auto_post(httpd_req_t *req) {
         // {"listen":"CALL","track":N}: its next CQ answered at once (on any track, or only on track N)
         if (!s_on) return send_error(req, "409 Conflict", "automation is off: it answers the CQ");
         for (char *p = them; *p; p++) if (*p >= 'a' && *p <= 'z') *p -= 32;
-        if (!seq_is_call(them)) return send_error(req, "400 Bad Request", "not a callsign a standard message carries");
+        if (!seq_is_call(them) && !seq_is_long_call(them)) return send_error(req, "400 Bad Request", "not a callsign");
         int trk = 0;
         json_int(body, "track", &trk);
         track_t t;
@@ -1075,6 +1098,7 @@ void ft8_auto_start(void) {
     if (bridge_settings_get_str(NVS_CQ_EVERY, sv, sizeof(sv)) && atoi(sv) >= 0 && atoi(sv) <= 60) s_cq_every_min = atoi(sv);
     if (bridge_settings_get_str(NVS_AFTER, sv, sizeof(sv))) s_after_min = atoi(sv);
     if (bridge_settings_get_str(NVS_BEFORE, sv, sizeof(sv))) s_before_min = atoi(sv);
+    seq_set_known(call_known);
     ft8_rx_add_window_cb(on_window);
     ft4_rx_set_slot_cb(on_slot4);
     ft8_rx_set_extra_cb(on_extra);

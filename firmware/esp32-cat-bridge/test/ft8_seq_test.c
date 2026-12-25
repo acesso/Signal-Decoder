@@ -302,6 +302,61 @@ static void test_calls(void) {
     for (size_t i = 0; i < sizeof(bad) / sizeof(*bad); i++) CHECK(!seq_is_call(bad[i]), "%s is not", bad[i]);
 }
 
+// The receivers' callsign tables, for the tests: PI26SANTA decoded as a callsign, EN35UARL (free text) not.
+static bool known(const char *call) { return !strcmp(call, "PI26SANTA") || !strcmp(call, "PJ4/K1ABC"); }
+
+static void test_long_calls(void) {
+    printf("long calls: the shape, pounce and run QSOs, free text left alone\n");
+    const char *ok[] = { "PI26SANTA", "PJ4/K1ABC", "K1ABCD", "AB12CD", "TM2024PAR" };
+    const char *bad[] = { "EA1SS", "JJ94", "RR73", "R-12", "-10", "73", "ABC", "1234", "<...>", "/K1A", "K1ABC/", "ABCDEFGHIJ1X" };
+    for (size_t i = 0; i < sizeof(ok) / sizeof(*ok); i++) CHECK(seq_is_long_call(ok[i]), "%s is long", ok[i]);
+    for (size_t i = 0; i < sizeof(bad) / sizeof(*bad); i++) CHECK(!seq_is_long_call(bad[i]), "%s is not long", bad[i]);
+    seq_set_known(NULL);
+    CHECK(!seq_is_any_call("PI26SANTA"), "no hook: standard calls only");
+    seq_set_known(known);
+    CHECK(seq_is_any_call("PI26SANTA") && !seq_is_any_call("EN35UARL") && seq_is_any_call("EA1SS"), "known");
+
+    seq_t s; seq_qso_t q; bool lg;
+    seq_cfg_t cfg = CFG;
+    cfg.mode = SEQ_POUNCE;
+    seq_init(&s, &cfg);
+    // a free-text CQ is not answered, the long call's is (no grid in its CQ)
+    rx_t a[] = { { "CQ EN35UARL", 0 }, { "CQ PI26SANTA", -9 } };
+    const char *t = step(&s, T0, a, 2, &q, &lg);
+    CHECK(!strcmp(t, "PI26SANTA PU7FTW HI22"), "answer: %s", t);
+    // their report, my call plain and theirs hashed
+    rx_t b[] = { { "PU7FTW <PI26SANTA> -10", -8 } };
+    t = step(&s, T0 + 30, b, 1, &q, &lg);
+    CHECK(!strcmp(t, "PI26SANTA PU7FTW R-08"), "R report: %s", t);
+    // their RR73, mine hashed (the long call's own message type)
+    rx_t c[] = { { "<PU7FTW> PI26SANTA RR73", -8 } };
+    t = step(&s, T0 + 60, c, 1, &q, &lg);
+    CHECK(!strcmp(t, "PI26SANTA PU7FTW 73"), "73: %s", t);
+    CHECK(lg && !strcmp(q.call, "PI26SANTA") && q.rst_sent == -8 && q.rst_rcvd == -10 && !q.grid[0], "logged %d %s %d %d '%s'",
+          lg, q.call, q.rst_sent, q.rst_rcvd, q.grid);
+
+    // run: a long call answers my CQ with no grid
+    seq_init(&s, &CFG);
+    CHECK(!strcmp(step(&s, T0 - 15, NULL, 0, &q, &lg), "CQ PU7FTW HI22"), "CQ");
+    rx_t d[] = { { "<PU7FTW> PJ4/K1ABC", -12 } };
+    t = step(&s, T0 + 15, d, 1, &q, &lg);
+    CHECK(!strcmp(t, "PJ4/K1ABC PU7FTW -12") && s.step == STEP_REPORT, "report: %s", t);
+    rx_t e[] = { { "PU7FTW <PJ4/K1ABC> R-15", -11 } };
+    t = step(&s, T0 + 45, e, 1, &q, &lg);
+    CHECK(!strcmp(t, "PJ4/K1ABC PU7FTW RR73") && lg && !strcmp(q.call, "PJ4/K1ABC") && q.rst_rcvd == -15, "RR73: %s", t);
+    // free text to me is not a caller
+    seq_init(&s, &CFG);
+    step(&s, T0 - 15, NULL, 0, &q, &lg);
+    rx_t f[] = { { "PU7FTW EN35UARL", -5 } };
+    CHECK(!strcmp(step(&s, T0 + 15, f, 1, &q, &lg), "CQ PU7FTW HI22"), "free text: CQ, not a report: %s", s.last_tx);
+    // by hand
+    seq_init(&s, &cfg);
+    char tx[36];
+    CHECK(seq_answer(&s, "PI26SANTA", "", -9, (T0 + 15) * 1000, tx) && !strcmp(tx, "PI26SANTA PU7FTW HI22"), "by hand: %s", tx);
+    CHECK(!seq_answer(&s, "EN35UARL", "", -9, (T0 + 15) * 1000, tx), "by hand, free text");
+    seq_set_known(NULL);
+}
+
 int main(void) {
     test_calls();
     test_run_qso();
@@ -315,6 +370,7 @@ int main(void) {
     test_report_first();
     test_dropped_then_carried_on();
     test_ft4();
+    test_long_calls();
     printf(failures ? "%d FAILED\n" : "all passed\n", failures);
     return failures ? 1 : 0;
 }
