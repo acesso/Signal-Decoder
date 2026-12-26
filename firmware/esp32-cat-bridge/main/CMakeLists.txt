@@ -77,5 +77,13 @@ endif()
 
 # Bakes spiffs_data/ (the standalone control page's HTML/CSS/JS) into a
 # SPIFFS image fitted to the "storage" partition in partitions.csv, flashed
-# alongside the app under `idf.py flash`. See main/control_page.c.
-spiffs_create_partition_image(storage ../spiffs_data FLASH_IN_PROJECT)
+# alongside the app under `idf.py flash`. The files go in gzipped (gzip_pages.cmake:
+# NAME.gz, sent with Content-Encoding: gzip). See main/control_page.c.
+set(pages_gz "${CMAKE_BINARY_DIR}/spiffs_gz")
+add_custom_target(pages_gz
+    COMMAND ${CMAKE_COMMAND} -DSRC=${CMAKE_CURRENT_SOURCE_DIR}/../spiffs_data -DDST=${pages_gz}
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/gzip_pages.cmake
+    COMMENT "Gzipping the control page's files"
+    VERBATIM)
+spiffs_create_partition_image(storage ${pages_gz} FLASH_IN_PROJECT)
+add_dependencies(spiffs_storage_bin pages_gz)
