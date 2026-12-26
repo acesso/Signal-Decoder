@@ -12,6 +12,18 @@ them into a version section when cutting a release.
 
 ## [Unreleased]
 
+## [0.34.0] - 2026-12-26
+
+The bridge's pages get a new dark look: `/band` with a time ruler and a 3D
+view of the waterfall, `/ft8` with a globe of the QSOs heard (Satellite,
+Terrain or Outline map), pages served gzip-compressed with their fonts. The
+automation gets an answer queue, Listen for a contact's next CQ, FT4 next
+to FT8, long callsigns, a TX track per mode and split TX; TUNE and voice by
+hand from `/band`, FT8/FT4 on any frequency, ADIF export since the last
+one; and the S3 boots without running out of internal RAM. Bridge firmware
+0.17.0 (S3), FPGA ft8 design 0.32 (the Dock's LEDs as a wave; band 0.26
+unchanged), web app 0.34.0 (no change of its own).
+
 ### Added
 
 - Bridge (S3): a new dark look for the bridge's pages (plan:
