@@ -63,9 +63,22 @@ html.ui-ft8 .ctcard, html.ui-ft8 .ct { border-color: var(--ui-line); }
 /* ── the FT8 page's globe (ui/globe.js) ── */
 html.ui-ft8 .mapbox { height: 60vh; }
 .mapbox.globe-on > .mapfill:not(#g-cv), .mapbox.globe-on > #map-note { visibility: hidden; }
-.mapbox:not(.globe-on) > #g-cv, .mapbox:not(.globe-on) > #g-lab, .mapbox:not(.globe-on) > .g-key, .mapbox:not(.globe-on) > .g-qso, .mapbox:not(.globe-on) > .g-layers { display: none; }
+.mapbox:not(.globe-on) > #g-cv, .mapbox:not(.globe-on) > #g-lab, .mapbox:not(.globe-on) > .g-key, .mapbox:not(.globe-on) > .g-qso, .mapbox:not(.globe-on) > .g-layers,
+.mapbox:not(.globe-on) > #g-plab, .mapbox:not(.globe-on) > .g-att { display: none; }
 #g-cv { cursor: grab; touch-action: none; }
 #g-lab { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 2; }
+/* online: country and city names under the callsigns, the imagery's credit */
+#g-plab { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 1; }
+.g-pl { position: absolute; left: 0; top: 0; white-space: nowrap; text-shadow: 0 0 3px #07090f, 0 0 6px #07090f, 0 0 10px #07090f; }
+.g-pl.cty { font: 600 10px var(--ui-sans); letter-spacing: .14em; text-transform: uppercase; color: rgba(226, 232, 240, .55); text-align: center; }
+.g-pl.st { font-size: 9px; letter-spacing: .12em; color: rgba(186, 196, 212, .42); }
+.g-pl.pl { font: 400 10.5px var(--ui-sans); color: rgba(203, 213, 225, .85); padding-left: 9px; }
+.g-pl.pl::before { content: ""; position: absolute; left: 0; top: 5px; width: 4px; height: 4px; border-radius: 50%; background: rgba(226, 232, 240, .8); box-shadow: 0 0 4px rgba(226, 232, 240, .6); }
+.g-pl.cap { font-weight: 600; color: rgba(241, 245, 249, .92); }
+.g-pl.cap::before { width: 5px; height: 5px; top: 4px; background: none; border: 1.5px solid rgba(241, 245, 249, .9); box-sizing: border-box; }
+.g-att { position: absolute; right: 10px; bottom: 8px; z-index: 3; font-size: 10px; color: var(--ui-t3); pointer-events: none; text-shadow: 0 0 4px #07090f; }
+.g-att.bad { color: var(--ui-warn, #f59e0b); }
+.mapbox:not(.g-online) .g-web { display: none; }
 .g-l { position: absolute; left: 0; top: 0; font: 600 10px var(--ui-mono); text-shadow: 0 0 3px #07090f, 0 0 6px #07090f; white-space: nowrap; }
 .g-l b { color: #fde68a; }
 .g-l.sel { font-size: 12px; }

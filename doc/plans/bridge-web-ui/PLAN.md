@@ -326,7 +326,7 @@ This phase needs only phase 0 (the tokens and `colors.js`), so it can come befor
 - **The 3D view's levels:** in "dB over the floor", like 2D.
 - **The `/ft8` globe:**
   - Drawn by the page from the bridge's own map data rather than Mapbox (no token, internet or tiles).
-  - No ocean-depth shading or city lights; adding them would need extra map data on the bridge.
+  - Ocean depth and city lights only online (NASA GIBS, see As built); the offline globe has the outlines only.
 
 ## Open items
 
@@ -373,6 +373,21 @@ This phase needs only phase 0 (the tokens and `colors.js`), so it can come befor
   open draws its line from the caller to the station it calls, the far end
   flashing as it lands. Opening a contact's card centres the globe and the
   distance rings on that station and shows all its QSOs of the last hour at
-  once, finished ones included, zoomed out to fit them. Layers: QSO lines,
-  Rings, Day/night, Labels. Not built: Heard-by (the bridge doesn't fetch
+  once, finished ones included, zoomed out to fit them.
+- **Globe map, online or offline** (added at the operator's request, "as
+  Stratolink's"): offline is the bridge's outlines, as planned. Online, the
+  browser loads, without key or account:
+  - NASA GIBS (EPSG:4326, 512 px tiles in the sphere texture's own lat/lon
+    projection): Blue Marble shaded relief and bathymetry, level 3 for the
+    whole globe and a patch of up to 6 × 6 tiles at the zoom's level (7 at
+    most, 500 m) for the part in view; VIIRS Black Marble (level 2) for the
+    city lights on the night side.
+  - Natural Earth via jsDelivr: 1:50m countries (TopoJSON: borders, coasts,
+    country names), 1:50m places; zoomed in past a continent, 1:10m towns,
+    1:10m state and province names, 1:50m state lines (the nine countries
+    Natural Earth has at that scale). GIBS's own label and border layers
+    are empty at these zooms.
+  - Names are thinned against the callsigns and each other, more as the
+    zoom grows. Stratolink's Mapbox basemap is still out (token, tiles). Layers: QSO lines,
+  Rings, Day/night, Labels (and online: Borders, Places). Not built: Heard-by (the bridge doesn't fetch
   PSK Reporter's reports of us), idle spin, replay.

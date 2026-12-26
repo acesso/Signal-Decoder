@@ -6,6 +6,10 @@
 // (the great circle), lifted by its length, glowing in its track's shade, with a light running
 // from the sender to the station it calls for each message. No new polls: it reads the contacts,
 // the station's grid and the decodes the page already has.
+// The map under it is either offline (geo.js's outlines, from the bridge) or online, loaded by
+// this browser from the internet as the flat map's OpenStreetMap tiles are: NASA GIBS imagery
+// (Blue Marble relief with the ocean's depth by day, Black Marble city lights by night, sharper
+// tiles for the part in view as you zoom in) and Natural Earth's borders and place names.
 'use strict';
 (() => {
   const $g = (id) => document.getElementById(id);
@@ -15,9 +19,11 @@
 
   // ── the page's parts: the toggle, the canvas, the overlays ──
   panel.querySelector('.mapbar').insertAdjacentHTML('afterbegin',
-    '<span class="ui-seg" id="g-seg" title="The globe, or the flat map"><button data-v="globe">Globe</button><button data-v="map">Map</button></span>');
+    '<span class="ui-seg" id="g-seg" title="The globe, or the flat map"><button data-v="globe">Globe</button><button data-v="map">Map</button></span>' +
+    '<label class="g-srcl" title="Online: NASA imagery, borders and place names, loaded by this browser from the internet; offline: the outlines from the bridge">Globe map ' +
+    '<select id="g-src"><option value="web">Satellite (online)</option><option value="off">Outline (offline)</option></select></label>');
   box.insertAdjacentHTML('beforeend', `
-    <canvas id="g-cv" class="mapfill"></canvas><div id="g-lab"></div>
+    <canvas id="g-cv" class="mapfill"></canvas><div id="g-plab"></div><div id="g-lab"></div><div class="g-att" id="g-att"></div>
     <div class="g-key ui-glassbox" id="g-key"><button class="g-kx" id="g-kx" title="Collapse">▾</button><b>Key</b>
       <div class="g-kb"><span><i class="kd"></i>station (its grid)</span><span><i class="kd h"></i>station (its country)</span>
       <span><i class="kd me"></i>this station</span><span><i class="kl"></i>a QSO, a light per message</span>
@@ -28,9 +34,11 @@
       <div class="g-ql" id="g-ql"></div></div>
     <div class="g-layers" id="g-layers">
       <label><input type="checkbox" data-l="lines" checked> QSO lines</label><label><input type="checkbox" data-l="rings" checked> Rings</label>
-      <label><input type="checkbox" data-l="night" checked> Day/night</label><label><input type="checkbox" data-l="labels" checked> Labels</label></div>`);
-  const cv = $g('g-cv'), labBox = $g('g-lab');
-  const layers = { lines: true, rings: true, night: mapState.night, labels: mapState.labels, ...UI.get('g_layers', {}) };
+      <label><input type="checkbox" data-l="night" checked> Day/night</label><label><input type="checkbox" data-l="labels" checked> Labels</label>
+      <label class="g-web"><input type="checkbox" data-l="borders" checked> Borders</label><label class="g-web"><input type="checkbox" data-l="places" checked> Places</label></div>`);
+  const cv = $g('g-cv'), labBox = $g('g-lab'), plabBox = $g('g-plab');
+  const layers = { lines: true, rings: true, night: mapState.night, labels: mapState.labels, borders: true, places: true, ...UI.get('g_layers', {}) };
+  let src = UI.get('g_src', mapState.src === 'online' ? 'web' : 'off');
   for (const c of $g('g-layers').querySelectorAll('input')) {
     c.checked = !!layers[c.dataset.l];
     c.onchange = () => { layers[c.dataset.l] = c.checked; UI.set('g_layers', layers); dirty(); };
@@ -162,13 +170,20 @@ void main() { float d = length(gl_FragCoord.xy - c) / r; vec3 b = vec3(0.027, 0.
   float g = d > 1.0 ? exp(-(d - 1.0) * 9.0) * 0.55 : 0.0; o = vec4(b + vec3(0.22, 0.42, 0.95) * g * 0.5, 1.0); }`, ['c', 'r']);
     // the globe: the land texture, the night side from the sun, a rim light
     P.globe = prog(H + 'in vec3 a; in vec2 uv; uniform mat4 mvp; out vec3 n; out vec2 vuv; void main() { n = a; vuv = uv; gl_Position = mvp * vec4(a, 1.0); }',
-      H + `in vec3 n; in vec2 vuv; uniform sampler2D tex; uniform vec3 sun, eye; uniform float night; out vec4 o;
+      H + `in vec3 n; in vec2 vuv; uniform sampler2D tex, ntex, dtex; uniform vec3 sun, eye; uniform float night, web, lights, detOn; uniform vec4 detB; out vec4 o;
 void main() { vec3 N = normalize(n); vec3 c = texture(tex, vuv).rgb;
+  if (detOn > 0.0) {                                     // the sharper patch for the part in view
+    float u = vuv.x; if (u < detB.x) u += 1.0;
+    vec2 d = vec2((u - detB.x) / (detB.z - detB.x), (vuv.y - detB.y) / (detB.w - detB.y));
+    if (d.x >= 0.0 && d.x <= 1.0 && d.y >= 0.0 && d.y <= 1.0) { vec2 e = min(d, 1.0 - d); c = mix(c, texture(dtex, d).rgb, smoothstep(0.0, 0.02, min(e.x, e.y)) * detOn); }
+  }
+  if (web > 0.5) { float l = dot(c, vec3(0.299, 0.587, 0.114)); c = mix(vec3(l), c, 0.85) * 0.8; }   // muted for the dark page
   float d = dot(N, sun), day = smoothstep(-0.1, 0.1, d);
-  c *= mix(1.0, mix(0.36, 1.0, day), night);
+  vec3 city = lights > 0.5 ? max(texture(ntex, vuv).rgb - 0.08, 0.0) * 1.6 * vec3(1.0, 0.9, 0.7) : vec3(0.0);
+  c = mix(c, c * (web > 0.5 ? 0.2 : 0.36) + city, night * (1.0 - day));
   c += vec3(0.9, 0.45, 0.15) * 0.07 * night * (1.0 - smoothstep(0.0, 0.1, abs(d)));
   float f = 1.0 - max(dot(N, normalize(eye - N)), 0.0);
-  c += vec3(0.25, 0.45, 0.95) * pow(f, 3.5) * 0.38; o = vec4(c, 1.0); }`, ['mvp', 'tex', 'sun', 'eye', 'night']);
+  c += vec3(0.25, 0.45, 0.95) * pow(f, 3.5) * 0.38; o = vec4(c, 1.0); }`, ['mvp', 'tex', 'ntex', 'dtex', 'sun', 'eye', 'night', 'web', 'lights', 'detOn', 'detB']);
     // the QSO lines: a ribbon facing the camera, a bright core and a soft glow, lights running along it
     P.line = prog(H + `in vec3 a; in vec3 nx; in vec2 ts; uniform mat4 mvp; uniform vec2 vp; uniform float wpx; out vec2 v;
 void main() { vec4 p = mvp * vec4(a, 1.0), q = mvp * vec4(nx, 1.0);
@@ -217,7 +232,10 @@ void main() { float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard;
     P.lv = vao(P.line, [['a', 3], ['nx', 3], ['ts', 2]]);
     P.dv = vao(P.dot, [['a', 3], ['c', 4], ['k', 1]]);
     P.fv = vao(P.flat, [['a', 3]]);
+    P.bv = vao(P.flat, [['a', 3]]); P.sv = vao(P.flat, [['a', 3]]);
     P.tex = gl.createTexture();
+    P.blank = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, P.blank); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]));
     landTexture();
   }
   // the land: geo.js's Natural Earth outlines into an equirectangular picture, once
@@ -237,11 +255,173 @@ void main() { float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard;
     for (let lon = -180; lon <= 180; lon += 15) { g.moveTo(X(lon), 0); g.lineTo(X(lon), Hh); }
     for (let lat = -75; lat <= 75; lat += 15) { g.moveTo(0, Y(lat)); g.lineTo(W, Y(lat)); }
     g.stroke();
-    gl.bindTexture(gl.TEXTURE_2D, P.tex);
+    P.offCanvas = c;
+    upload(P.tex, c, true);
+  }
+  function upload(t, c, wrap) {
+    gl.bindTexture(gl.TEXTURE_2D, t);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
     gl.generateMipmap(gl.TEXTURE_2D);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap ? gl.REPEAT : gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  }
+
+  // ── online: NASA GIBS imagery, Natural Earth borders and places (this browser fetches them) ──
+  // GIBS's EPSG:4326 tiles are 512 px in lat/lon, the sphere texture's own projection: level 3 is
+  // 10 × 5 tiles of 36°, each level after halves that. No key or account.
+  const GIBS = 'https://gibs.earthdata.nasa.gov/wmts/epsg4326/best/';
+  const DAY = (z, r, c) => `${GIBS}BlueMarble_ShadedRelief_Bathymetry/default/default/500m/${z}/${r}/${c}.jpeg`;
+  const NIGHT = (z, r, c) => `${GIBS}VIIRS_Black_Marble/default/2016-01-01/500m/${z}/${r}/${c}.png`;
+  const NE = 'https://cdn.jsdelivr.net/';
+  const BORDERS = NE + 'npm/world-atlas@2.0.2/countries-50m.json';
+  const NEV = NE + 'gh/nvkelso/natural-earth-vector@v5.1.2/geojson/';
+  const PLACES = NEV + 'ne_50m_populated_places_simple.geojson';
+  // zoomed in past a continent: towns (10m, 7 300), state and province names (every country),
+  // state lines (1:50m: the nine countries Natural Earth draws them for at that scale)
+  const TOWNS = NEV + 'ne_10m_populated_places_simple.geojson', STATES = NEV + 'ne_10m_admin_1_label_points.geojson';
+  const STATE_LINES = NEV + 'ne_50m_admin_1_states_provinces_lines.geojson';
+  const tileDeg = (z) => z >= 3 ? 36 / 2 ** (z - 3) : [288, 144, 72][z];
+  const tileCols = (z) => Math.ceil(360 / tileDeg(z)), tileRows = (z) => Math.ceil(180 / tileDeg(z));
+  const web = { started: false, ok: 0, err: 0, ready: false, night: false, countries: [], places: [], states: [], nB: 0, nC: 0, nS: 0, det: null, detGen: 0, near: false };
+  function img(url) {
+    return new Promise((res, rej) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => res(i); i.onerror = () => rej(new Error(url)); i.src = url; });
+  }
+  // a whole-world picture from one level's tiles, uploaded as they come (at most every 0.4 s)
+  function world(z, W, url, tex, onUp) {
+    const c = document.createElement('canvas'); c.width = W; c.height = W / 2;
+    const g = c.getContext('2d'), k = W / 360 * tileDeg(z);
+    if (onUp === 'day') g.drawImage(P.offCanvas, 0, 0, W, W / 2); else { g.fillStyle = '#000'; g.fillRect(0, 0, W, W / 2); }
+    let due = 0, timer = 0;
+    const flush = () => { timer = 0; upload(tex, c, true); if (onUp === 'day') web.ready = true; else web.night = true; dirty(); };
+    const later = () => { if (!timer) timer = setTimeout(flush, Math.max(0, due - performance.now())); due = performance.now() + 400; };
+    const jobs = [];
+    for (let r = 0; r < tileRows(z); r++) for (let col = 0; col < tileCols(z); col++) {
+      jobs.push(img(url(z, r, col)).then((i) => { g.drawImage(i, col * k, r * k, k, k); if (onUp === 'day') web.ok++; later(); }, () => { if (onUp === 'day') web.err++; att(); }));
+    }
+    Promise.allSettled(jobs).then(() => { if (timer) { clearTimeout(timer); flush(); } att(); });
+    if (onUp === 'day') P.webCanvas = c;
+  }
+  function startWeb() {
+    if (web.started || !gl) return;
+    web.started = true;
+    P.texWeb = gl.createTexture(); P.ntex = gl.createTexture(); P.dtex = gl.createTexture();
+    world(3, 4096, DAY, P.texWeb, 'day');
+    world(2, 2048, NIGHT, P.ntex, 'night');
+    fetch(BORDERS).then((r) => r.json()).then(borders).catch(() => { web.vecErr = true; att(); });
+    fetch(PLACES).then((r) => r.json()).then((j) => { if (!web.towns) web.places = placeList(j); dirty(); }).catch(() => {});
+    att();
+  }
+  const placeList = (j) => j.features.map((f) => { const q = f.properties; return { name: q.name, cap: q.adm0cap === 1, z: q.min_zoom || 9, p: xyz(q.latitude, q.longitude), pop: q.pop_max || 0 }; })
+    .sort((a, b) => a.z - b.z || b.pop - a.pop);
+  function startNear() {
+    if (web.near) return;
+    web.near = true;
+    fetch(TOWNS).then((r) => r.json()).then((j) => { web.towns = true; web.places = placeList(j); dirty(); }).catch(() => {});
+    fetch(STATES).then((r) => r.json()).then((j) => {
+      const one = new Map();                                   // one name per state: its main piece's (adm0_sr 1), not an island's
+      for (const f of j.features) {
+        const q = f.properties, k = q.adm1_code || q.name + '|' + q.admin, sr = q.adm0_sr ?? 9;
+        if (!f.geometry || !q.name || (one.has(k) && one.get(k).sr <= sr)) continue;
+        one.set(k, { name: q.name, r: q.scalerank ?? 9, sr, p: xyz(f.geometry.coordinates[1], f.geometry.coordinates[0]) });
+      }
+      web.states = [...one.values()].sort((a, b) => a.r - b.r);
+      dirty();
+    }).catch(() => {});
+    fetch(STATE_LINES).then((r) => r.json()).then((j) => {
+      const v = [];
+      for (const f of j.features) {
+        const g = f.geometry, lines = !g ? [] : g.type === 'LineString' ? [g.coordinates] : g.type === 'MultiLineString' ? g.coordinates : [];
+        for (const l of lines) for (let k = 0; k + 1 < l.length; k++) v.push(...xyz(l[k][1], l[k][0]).map((x) => x * 1.0008), ...xyz(l[k + 1][1], l[k + 1][0]).map((x) => x * 1.0008));
+      }
+      gl.bindVertexArray(P.sv.v); gl.bindBuffer(gl.ARRAY_BUFFER, P.sv.b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.STATIC_DRAW);
+      gl.bindVertexArray(null);
+      web.nS = v.length / 3; dirty();
+    }).catch(() => {});
+  }
+  // Natural Earth 1:50m countries (TopoJSON): borders (arcs two countries share), coasts (the
+  // rest), and each country's name at the centre of its largest piece
+  function borders(t) {
+    const [sx, sy] = t.transform.scale, [tx, ty] = t.transform.translate;
+    const arcs = t.arcs.map((a) => { let x = 0, y = 0; return a.map(([dx, dy]) => { x += dx; y += dy; return [x * sx + tx, y * sy + ty]; }); });
+    const uses = new Uint8Array(arcs.length), arcPts = (i) => i < 0 ? arcs[~i].slice().reverse() : arcs[i];
+    const ring = (ids) => { const r = []; for (const i of ids) { uses[i < 0 ? ~i : i]++; const a = arcPts(i); r.push(...(r.length ? a.slice(1) : a)); } return r; };
+    for (const gm of t.objects.countries.geometries) {
+      const polys = gm.type === 'Polygon' ? [gm.arcs] : gm.type === 'MultiPolygon' ? gm.arcs : [];
+      let best = null;
+      for (const poly of polys) {
+        const r = ring(poly[0]);
+        for (let k = 1; k < poly.length; k++) ring(poly[k]);
+        let a = 0, cx = 0, cy = 0;
+        const x0 = r[0][0], ux = (x) => { let d = x - x0; if (d > 180) d -= 360; if (d < -180) d += 360; return x0 + d; };
+        for (let k = 0; k + 1 < r.length; k++) { const [x1, y1] = [ux(r[k][0]), r[k][1]], [x2, y2] = [ux(r[k + 1][0]), r[k + 1][1]], f = x1 * y2 - x2 * y1; a += f; cx += (x1 + x2) * f; cy += (y1 + y2) * f; }
+        if (Math.abs(a) > 1e-9 && (!best || Math.abs(a) > best.a)) best = { a: Math.abs(a) / 2, lon: cx / (3 * a), lat: cy / (3 * a) };
+      }
+      if (best && gm.properties && gm.properties.name && best.lat > -80) web.countries.push({ name: gm.properties.name, area: best.a, p: xyz(best.lat, ((best.lon + 540) % 360) - 180) });
+    }
+    web.countries.sort((a, b) => b.area - a.area);
+    const seg = (out, a) => {
+      for (let k = 0; k + 1 < a.length; k++) {
+        const [x1, y1] = a[k], [x2, y2] = a[k + 1];
+        if ((Math.abs(x1) > 179.99 && Math.abs(x2) > 179.99) || (y1 < -89.9 && y2 < -89.9)) continue;   // the map's edge, not a border
+        out.push(...xyz(y1, x1).map((v) => v * 1.0008), ...xyz(y2, x2).map((v) => v * 1.0008));
+      }
+    };
+    const b = [], c = [];
+    arcs.forEach((a, i) => { if (uses[i]) seg(uses[i] > 1 ? b : c, a); });
+    gl.bindVertexArray(P.bv.v); gl.bindBuffer(gl.ARRAY_BUFFER, P.bv.b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([...b, ...c]), gl.STATIC_DRAW);
+    gl.bindVertexArray(null);
+    web.nB = b.length / 3; web.nC = c.length / 3;
+    dirty();
+  }
+  // the sharper patch: the tiles under the view at the level its zoom needs (up to 6 × 6 tiles of
+  // 512 px, level 7 at most), over the whole-world picture; the old patch stays until the new one is in
+  function updateDetail() {
+    if (src !== 'web' || !web.ready || !M || mode !== 'globe') return;
+    const dpr = window.devicePixelRatio || 1, w = cv.clientWidth * dpr, h = cv.clientHeight * dpr;
+    const pxDeg = M.pxu * dpr * RAD;
+    if (pxDeg < 13) { if (web.det) { web.det = null; dirty(); } return; }
+    let z = 4;
+    while (z < 7 && 512 / tileDeg(z) < pxDeg * 0.85) z++;            // Blue Marble's last level: 7 (500 m)
+    const cap = Math.acos(1 / cam.d) / RAD;
+    const extLat = Math.min(h / 2 / pxDeg, cap) * 1.2, extLon = Math.min(180, Math.min(w / 2 / pxDeg, cap) * 1.2 / Math.max(0.15, Math.cos(cam.lat * RAD)));
+    let c0, c1, r0, r1, d;
+    for (;; z--) {
+      d = tileDeg(z);
+      c0 = Math.floor((cam.lon - extLon + 180) / d); c1 = Math.floor((cam.lon + extLon + 180) / d);
+      r0 = Math.max(0, Math.floor((90 - cam.lat - extLat) / d)); r1 = Math.min(tileRows(z) - 1, Math.floor((90 - cam.lat + extLat) / d));
+      if ((c1 - c0 < 6 && r1 - r0 < 6) || z === 4) break;
+    }
+    if (c1 - c0 > 5) { const m = Math.floor((cam.lon + 180) / d); c0 = m - 2; c1 = m + 3; }
+    if (r1 - r0 > 5) { const m = Math.floor((90 - cam.lat) / d); r0 = Math.max(0, m - 2); r1 = Math.min(tileRows(z) - 1, r0 + 5); }
+    const cols = tileCols(z); if (c0 < 0) { c0 += cols; c1 += cols; }
+    const key = `${z}/${c0}/${c1}/${r0}/${r1}`;
+    if (web.det && web.det.key === key) return;
+    const gen = ++web.detGen, nc = c1 - c0 + 1, nr = r1 - r0 + 1;
+    const c = document.createElement('canvas'); c.width = nc * 512; c.height = nr * 512;
+    const g = c.getContext('2d'), W = P.webCanvas.width, sc = W / 360;
+    // under it: the whole-world picture's part, so a missing tile still shows
+    for (const sh of [0, -W]) g.drawImage(P.webCanvas, c0 * d * sc + sh, r0 * d * sc, nc * d * sc, nr * d * sc, 0, 0, c.width, c.height);
+    // shown as its tiles come (at most every 0.3 s); the old patch stays until the first is in
+    let timer = 0;
+    const flush = () => { timer = 0; if (gen !== web.detGen) return; upload(P.dtex, c, false); web.det = { key, b: [c0 * d / 360, r0 * d / 180, (c1 + 1) * d / 360, (r1 + 1) * d / 180] }; dirty(); };
+    const jobs = [];
+    for (let r = r0; r <= r1; r++) for (let col = c0; col <= c1; col++)
+      jobs.push(img(DAY(z, r, col % cols)).then((i) => { if (gen !== web.detGen) return; g.drawImage(i, (col - c0) * 512, (r - r0) * 512); if (!timer) timer = setTimeout(flush, 300); }, () => {}));
+    Promise.allSettled(jobs).then(() => { if (timer) { clearTimeout(timer); flush(); } });
+  }
+  let detT = 0;
+  const detailSoon = () => { clearTimeout(detT); detT = setTimeout(updateDetail, 450); };
+  function att() {
+    const a = $g('g-att');
+    if (!a) return;
+    a.hidden = src !== 'web' || mode !== 'globe';
+    const failed = web.err >= 10 && !web.ok;
+    const loading = web.started && !failed && web.ok + web.err < 50 ? ` · loading ${web.ok + web.err}/50` : '';
+    a.innerHTML = failed ? 'The online map did not load (no internet?): the offline outline instead.'
+      : `Imagery: NASA GIBS (Blue Marble, Black Marble) · Natural Earth${loading}${web.vecErr ? ' · borders did not load' : ''}`;
+    a.classList.toggle('bad', failed);
   }
 
   // ── the camera: the point under the centre, the distance; drag with inertia, wheel to zoom ──
@@ -252,11 +432,11 @@ void main() { float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard;
     const e = xyz(cam.lat, cam.lon).map((x) => x * cam.d), z = norm(e);
     const x = norm(cross([0, 1, 0], z)), y = cross(z, x);
     const v = [x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0, -dot(x, e), -dot(y, e), -dot(z, e), 1];
-    const f = 1 / Math.tan(FOV / 2), asp = w / h, nr = 0.05, fr = 20;
+    const f = 1 / Math.tan(FOV / 2), asp = w / h, nr = Math.min(0.05, (cam.d - 1) * 0.5), fr = 20;
     const p = [f / asp, 0, 0, 0, 0, f, 0, 0, 0, 0, (fr + nr) / (nr - fr), -1, 0, 0, 2 * fr * nr / (nr - fr), 0];
     const m = new Float32Array(16);
     for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) { let s = 0; for (let k = 0; k < 4; k++) s += p[k * 4 + r] * v[c * 4 + k]; m[c * 4 + r] = s; }
-    return { mvp: m, eye: e, f, rpx: Math.tan(Math.asin(1 / cam.d)) * f * h / 2 };
+    return { mvp: m, eye: e, f, rpx: Math.tan(Math.asin(1 / cam.d)) * f * h / 2, pxu: f * h / 2 / (cam.d - 1) };
   }
   function project(v, w, h) {
     const m = M.mvp, X = m[0] * v[0] + m[4] * v[1] + m[8] * v[2] + m[12], Y = m[1] * v[0] + m[5] * v[1] + m[9] * v[2] + m[13], Wc = m[3] * v[0] + m[7] * v[1] + m[11] * v[2] + m[15];
@@ -286,7 +466,7 @@ void main() { float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard;
     if (d && !d.moved) { const it = pickDot(e); if (it) { selectCall(it.call, true); } }
     UI.set('g_cam', { lat: goal.lat, lon: goal.lon, d: goal.d });
   });
-  cv.addEventListener('wheel', (e) => { e.preventDefault(); goal.d = Math.max(1.35, Math.min(7, goal.d * Math.pow(1.0012, e.deltaY * (e.deltaMode === 1 ? 16 : 1)))); dirty(); }, { passive: false });
+  cv.addEventListener('wheel', (e) => { e.preventDefault(); goal.d = Math.max(src === 'web' ? 1.06 : 1.35, Math.min(7, goal.d * Math.pow(1.0012, e.deltaY * (e.deltaMode === 1 ? 16 : 1)))); dirty(); }, { passive: false });
   cv.addEventListener('pointerleave', () => { const t = $g('tip'); if (t) t.style.display = 'none'; });
 
   // ── drawing ──
@@ -301,6 +481,7 @@ void main() { float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard;
     const k = 1 - Math.exp(-dt / 0.13);
     for (const key of ['lat', 'lon', 'd']) { const d = goal[key] - cam[key]; if (Math.abs(d) > 1e-4) { cam[key] += d * k; moving = true; } else cam[key] = goal[key]; }
     const anim = draw(t);
+    if (moving) detailSoon();
     if (moving || anim) dirty();
   }
   const hexRgb = (c) => {
@@ -323,9 +504,22 @@ void main() { float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard;
     gl.useProgram(P.globe.p);
     gl.uniformMatrix4fv(P.globe.u.mvp, false, M.mvp); gl.uniform3fv(P.globe.u.sun, xyz(s[0], s[1])); gl.uniform3fv(P.globe.u.eye, M.eye);
     gl.uniform1f(P.globe.u.night, layers.night ? 1 : 0);
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, P.tex); gl.uniform1i(P.globe.u.tex, 0);
+    const on = src === 'web' && web.ready && !(web.err >= 10 && !web.ok);
+    gl.uniform1f(P.globe.u.web, on ? 1 : 0); gl.uniform1f(P.globe.u.lights, on && web.night ? 1 : 0);
+    gl.uniform1f(P.globe.u.detOn, on && web.det ? 1 : 0);
+    if (web.det) gl.uniform4fv(P.globe.u.detB, web.det.b);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, on ? P.texWeb : P.tex); gl.uniform1i(P.globe.u.tex, 0);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, on && web.night ? P.ntex : P.blank); gl.uniform1i(P.globe.u.ntex, 1);
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, on && web.det ? P.dtex : P.blank); gl.uniform1i(P.globe.u.dtex, 2);
+    gl.activeTexture(gl.TEXTURE0);
     gl.bindVertexArray(P.sph.v); gl.drawElements(gl.TRIANGLES, P.sphN, gl.UNSIGNED_SHORT, 0);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.depthMask(false);
+    if (src === 'web' && layers.borders && web.nB) {
+      gl.useProgram(P.flat.p); gl.uniformMatrix4fv(P.flat.u.mvp, false, M.mvp); gl.bindVertexArray(P.bv.v);
+      gl.uniform4f(P.flat.u.c, 0.42, 0.45, 0.5, 1); gl.drawArrays(gl.LINES, 0, web.nB);
+      gl.uniform4f(P.flat.u.c, 0.16, 0.2, 0.26, 1); gl.drawArrays(gl.LINES, web.nB, web.nC);
+      if (web.nS && M.pxu * RAD > 9) { gl.bindVertexArray(P.sv.v); gl.uniform4f(P.flat.u.c, 0.2, 0.22, 0.27, 1); gl.drawArrays(gl.LINES, 0, web.nS); }
+    }
     const rc = ringCentre();
     if (layers.rings && rc) rings(rc);
     const anim = layers.lines ? lines(t) : false;
@@ -425,14 +619,15 @@ void main() { float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard;
   const pool = new Map();
   function labels(w, h) {
     for (const el of pool.values()) el.dataset.seen = '';
+    placedAll = [];
     if (layers.labels) {
-      const placed = [], qcalls = new Set(shownQ().flatMap((q) => [q.a, q.b]));
+      const placed = placedAll, qcalls = new Set(shownQ().flatMap((q) => [q.a, q.b]));
       const order = [...items].sort((a, b) => (b.call === ctSel) - (a.call === ctSel) || qcalls.has(b.call) - qcalls.has(a.call));
       for (const it of order) {
         if (!facing(it.p)) continue;
         const [x, y] = project(it.p, w, h);
-        if (x < 0 || y < 0 || x > w || y > h || placed.some(([a, b]) => Math.abs(a - x) < 58 && Math.abs(b - y) < 15)) continue;
-        placed.push([x, y]);
+        if (x < 0 || y < 0 || x > w || y > h || placed.some((b) => x - 4 < b[2] && x + 12 + it.call.length * 7 > b[0] && Math.abs(b[1] - y) < 15)) continue;
+        placed.push([x - 4, y, x + 12 + it.call.length * 7]);
         let el = pool.get(it.call);
         if (!el) { el = document.createElement('div'); el.className = 'g-l'; el.innerHTML = it.pl.me ? `<b>${esc(it.call)}</b>` : callHtml(it.call); labBox.append(el); pool.set(it.call, el); }
         el.dataset.seen = '1';
@@ -441,6 +636,57 @@ void main() { float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard;
       }
     }
     for (const [k, el] of pool) if (!el.dataset.seen) { el.remove(); pool.delete(k); }
+    places(w, h, placedAll);
+  }
+  // country and city names (online), thinned against the callsigns and each other; more as you zoom
+  const ppool = new Map();
+  let placedAll = [];
+  function places(w, h, placed) {
+    for (const el of ppool.values()) el.dataset.seen = '';
+    if (src === 'web' && layers.places && mode === 'globe') {
+      const pxDeg = M.pxu * RAD, zoom = Math.log2(pxDeg * 360 / 256), en = norm(M.eye);
+      // not under the panels over the globe (the QSO list, the key, the layers, the credit)
+      const br = box.getBoundingClientRect(), under = [];
+      for (const id of ['g-qso', 'g-key', 'g-layers', 'g-att']) {
+        const e = $g(id);
+        if (!e || e.hidden || !e.offsetWidth) continue;
+        const r = e.getBoundingClientRect();
+        under.push([r.left - br.left - 4, r.top - br.top - 4, r.right - br.left + 4, r.bottom - br.top + 4]);
+      }
+      const put = (key, p, text, cls, wpx) => {
+        const f = dot(p, en);
+        if (f < 0.3) return false;
+        const [x, y] = project(p, w, h);
+        if (x < 0 || y < 0 || x > w || y > h) return false;
+        const x0 = cls.includes('cty') ? x - wpx / 2 : x - 3, x1 = x0 + wpx;
+        if (placed.some((b) => x0 < b[2] && x1 > b[0] && Math.abs(b[1] - y) < 14)) return false;
+        if (under.some((r) => x1 > r[0] && x0 < r[2] && y + 7 > r[1] && y - 7 < r[3])) return false;
+        placed.push([x0, y, x1]);
+        let el = ppool.get(key);
+        if (!el) { el = document.createElement('div'); el.className = 'g-pl ' + cls; el.textContent = text; plabBox.append(el); ppool.set(key, el); }
+        el.dataset.seen = '1';
+        el.style.opacity = Math.min(1, (f - 0.3) * 4).toFixed(2);
+        el.style.transform = `translate(${x0.toFixed(1)}px, ${(y - 7).toFixed(1)}px)`;
+        return true;
+      };
+      if (zoom > 3.6) startNear();
+      let n = 0;
+      for (const c of web.countries) {                       // big enough on screen for its name
+        if (c.area * pxDeg * pxDeg < 2600 || n > 40) continue;
+        n += put('c' + c.name, c.p, c.name, 'cty', c.name.length * 7.2 + 8);
+      }
+      n = 0;
+      for (const p of web.places) {
+        if (p.z > zoom + 1.2 || n > 80) break;
+        n += put('p' + p.name + p.p[0], p.p, p.name, p.cap ? 'pl cap' : 'pl', p.name.length * 6.2 + 12);
+      }
+      n = 0;
+      if (zoom > 3.6) for (const st of web.states) {             // states and provinces, more as it zooms
+        if (st.r > zoom || n > 40) break;
+        n += put('s' + st.name + st.p[0], st.p, st.name, 'cty st', st.name.length * 6.4 + 8);
+      }
+    }
+    for (const [k, el] of ppool) if (!el.dataset.seen) { el.remove(); ppool.delete(k); }
   }
   function pickDot(e) {
     if (!M) return null;
@@ -521,13 +767,23 @@ void main() { float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard;
   let mode = gl ? UI.get('ft8_view', 'globe') : 'map';
   try { if (gl) initGl(); } catch (e) { console.warn('globe:', e); gl = null; mode = 'map'; }
   const hideIn = [$g('map-paths'), $g('map-src')].map((x) => x && x.closest('label')).filter(Boolean);
+  const srcSel = $g('g-src');
+  srcSel.value = src;
+  function applyGlobeSrc() {
+    box.classList.toggle('g-online', src === 'web');
+    if (src === 'web' && mode === 'globe') startWeb();
+    if (src !== 'web' && goal.d < 1.35) goal.d = 1.35;
+    att(); detailSoon(); dirty();
+  }
+  srcSel.addEventListener('change', () => { src = srcSel.value; UI.set('g_src', src); applyGlobeSrc(); });
   function setMode(m) {
     mode = m;
     UI.set('ft8_view', m);
+    srcSel.closest('label').hidden = m !== 'globe';
     box.classList.toggle('globe-on', m === 'globe');
     panel.classList.toggle('globe-on', m === 'globe');
     for (const l of hideIn) l.hidden = m === 'globe';
-    if (m === 'globe') { if (!home && !UI.get('g_cam', null)) easeTo(0, 0); dirty(); }
+    if (m === 'globe') { if (!home && !UI.get('g_cam', null)) easeTo(0, 0); applyGlobeSrc(); }
     else { applySrc(); renderMap0(); }
   }
   const segSet = UI.seg($g('g-seg'), mode, setMode);
@@ -536,7 +792,7 @@ void main() { float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard;
   // first time: the globe turned to this station
   let homed = false;
   setInterval(() => { if (!homed && home) { homed = true; if (!UI.get('g_cam', null)) easeTo(home[0], home[1], 3.2); else dirty(); } }, 500);
-  new ResizeObserver(() => dirty()).observe(box);
+  new ResizeObserver(() => { dirty(); detailSoon(); }).observe(box);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) dirty(); });
 
   // a link to a call (the band page's decodes: /ft8#call=K1ABC) opens its card
