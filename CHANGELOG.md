@@ -33,11 +33,13 @@ them into a version section when cutting a release.
     it calls. Opening a contact's card centres the globe and the distance
     rings on it and shows all its QSOs at once. Day and night, a QSO list
     and layers.
-  - The globe's map online or offline: online, this browser loads NASA's
-    Blue Marble relief with the ocean's depth (sharper tiles as you zoom
-    in), Black Marble city lights on the night side, and Natural Earth's
-    borders, state lines, and country, state and city names, more as you
-    zoom in; offline it keeps the bridge's own outlines.
+  - The globe's map: **Satellite | Terrain | Outline**. Satellite and
+    Terrain are online, loaded by this browser: NASA's Blue Marble relief
+    with the ocean's depth, or ASTER's elevation colours and hillshade
+    (down to 31 m), sharper tiles as you zoom in, Black Marble city lights
+    on the night side, and Natural Earth's borders, state lines, and
+    country and state names, more as you zoom in. Outline is offline, the
+    bridge's own outlines.
   - `/` in the same look. `/v2`, `/v2/band` and `/v2/ft8` redirect.
   - Pages are served gzip-compressed, with the Inter and JetBrains Mono
     fonts from the bridge (no internet needed). Flash the app before the
