@@ -1,4 +1,4 @@
-// /v2/ft8's globe (doc/plans/bridge-web-ui/PLAN.md, phase 8), modelled on Stratolink's dashboard but
+// /ft8's globe (doc/plans/bridge-web-ui/PLAN.md, phase 8), modelled on Stratolink's dashboard but
 // drawn by the page itself, offline, from the map data the bridge already serves (geo.js). A
 // [ Globe | Map ] toggle on the Map panel keeps today's map (ftmap.js). The centre of it is the QSO
 // lines: every QSO the page hears (ours and other stations'), built from the decodes ft8.js hands
@@ -21,7 +21,7 @@
     <div class="g-key ui-glassbox" id="g-key"><button class="g-kx" id="g-kx" title="Collapse">▾</button><b>Key</b>
       <div class="g-kb"><span><i class="kd"></i>station (its grid)</span><span><i class="kd h"></i>station (its country)</span>
       <span><i class="kd me"></i>this station</span><span><i class="kl"></i>a QSO, a light per message</span>
-      <span><i class="kr"></i>1 000 · 5 000 · 10 000 km</span><span><i class="kn"></i>night, the grey line</span></div></div>
+      <span><i class="kr"></i>1 000 · 5 000 · 10 000 km round the selected station</span><span><i class="kn"></i>night, the grey line</span></div></div>
     <div class="g-qso ui-glassbox" id="g-qso">
       <div class="g-qh"><b>QSOs</b><span id="g-qn"></span><span class="ui-grow"></span>
         <button data-q="ours" title="Only ours">Ours</button><button data-q="live" title="Every live QSO">All live</button><button data-q="none" title="No lines">None</button></div>
@@ -59,7 +59,13 @@
     if (!p) return;
     const [a, b] = [p.from, p.to].sort(), key = `${a} ${b}`;
     let q = qsos.get(key);
-    if (!q) { q = { key, a, b, mode: mode || 'ft8', src, first: utc, last: utc, step: 'calling', msgs: [], pulses: [] }; qsos.set(key, q); }
+    let fresh = false;
+    if (!q) {
+      q = { key, a, b, mode: mode || 'ft8', src, first: utc, last: utc, step: 'calling', msgs: [], pulses: [] };
+      qsos.set(key, q);
+      // a QSO starting now: its line draws itself from the caller to the station it calls
+      if (Date.now() / 1000 - utc < 90) { q.born = performance.now(); q.bornDir = p.from === a ? 1 : -1; fresh = true; }
+    }
     if (q.msgs.some((m) => m.utc === utc && m.from === p.from && m.step === p.step)) return;   // the deep pass sends a window again
     q.msgs.push({ utc, from: p.from, to: p.to, step: p.step });
     if (q.msgs.length > 16) q.msgs.shift();
@@ -68,7 +74,7 @@
     if (utc >= q.last) { q.last = utc; q.step = p.step; }
     q.first = Math.min(q.first, utc);
     q.done = ORDER.indexOf(q.step) >= 3;
-    if (Date.now() / 1000 - utc < 90) q.pulses.push({ t0: performance.now() + 120 * q.pulses.length, dir: p.from === a ? 1 : -1 });
+    if (!fresh && Date.now() / 1000 - utc < 90) q.pulses.push({ t0: performance.now() + 120 * q.pulses.length, dir: p.from === a ? 1 : -1 });
     if (q.pulses.length > 6) q.pulses.splice(0, q.pulses.length - 6);
     q.geo = null;                                            // positions again (a grid may have come)
     if (q.mine && sel.auto && !sel.off.has(key)) sel.on.add(key);
@@ -86,12 +92,13 @@
   };
   function prune() {
     const now = Date.now() / 1000;
-    for (const [k, q] of qsos) if (now - q.last > (q.done ? 900 : 1800)) { qsos.delete(k); sel.on.delete(k); listDirty = true; }
+    for (const [k, q] of qsos) if (now - q.last > 3600 && !(ctSel && (q.a === ctSel || q.b === ctSel))) { qsos.delete(k); sel.on.delete(k); listDirty = true; }
   }
 
   // which lines show: ours always (unless turned off), plus the ones clicked in the list
   const sel = { auto: UI.get('g_ours', true), on: new Set(), off: new Set(), live: false };
-  const shownQ = () => [...qsos.values()].filter((q) => sel.on.has(q.key) || (sel.live && !q.done && Date.now() / 1000 - q.last < 120));
+  const ofSel = (q) => !!ctSel && (q.a === ctSel || q.b === ctSel);
+  const shownQ = () => [...qsos.values()].filter((q) => ofSel(q) || sel.on.has(q.key) || (sel.live && !q.done && Date.now() / 1000 - q.last < 120));
 
   // a station's place: its grid (a solid dot), else its country's (hollow), else nothing
   const ccPos = new Map();
@@ -167,13 +174,19 @@ void main() { vec3 N = normalize(n); vec3 c = texture(tex, vuv).rgb;
 void main() { vec4 p = mvp * vec4(a, 1.0), q = mvp * vec4(nx, 1.0);
   vec2 sp = p.xy / p.w * vp, sq = q.xy / q.w * vp, d = normalize(sq - sp + vec2(1e-6)), nn = vec2(-d.y, d.x);
   p.xy += nn * ts.y * wpx / vp * p.w; v = ts; gl_Position = p; }`,
-      H + `in vec2 v; uniform vec3 col; uniform float alpha, drift; uniform vec4 pul[6]; out vec4 o;
-void main() { float s = v.y, core = exp(-s * s * 16.0), glow = exp(-s * s * 2.6);
-  float b = (core * 0.85 + glow * 0.32) * alpha, l = 0.0;
+      H + `in vec2 v; uniform vec3 col; uniform float alpha, drift; uniform vec4 pul[6]; uniform vec3 grow; out vec4 o;
+void main() { float s = v.y, core = exp(-s * s * 18.0), glow = exp(-s * s * 3.0);
+  float b = (core * 0.9 + glow * 0.28) * alpha, l = 0.0;
+  if (grow.y != 0.0) {                                   // a new QSO: drawn up to its head, from the caller
+    float u = grow.y > 0.0 ? v.x : 1.0 - v.x, d = grow.x - u;
+    if (d < 0.0) discard;
+    b *= smoothstep(0.0, 0.05, d) * 0.6 + 0.4;
+    l += 1.6 * exp(-d * d / 0.0006) * step(grow.x, 1.0) + 1.4 * grow.z * exp(-(1.0 - u) * (1.0 - u) / 0.0015);
+  }
   for (int i = 0; i < 6; i++) { if (pul[i].z <= 0.0) continue; float d = (v.x - pul[i].x) * pul[i].y;
     l += pul[i].z * (d > 0.0 ? exp(-d * d / 0.00025) : exp(d / 0.09)); }
   if (drift >= 0.0) { float d = abs(v.x - drift); l += 0.35 * exp(-d * d / 0.002); }
-  vec3 c = col * (b + l * (core * 1.8 + glow * 0.9)) + vec3(1.0) * l * core * 0.7; o = vec4(c, 1.0); }`, ['mvp', 'vp', 'wpx', 'col', 'alpha', 'drift', 'pul']);
+  vec3 c = col * (b + l * (core * 1.8 + glow * 0.9)) + vec3(1.0) * l * core * 0.7; o = vec4(c, 1.0); }`, ['mvp', 'vp', 'wpx', 'col', 'alpha', 'drift', 'pul', 'grow']);
     // the dots (grid solid, country hollow, this station) and the rings
     P.dot = prog(H + 'in vec3 a; in vec4 c; in float k; uniform mat4 mvp; uniform float s; out vec4 vc; out float vk; void main() { vc = c; vk = k; gl_Position = mvp * vec4(a, 1.0); gl_PointSize = s * (k > 1.5 ? 1.5 : 1.0); }',
       H + `in vec4 vc; in float vk; out vec4 o;
@@ -313,7 +326,8 @@ void main() { float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard;
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, P.tex); gl.uniform1i(P.globe.u.tex, 0);
     gl.bindVertexArray(P.sph.v); gl.drawElements(gl.TRIANGLES, P.sphN, gl.UNSIGNED_SHORT, 0);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.depthMask(false);
-    if (layers.rings && home) rings();
+    const rc = ringCentre();
+    if (layers.rings && rc) rings(rc);
     const anim = layers.lines ? lines(t) : false;
     dots();
     gl.depthMask(true); gl.disable(gl.BLEND); gl.bindVertexArray(null);
@@ -321,8 +335,9 @@ void main() { float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard;
     if (listDirty) renderList();
     return anim;
   }
-  function rings() {
-    const a = home[0] * RAD, b = home[1] * RAD, v = [];
+  function ringCentre() { const pl = ctSel && placeOf(ctSel); return pl ? pl.p : home; }
+  function rings(c) {
+    const a = c[0] * RAD, b = c[1] * RAD, v = [];
     for (const km of [1000, 5000, 10000]) {
       const d = km / 6371;
       for (let i = 0; i < 120; i++) for (const j of [i, i + 1]) {
@@ -359,12 +374,17 @@ void main() { float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard;
     for (const q of shownQ()) {
       const gq = geoOf(q);
       if (!gq) continue;
-      const age = sec - q.last, fade = q.done ? Math.max(0, 1 - Math.max(0, age - 600) / 300) : 1;
+      const age = sec - q.last, fade = ofSel(q) ? Math.max(0.6, q.done ? 1 - Math.max(0, age - 600) / 300 : 1)
+        : q.done ? Math.max(0, 1 - Math.max(0, age - 600) / 300) : 1;
       if (fade <= 0) continue;
       gl.bufferData(gl.ARRAY_BUFFER, gq.data, gl.DYNAMIC_DRAW);
       gl.uniform3fv(P.line.u.col, hexRgb(qColor(q)));
       gl.uniform1f(P.line.u.alpha, (q.done ? 0.45 : 0.8) * fade);
-      gl.uniform1f(P.line.u.wpx, (q.done ? 5 : 9) * (window.devicePixelRatio || 1));
+      gl.uniform1f(P.line.u.wpx, (q.done ? 2.6 : 4.2) * (window.devicePixelRatio || 1));
+      // a new QSO: the line grows from the caller in 1.6 s (eased), then the far end flashes for 0.7 s
+      const ga = q.born ? now - q.born : 1e9;
+      if (ga < 2300) { const u = Math.min(1, ga / 1600); gl.uniform3f(P.line.u.grow, ga < 1600 ? 1 - Math.pow(1 - u, 3) : 1.01, q.bornDir, ga < 1600 ? 0 : Math.max(0, 1 - (ga - 1600) / 700)); anim = true; }
+      else { gl.uniform3f(P.line.u.grow, 0, 0, 0); q.born = 0; }
       const pul = new Float32Array(24);
       q.pulses = q.pulses.filter((p) => now - p.t0 < 2600);
       q.pulses.slice(-6).forEach((p, i) => {
@@ -445,7 +465,7 @@ void main() { float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard;
   function renderList() {
     listDirty = false;
     prune();
-    const now = Date.now() / 1000, list = [...qsos.values()].sort((a, b) => b.mine - a.mine || b.last - a.last).slice(0, 80);
+    const now = Date.now() / 1000, list = [...qsos.values()].sort((a, b) => ofSel(b) - ofSel(a) || b.mine - a.mine || b.last - a.last).slice(0, 80);
     $g('g-qn').textContent = qsos.size ? `· ${qsos.size}` : '';
     for (const b of $g('g-qso').querySelectorAll('button[data-q]')) b.classList.toggle('on', (b.dataset.q === 'ours' && sel.auto && !sel.live) || (b.dataset.q === 'live' && sel.live));
     $g('g-ql').innerHTML = list.map((q) => {
@@ -475,19 +495,24 @@ void main() { float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard;
   setInterval(() => { listDirty = true; dirty(); }, 15000);   // ages, fades, the sun
 
   // a card opened anywhere (the decodes, the cards, the log): the globe eases round to its station
+  function toStation(call) {
+    const pl = placeOf(call);
+    if (!pl || mode !== 'globe') return;
+    let far = 0;                                              // its farthest QSO partner, to fit the lines
+    for (const q of qsos.values()) if (q.a === call || q.b === call) { const g = geoOf(q); if (g) far = Math.max(far, g.ang); }
+    easeTo(pl.p[0], pl.p[1], far ? Math.min(6, Math.max(2.4, 1.7 + far * 1.5)) : undefined);
+  }
   const selectCall0 = selectCall;
   selectCall = function (call, scroll) {
     selectCall0(call, scroll);
-    const pl = ctSel === call && placeOf(call);
-    if (pl && mode === 'globe') easeTo(pl.p[0], pl.p[1]);
-    dirty();
+    if (ctSel === call) toStation(call);
+    listDirty = true; dirty();
   };
   const ctOpen0 = ctOpen;
   ctOpen = function (call) {
     ctOpen0(call);
-    const pl = placeOf(call);
-    if (pl && mode === 'globe') easeTo(pl.p[0], pl.p[1]);
-    dirty();
+    toStation(call);
+    listDirty = true; dirty();
   };
   const renderMap0 = renderMap;
   renderMap = function () { renderMap0(); dirty(); };
@@ -514,7 +539,7 @@ void main() { float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard;
   new ResizeObserver(() => dirty()).observe(box);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) dirty(); });
 
-  // a link to a call (the band page's decodes: /v2/ft8#call=K1ABC) opens its card
+  // a link to a call (the band page's decodes: /ft8#call=K1ABC) opens its card
   function fromHash() {
     const m = /^#call=([A-Z0-9/]+)$/i.exec(location.hash);
     if (!m) return;
