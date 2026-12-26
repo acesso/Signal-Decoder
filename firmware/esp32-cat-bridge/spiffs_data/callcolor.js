@@ -10,7 +10,7 @@
   const GRID = /^[A-R]{2}[0-9]{2}([A-X]{2})?$/;
   function callColor(call) {
     const key = call.trim().toUpperCase();
-    const dark = !darkScheme || darkScheme.matches;
+    const dark = !darkScheme || darkScheme.matches || document.documentElement.classList.contains('ui');   // /v2: always dark
     const ck = (dark ? 'd' : 'l') + key;
     if (cache.has(ck)) return cache.get(ck);
     let h = 0x811c9dc5;
