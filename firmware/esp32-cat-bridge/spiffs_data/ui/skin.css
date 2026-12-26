@@ -1,7 +1,6 @@
-/* /v2 and /v2/ft8: the bridge page and the FT8 page in the new look (doc/plans/bridge-web-ui/PLAN.md,
-   phase 7). The same pages as / and /ft8 (index.html, ft8.html), which load this after their own
-   style when opened under /v2: the surfaces, the header bar, cards, chips, type and colours, no
-   layout changes. */
+/* The bridge page (/) and the FT8 page (/ft8) in the shared look (doc/plans/bridge-web-ui/PLAN.md,
+   phase 7). index.html and ft8.html load this after their own style: the surfaces, the header bar,
+   cards, chips, type and colours, no layout changes. */
 
 /* ── both ── */
 html.ui body { padding: 0 16px 16px; }
@@ -20,49 +19,49 @@ html.ui ::-webkit-scrollbar { width: 8px; height: 8px; } html.ui ::-webkit-scrol
 .ui-hdr.skin h1 { margin: 0; font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 8px; white-space: nowrap; }
 
 /* ── the bridge page (index.html, style.css) ── */
-html.v2-bridge body > h1 { display: none; }
-html.v2-bridge body > p[data-feature] { display: none; }
-html.v2-bridge .board-badge { font: 600 10px var(--ui-mono); padding: 2px 6px; border-radius: 4px; border: 1px solid var(--ui-line2); color: var(--ui-t2); }
-html.v2-bridge .card { padding: 14px; margin-bottom: 12px; }
-html.v2-bridge .card > h2:first-child, html.v2-bridge .card h2.ph { margin-bottom: 10px; }
-html.v2-bridge .hw-device { border-color: var(--ui-line); background: rgba(255, 255, 255, .015); border-radius: 6px; }
-html.v2-bridge .hw-chip, html.v2-bridge .chip { font: 600 10px var(--ui-mono); border-radius: 4px; }
-html.v2-bridge .chip.active { background: var(--ui-acc-bg); border-color: var(--ui-acc); color: var(--ui-t1); }
-html.v2-bridge .hw-group { color: var(--ui-t3); }
-html.v2-bridge .audio-input-option { background: var(--ui-raise); border-color: var(--ui-line2); color: var(--ui-t2); }
-html.v2-bridge .audio-input-option.active { background: var(--ui-acc-bg); border-color: var(--ui-acc); color: var(--ui-t1); }
-html.v2-bridge .meter-track { background: rgba(255, 255, 255, .06); border-radius: 3px; }
-html.v2-bridge .meter-fill { background: linear-gradient(90deg, #22c55e, #84cc16 70%, #eab308); }
-html.v2-bridge .cat-log, html.v2-bridge .cat-log-frame { background: var(--ui-canvas); border-color: var(--ui-line); font-family: var(--ui-mono); font-size: 11px; }
-html.v2-bridge .cat-log-time { color: var(--ui-t3); }
-html.v2-bridge .quality-canvas, html.v2-bridge canvas { border-radius: 4px; }
-html.v2-bridge .quality-channel { background: rgba(255, 255, 255, .015); border-color: var(--ui-line); }
-html.v2-bridge .quality-readout, html.v2-bridge .quality-stats { font-family: var(--ui-mono); }
-html.v2-bridge .cpu-task-table { font-family: var(--ui-mono); font-size: 11px; }
-html.v2-bridge .pa-card.pa-tripped { border-color: var(--ui-bad); box-shadow: 0 0 0 1px var(--ui-bad), 0 0 24px -8px var(--ui-bad); }
-html.v2-bridge #msg { font-family: var(--ui-mono); font-size: 12px; }
-html.v2-bridge .txdiag { background: rgba(255, 255, 255, .02); border-color: var(--ui-line); }
-html.v2-bridge .sys-graph { background: var(--ui-canvas); border-radius: 6px; }
+html.ui-bridge body > h1 { display: none; }
+html.ui-bridge body > p[data-feature] { display: none; }
+html.ui-bridge .board-badge { font: 600 10px var(--ui-mono); padding: 2px 6px; border-radius: 4px; border: 1px solid var(--ui-line2); color: var(--ui-t2); }
+html.ui-bridge .card { padding: 14px; margin-bottom: 12px; }
+html.ui-bridge .card > h2:first-child, html.ui-bridge .card h2.ph { margin-bottom: 10px; }
+html.ui-bridge .hw-device { border-color: var(--ui-line); background: rgba(255, 255, 255, .015); border-radius: 6px; }
+html.ui-bridge .hw-chip, html.ui-bridge .chip { font: 600 10px var(--ui-mono); border-radius: 4px; }
+html.ui-bridge .chip.active { background: var(--ui-acc-bg); border-color: var(--ui-acc); color: var(--ui-t1); }
+html.ui-bridge .hw-group { color: var(--ui-t3); }
+html.ui-bridge .audio-input-option { background: var(--ui-raise); border-color: var(--ui-line2); color: var(--ui-t2); }
+html.ui-bridge .audio-input-option.active { background: var(--ui-acc-bg); border-color: var(--ui-acc); color: var(--ui-t1); }
+html.ui-bridge .meter-track { background: rgba(255, 255, 255, .06); border-radius: 3px; }
+html.ui-bridge .meter-fill { background: linear-gradient(90deg, #22c55e, #84cc16 70%, #eab308); }
+html.ui-bridge .cat-log, html.ui-bridge .cat-log-frame { background: var(--ui-canvas); border-color: var(--ui-line); font-family: var(--ui-mono); font-size: 11px; }
+html.ui-bridge .cat-log-time { color: var(--ui-t3); }
+html.ui-bridge .quality-canvas, html.ui-bridge canvas { border-radius: 4px; }
+html.ui-bridge .quality-channel { background: rgba(255, 255, 255, .015); border-color: var(--ui-line); }
+html.ui-bridge .quality-readout, html.ui-bridge .quality-stats { font-family: var(--ui-mono); }
+html.ui-bridge .cpu-task-table { font-family: var(--ui-mono); font-size: 11px; }
+html.ui-bridge .pa-card.pa-tripped { border-color: var(--ui-bad); box-shadow: 0 0 0 1px var(--ui-bad), 0 0 24px -8px var(--ui-bad); }
+html.ui-bridge #msg { font-family: var(--ui-mono); font-size: 12px; }
+html.ui-bridge .txdiag { background: rgba(255, 255, 255, .02); border-color: var(--ui-line); }
+html.ui-bridge .sys-graph { background: var(--ui-canvas); border-radius: 6px; }
 
 /* ── the FT8 page (ft8.html) ── */
-html.v2-ft8 body > header:not(.ui-hdr) { display: none; }
-html.v2-ft8 .tile { padding: 12px 14px; }
-html.v2-ft8 .tile .v { font-family: var(--ui-mono); font-weight: 600; font-size: 20px; letter-spacing: -.01em; }
-html.v2-ft8 .tile .k { font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--ui-t3); }
-html.v2-ft8 td.msg, html.v2-ft8 td.grid, html.v2-ft8 .msgs { font-family: var(--ui-mono); font-size: 12px; }
-html.v2-ft8 td.num { font-family: var(--ui-mono); font-size: 11px; }
-html.v2-ft8 .window { background: rgba(255, 255, 255, .08); }
-html.v2-ft8 .window > div { background: linear-gradient(90deg, #a855f7, #06b6d4); box-shadow: 0 0 8px rgba(168, 85, 247, .6); }
-html.v2-ft8 .mapbox { background: var(--ui-canvas) !important; border-color: var(--ui-line); }
-html.v2-ft8 .badge { font: 600 10px var(--ui-mono); letter-spacing: .04em; border-radius: 4px; padding: 2px 7px; }
-html.v2-ft8 .clock { font-family: var(--ui-mono); }
-html.v2-ft8 #srcs button { border-radius: 999px; font-size: 11px; font-weight: 600; background: color-mix(in srgb, var(--c) 12%, transparent);
+html.ui-ft8 body > header:not(.ui-hdr) { display: none; }
+html.ui-ft8 .tile { padding: 12px 14px; }
+html.ui-ft8 .tile .v { font-family: var(--ui-mono); font-weight: 600; font-size: 20px; letter-spacing: -.01em; }
+html.ui-ft8 .tile .k { font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--ui-t3); }
+html.ui-ft8 td.msg, html.ui-ft8 td.grid, html.ui-ft8 .msgs { font-family: var(--ui-mono); font-size: 12px; }
+html.ui-ft8 td.num { font-family: var(--ui-mono); font-size: 11px; }
+html.ui-ft8 .window { background: rgba(255, 255, 255, .08); }
+html.ui-ft8 .window > div { background: linear-gradient(90deg, #a855f7, #06b6d4); box-shadow: 0 0 8px rgba(168, 85, 247, .6); }
+html.ui-ft8 .mapbox { background: var(--ui-canvas) !important; border-color: var(--ui-line); }
+html.ui-ft8 .badge { font: 600 10px var(--ui-mono); letter-spacing: .04em; border-radius: 4px; padding: 2px 7px; }
+html.ui-ft8 .clock { font-family: var(--ui-mono); }
+html.ui-ft8 #srcs button { border-radius: 999px; font-size: 11px; font-weight: 600; background: color-mix(in srgb, var(--c) 12%, transparent);
   border-color: color-mix(in srgb, var(--c) 55%, transparent); box-shadow: 0 0 12px -5px var(--c); }
-html.v2-ft8 #srcs button.off { background: transparent; border-color: var(--ui-line2); box-shadow: none; opacity: .5; }
-html.v2-ft8 .ctcard, html.v2-ft8 .ct { border-color: var(--ui-line); }
+html.ui-ft8 #srcs button.off { background: transparent; border-color: var(--ui-line2); box-shadow: none; opacity: .5; }
+html.ui-ft8 .ctcard, html.ui-ft8 .ct { border-color: var(--ui-line); }
 
 /* ── the FT8 page's globe (ui/globe.js) ── */
-html.v2-ft8 .mapbox { height: 60vh; }
+html.ui-ft8 .mapbox { height: 60vh; }
 .mapbox.globe-on > .mapfill:not(#g-cv), .mapbox.globe-on > #map-note { visibility: hidden; }
 .mapbox:not(.globe-on) > #g-cv, .mapbox:not(.globe-on) > #g-lab, .mapbox:not(.globe-on) > .g-key, .mapbox:not(.globe-on) > .g-qso, .mapbox:not(.globe-on) > .g-layers { display: none; }
 #g-cv { cursor: grab; touch-action: none; }

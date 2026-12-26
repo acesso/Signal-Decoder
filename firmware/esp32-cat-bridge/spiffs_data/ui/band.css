@@ -1,7 +1,7 @@
-/* /v2/band: the band monitor in the new look (ui/band.html). The layout is a full-window grid:
+/* /band: the band monitor (band.html). The layout is a full-window grid:
    the header and toolbar, the sidebar, the viewport (ruler, spectrum, waterfall or 3D), the
    bottom drawer and the status bar. The rest styles what band.js, tracks.js and engines.js write
-   (the same class names as the classic /band). */
+   (their own class names). */
 html.ui, html.ui body { height: 100%; overflow: hidden; }
 * { box-sizing: border-box; }
 body.bv {

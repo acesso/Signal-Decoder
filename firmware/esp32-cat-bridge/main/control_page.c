@@ -64,6 +64,36 @@ static esp_err_t panels_js_handler(httpd_req_t *req) {
     return send_file(req, "/spiffs/panels.js", "application/javascript");
 }
 
+// The shared look's files (spiffs_data/ui/: the style and scripts every page loads, the fonts, the
+// band page's view): GET /ui/NAME is /spiffs/ui/NAME, its type by extension. Fonts never change (a
+// year's cache); the rest a minute's, as the other files.
+static const char *type_of(const char *name) {
+    const char *e = strrchr(name, '.');
+    if (!e) return "application/octet-stream";
+    if (!strcmp(e, ".js")) return "application/javascript";
+    if (!strcmp(e, ".css")) return "text/css";
+    if (!strcmp(e, ".html")) return "text/html";
+    if (!strcmp(e, ".woff2")) return "font/woff2";
+    if (!strcmp(e, ".wasm")) return "application/wasm";
+    if (!strcmp(e, ".json")) return "application/json";
+    if (!strcmp(e, ".svg")) return "image/svg+xml";
+    if (!strcmp(e, ".txt")) return "text/plain";
+    return "application/octet-stream";
+}
+
+static esp_err_t ui_file_handler(httpd_req_t *req) {
+    const size_t n = strcspn(req->uri, "?#");
+    char path[48];
+    if (n < 5 || n > 28 || strstr(req->uri, "..") ||
+        snprintf(path, sizeof(path), "/spiffs%.*s", (int)n, req->uri) >= (int)sizeof(path)) {
+        httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, "file not found");
+        return ESP_FAIL;
+    }
+    const char *type = type_of(path);
+    httpd_resp_set_hdr(req, "Cache-Control", !strcmp(type, "font/woff2") ? "max-age=31536000, immutable" : "max-age=60");
+    return send_file(req, path, type);
+}
+
 #if CONFIG_BRIDGE_BOARD_S3
 // The FT8 receiver's page (ft8_rx.h).
 static esp_err_t ft8_page_handler(httpd_req_t *req) {
@@ -103,50 +133,16 @@ static esp_err_t static_file_handler(httpd_req_t *req) {
     return send_file(req, f->path, f->type);
 }
 
-// The new look's files (spiffs_data/ui/: the shared style and scripts, the fonts, the new views'
-// own files): GET /ui/NAME is /spiffs/ui/NAME, its type by extension. Fonts never change (a year's
-// cache); the rest a minute's, as the other files.
-static const char *type_of(const char *name) {
-    const char *e = strrchr(name, '.');
-    if (!e) return "application/octet-stream";
-    if (!strcmp(e, ".js")) return "application/javascript";
-    if (!strcmp(e, ".css")) return "text/css";
-    if (!strcmp(e, ".html")) return "text/html";
-    if (!strcmp(e, ".woff2")) return "font/woff2";
-    if (!strcmp(e, ".wasm")) return "application/wasm";
-    if (!strcmp(e, ".json")) return "application/json";
-    if (!strcmp(e, ".svg")) return "image/svg+xml";
-    if (!strcmp(e, ".txt")) return "text/plain";
-    return "application/octet-stream";
-}
-
-static esp_err_t ui_file_handler(httpd_req_t *req) {
-    const size_t n = strcspn(req->uri, "?#");
-    char path[48];
-    if (n < 5 || n > 28 || strstr(req->uri, "..") ||
-        snprintf(path, sizeof(path), "/spiffs%.*s", (int)n, req->uri) >= (int)sizeof(path)) {
-        httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, "file not found");
-        return ESP_FAIL;
-    }
-    const char *type = type_of(path);
-    httpd_resp_set_hdr(req, "Cache-Control", !strcmp(type, "font/woff2") ? "max-age=31536000, immutable" : "max-age=60");
-    return send_file(req, path, type);
-}
-
-// The new look's views, beside the old pages (doc/plans/bridge-web-ui/PLAN.md): /v2/band the band
-// monitor (its own page), /v2 and /v2/ft8 the bridge and FT8 pages themselves, which take the new
-// look when their path starts with /v2.
+// /v2, /v2/band and /v2/ft8 were the new look's views while it ran beside the old pages: they lead
+// to the pages themselves now.
 static esp_err_t v2_page_handler(httpd_req_t *req) {
     const size_t n = strcspn(req->uri, "?#");
-    const char *file = n == 8 && !strncmp(req->uri, "/v2/band", 8) ? "/spiffs/ui/band.html"
-                     : n == 7 && !strncmp(req->uri, "/v2/ft8", 7)  ? "/spiffs/ft8.html"
-                     : (n == 3 || (n == 4 && req->uri[3] == '/'))   ? "/spiffs/index.html"
-                                                                    : NULL;
-    if (!file) {
-        httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, "no such view");
-        return ESP_FAIL;
-    }
-    return send_file(req, file, "text/html");
+    char to[96];
+    snprintf(to, sizeof(to), "%.*s", (int)(n > 3 ? n - 3 : 0), req->uri + 3);
+    if (to[0] != '/') strcpy(to, "/");
+    httpd_resp_set_status(req, "301 Moved Permanently");
+    httpd_resp_set_hdr(req, "Location", to);
+    return httpd_resp_send(req, NULL, 0);
 }
 
 static esp_err_t tang_js_handler(httpd_req_t *req) {
@@ -214,6 +210,8 @@ void control_page_start(void) {
     ESP_ERROR_CHECK(ws_server_register_on(server, &app_js_uri));
     httpd_uri_t panels_uri = { .uri = "/panels.js", .method = HTTP_GET, .handler = panels_js_handler };
     ESP_ERROR_CHECK(ws_server_register_on(server, &panels_uri));
+    httpd_uri_t ui_uri = { .uri = "/ui/*", .method = HTTP_GET, .handler = ui_file_handler };
+    if (ws_server_register_on(server, &ui_uri) != ESP_OK) ESP_LOGE(TAG, "could not register /ui/*");
 #if CONFIG_BRIDGE_BOARD_S3
     httpd_uri_t ft8_uri = { .uri = "/ft8", .method = HTTP_GET, .handler = ft8_page_handler };
     httpd_uri_t ft8_js_uri = { .uri = "/ft8.js", .method = HTTP_GET, .handler = ft8_js_handler };
@@ -232,9 +230,7 @@ void control_page_start(void) {
                           .user_ctx = (void *)&BAND_FILES[i] };       // the path without "/spiffs"
         if (ws_server_register_on(server, &u) != ESP_OK) ESP_LOGE(TAG, "could not register %s", u.uri);
     }
-    httpd_uri_t ui_uri = { .uri = "/ui/*", .method = HTTP_GET, .handler = ui_file_handler };
     httpd_uri_t v2_uri = { .uri = "/v2*", .method = HTTP_GET, .handler = v2_page_handler };
-    if (ws_server_register_on(server, &ui_uri) != ESP_OK) ESP_LOGE(TAG, "could not register /ui/*");
     if (ws_server_register_on(server, &v2_uri) != ESP_OK) ESP_LOGE(TAG, "could not register /v2*");
 #endif
     ESP_LOGI(TAG, "control page routes registered at GET /");

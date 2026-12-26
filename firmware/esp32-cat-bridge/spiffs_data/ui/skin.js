@@ -1,13 +1,13 @@
-// /v2 and /v2/ft8 (doc/plans/bridge-web-ui/PLAN.md, phase 7): the bridge page and the FT8 page in the
-// new look. index.html and ft8.html load this (with ui.css and skin.css) only under /v2, before their
-// own scripts: it gives them the header bar and points their links at the other /v2 views. Their
-// controls keep their elements (and ids), so nothing they do changes.
+// The bridge page (/) and the FT8 page (/ft8) in the shared look (doc/plans/bridge-web-ui/PLAN.md,
+// phase 7). index.html and ft8.html load this (with ui.css and skin.css) before their own scripts: it
+// gives them the header bar and the links between the pages. Their controls keep their elements (and
+// ids), so nothing they do changes.
 'use strict';
 (() => {
-  const ft8 = document.documentElement.classList.contains('v2-ft8');
+  const ft8 = document.documentElement.classList.contains('ui-ft8');
   const nav = (on) => `<nav class="ui-nav"><a href="/"${on === 'bridge' ? ' class="on"' : ''}>Bridge</a>` +
     `<a href="/ft8" data-feature="ft8_rx"${on === 'ft8' ? ' class="on"' : ''}>FT8</a><a href="/band" data-feature="fpga_link">Band</a>` +
-    `<a href="/#tang">Tang</a><a class="ui-classic" href="${UI.classicHref()}" title="The classic page">Classic</a></nav>`;
+    `<a href="/#tang">Tang</a></nav>`;
   if (ft8) {
     // the page's own header becomes the bar: its state, clock, window and buttons stay where they are
     const h = document.querySelector('body > header');
@@ -27,5 +27,4 @@
     if (reset) { reset.classList.remove('layout-reset'); hdr.querySelector('.ui-grow').after(reset); }
     h1.before(hdr);
   }
-  UI.links();
 })();

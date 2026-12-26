@@ -14,22 +14,26 @@ them into a version section when cutting a release.
 
 ### Added
 
-- Bridge (S3): new dark views beside the old pages, `/v2`, `/v2/band` and
-  `/v2/ft8` (plan: `doc/plans/bridge-web-ui/PLAN.md`). Same data, same
-  controls, no new polls or sockets; "Classic" goes back.
-  - `/v2/band`: header with a live pill, VFO steps and a Settings popover;
+- Bridge (S3): a new dark look for the bridge's pages (plan:
+  `doc/plans/bridge-web-ui/PLAN.md`). Same data, same controls, no new
+  polls or sockets.
+  - `/band`: header with a live pill, VFO steps and a Settings popover;
     track cards with the decoder (FPGA, S3, browser) and recent activity; a
     PSK Reporter card; a spectrum with peak hold; inferno or turbo
     waterfall; mode-coloured curtains; a crosshair readout with
     **+ Track**; a drawer with decodes (callsigns coloured, a click opens the
-    station's card on `/v2/ft8`), spots and waterfall settings.
+    station's card on `/ft8`), spots and waterfall settings.
   - A rolling UTC time ruler beside the waterfall, marks at 1, 5, 10 and
     30 s, that follows zoom.
   - A **3D** terrain view of the same waterfall (orbit, presets, surface,
     ridges or hybrid, track ribbons, picking).
-  - `/v2/ft8`: a **globe** (toggle with the map) with a glowing line per
+  - `/ft8`: a **globe** (toggle with the map) with a thin glowing line per
     QSO, ours and other stations', a light running along it for each
-    message; distance rings, day and night, a QSO list and layers.
+    message; a new QSO's line draws itself from the caller to the station
+    it calls. Opening a contact's card centres the globe and the distance
+    rings on it and shows all its QSOs at once. Day and night, a QSO list
+    and layers.
+  - `/` in the same look. `/v2`, `/v2/band` and `/v2/ft8` redirect.
   - Pages are served gzip-compressed, with the Inter and JetBrains Mono
     fonts from the bridge (no internet needed). Flash the app before the
     storage image.

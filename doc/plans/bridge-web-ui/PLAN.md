@@ -1,9 +1,9 @@
 # Plan: a modern look for the bridge's web pages
 
-Status: phases 0–4 and 6–8 built as extra views beside the old pages
-(`/v2`, `/v2/band`, `/v2/ft8`); phase 5 (the swap) waits for an operating
-evening on `/v2/band`. See "As built" at the end for where the build differs
-from the steps below.
+Status: built. Phases 0–4 and 6–8 ran as extra views beside the old pages
+(`/v2`, `/v2/band`, `/v2/ft8`) on 2026-12-26; the same day they replaced
+`/`, `/band` and `/ft8` (phase 5), and `/v2…` now redirects to them. See "As
+built" at the end for where the build differs from the steps below.
 
 ## Goal
 
@@ -335,21 +335,20 @@ This phase needs only phase 0 (the tokens and `colors.js`), so it can come befor
 
 ## As built (2026-12-26)
 
-- **URLs:** `/v2` (bridge page), `/v2/band`, `/v2/ft8`. The old `/`, `/band`
-  and `/ft8` are unchanged apart from the track colours; a "Classic" link on
-  each new page goes back.
-- **No core split.** `/v2/band` (`ui/band.html`) loads the old `band.js`,
-  `tracks.js`, `decoders.js` and `engines.js` unchanged and keeps every
-  element ID they use; `ui/bandv.js` then replaces their drawing functions
-  (classic scripts share one global scope, so a later script can reassign a
-  top-level function). `/v2` and `/v2/ft8` are the old `index.html` and
-  `ft8.html`, which add `ui.css`, `skin.css`, `ui.js` and `skin.js` (and on
-  `/ft8` `globe.js`) only when the path starts with `/v2`. One copy of the
-  logic, no new polls or sockets.
+- **URLs:** `/`, `/band` and `/ft8`, in the new look. The old band page
+  (`band.html`'s light view) is gone; `band.html` is the new one.
+  `/v2`, `/v2/band` and `/v2/ft8`, where the views ran first, redirect.
+- **No core split.** `band.html` loads `band.js`, `tracks.js`,
+  `decoders.js` and `engines.js` and keeps every element ID they use;
+  `ui/bandv.js` then replaces their drawing functions (classic scripts share
+  one global scope, so a later script can reassign a top-level function).
+  `index.html` and `ft8.html` load `ui.css`, `skin.css`, `ui.js` and
+  `skin.js` (and on `/ft8` `globe.js`). One copy of the logic, no new polls
+  or sockets.
 - **Files:** fonts and the new code in `spiffs_data/ui/` (`ui.css`, `ui.js`,
-  `skin.css`, `skin.js`, `band.html`, `band.css`, `bandv.js`, `terrain.js`,
+  `skin.css`, `skin.js`, `band.css`, `bandv.js`, `terrain.js`,
   `globe.js`, the four woff2 files and their OFL licences). `GET /ui/*`
-  serves them; woff2 are cached for a year.
+  serves them on every board; woff2 are cached for a year.
 - **Gzip:** `main/gzip_pages.cmake` builds the storage image from a gzipped
   copy (`NAME.gz` only, level 9, `lcd_icons.txt` and binary files left
   plain); the page server sends `NAME.gz` with `Content-Encoding: gzip`.
@@ -367,8 +366,13 @@ This phase needs only phase 0 (the tokens and `colors.js`), so it can come befor
   toward the viewer, as the 2D waterfall falls down. Time labels on both
   sides roll with it. The cross-section panel (step 6.7) is not built.
 - **Drawer decodes** colour their callsigns with the shared `callcolor.js`
-  (`colorMessage`); a callsign opens `/v2/ft8#call=…`, which opens its card.
+  (`colorMessage`); a callsign opens `/ft8#call=…`, which opens its card.
 - **Globe:** QSOs are built from the decodes the page already has (and our
-  own TX); "Ours", "All live" and "None" select them. Layers: QSO lines,
+  own TX); "Ours", "All live" and "None" select them. Lines are thin (a
+  4 px ribbon, 2.6 px once finished). A QSO that starts while the page is
+  open draws its line from the caller to the station it calls, the far end
+  flashing as it lands. Opening a contact's card centres the globe and the
+  distance rings on that station and shows all its QSOs of the last hour at
+  once, finished ones included, zoomed out to fit them. Layers: QSO lines,
   Rings, Day/night, Labels. Not built: Heard-by (the bridge doesn't fetch
   PSK Reporter's reports of us), idle spin, replay.

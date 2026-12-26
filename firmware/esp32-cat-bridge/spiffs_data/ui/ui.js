@@ -1,4 +1,4 @@
-// The new look's small helpers (doc/plans/bridge-web-ui/PLAN.md), shared by the /v2 views:
+// The shared look's small helpers (doc/plans/bridge-web-ui/PLAN.md), used by every page:
 // the live pill, popovers, tabs, segmented controls, the view's own settings in this browser, and
 // the links between the views. One global, UI; nothing here polls or opens a socket.
 'use strict';
@@ -64,28 +64,11 @@ const UI = (() => {
     return paint;
   }
 
-  // The links between the views: on a /v2 page, /, /band and /ft8 lead to their /v2 views, and a
-  // "Classic" link goes back to the old page at the same place
-  function links() {
-    if (!location.pathname.startsWith('/v2')) return;
-    const map = { '/': '/v2', '/band': '/v2/band', '/ft8': '/v2/ft8' };
-    for (const a of document.querySelectorAll('a[href]')) {
-      if (a.classList.contains('ui-classic')) continue;
-      const u = new URL(a.getAttribute('href'), location.href);
-      if (u.host !== location.host || !(u.pathname in map)) continue;
-      a.setAttribute('href', map[u.pathname] + u.search + u.hash);
-    }
-  }
-  function classicHref() {
-    const p = location.pathname.replace(/^\/v2/, '') || '/';
-    return p + location.search + location.hash;
-  }
-
   // Throttle to one call a frame
   function frame(fn) {
     let q = false, args = null;
     return (...a) => { args = a; if (q) return; q = true; requestAnimationFrame(() => { q = false; fn(...args); }); };
   }
 
-  return { $, get, set, fmtHz, live, pop, tabs, seg, links, classicHref, frame };
+  return { $, get, set, fmtHz, live, pop, tabs, seg, frame };
 })();

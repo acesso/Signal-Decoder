@@ -1,7 +1,7 @@
-// /v2/band: the band monitor's new view (doc/plans/bridge-web-ui/PLAN.md, phases 1-4). The page
-// runs the classic page's scripts unchanged (band.js, tracks.js, engines.js, decoders.js: the
-// rings, the WebGL waterfall, the polls and sockets, the tracks, TX and listening), so the two
-// views never drift; this file only replaces how some of it is drawn. Their top-level functions
+// /band's view (band.html; doc/plans/bridge-web-ui/PLAN.md, phases 1-4). The page runs the band
+// monitor's scripts (band.js, tracks.js, engines.js, decoders.js: the rings, the WebGL waterfall,
+// the polls and sockets, the tracks, TX and listening); this file replaces how some of it is
+// drawn. Their top-level functions
 // are global (classic scripts), so assigning one here changes what they call: drawSpec, tracksOv,
 // cardHead, wfHeight, balloon, pskRow, renderCap, wfGl and glDraw. No new polls or sockets: all
 // of it reads what band.js and tracks.js already fetch.
@@ -9,8 +9,6 @@
 (() => {
   const g = (id) => document.getElementById(id);
   const S = window.devicePixelRatio || 1;
-  UI.links();
-  g('classic').href = UI.classicHref();
 
   // ── the mode hues (colors.js) on the map's kinds and the chips ──
   for (const [k, v] of Object.entries(KINDS)) v.c = modeHue(k);
@@ -236,7 +234,7 @@
   addEventListener('keydown', (e) => {
     if ((e.key === 't' || e.key === 'T') && !e.ctrlKey && !e.metaKey && !e.altKey && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName) && xh.classList.contains('on')) addTrack();
   });
-  // the classic page's balloon over the waterfall said only the frequency on an empty spot: the readout has it
+  // band.js's balloon over the waterfall said only the frequency on an empty spot: the readout has it
   const balloon0 = balloon;
   balloon = (e, html) => balloon0(e, html && e && e.target === canv.wf && html.includes('click to look at this spot') ? null : html);
 
@@ -383,7 +381,7 @@
       if (d.next_at && d.now && d.next_at > d.now) rows.push(['Next', `in ${Math.round((d.next_at - d.now) / 60)} min`]);
       rows.push(['Errors', d.last_error ? `<span class="bad">${esc(d.last_error)}</span>` : 'none']);
     }
-    rows.push(['', `<a href="/v2/ft8#psk">settings and spots →</a>`]);
+    rows.push(['', `<a href="/ft8#psk">settings and spots →</a>`]);
     const html = rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
     if (el.dataset.h !== html) { el.innerHTML = html; el.dataset.h = html; }
   }
@@ -403,7 +401,7 @@
   // call's card on the FT8 page (one tab, reused)
   g('decs').addEventListener('click', (e) => {
     const c = e.target.closest('.callk');
-    if (c) window.open(`/v2/ft8#call=${encodeURIComponent(c.dataset.call)}`, 'ft8');
+    if (c) window.open(`/ft8#call=${encodeURIComponent(c.dataset.call)}`, 'ft8');
   });
   function renderDecodes(force) {
     const rows = [];

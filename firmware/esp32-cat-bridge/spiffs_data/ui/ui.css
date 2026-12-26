@@ -1,5 +1,5 @@
-/* The bridge's new look (doc/plans/bridge-web-ui/PLAN.md): the tokens and components every /v2
-   view shares. Dark only: the SDR-workstation surfaces, Inter for labels, JetBrains Mono (tabular)
+/* The bridge's shared look (doc/plans/bridge-web-ui/PLAN.md): the tokens and components every
+   page shares. Dark only: the SDR-workstation surfaces, Inter for labels, JetBrains Mono (tabular)
    for frequencies, clocks, levels and calls. Mode hues and track shades come from colors.js;
    text never takes them (a coloured mark beside it carries the identity). The old pages' own
    variable names are mapped here too, so their scripts' markup takes the look unchanged. */
@@ -186,5 +186,3 @@ html.ui .ui-tabs button.on { color: var(--ui-t1); border-bottom-color: var(--ui-
 .ui-table td.r, .ui-table th.r { text-align: right; }
 .ui-table tbody tr:hover td { background: rgba(255, 255, 255, .03); }
 
-/* the "classic view" link every /v2 view has */
-.ui-classic { font-size: 11px; color: var(--ui-t3) !important; }

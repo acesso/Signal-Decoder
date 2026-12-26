@@ -1,4 +1,4 @@
-// /v2/band's 3D view (doc/plans/bridge-web-ui/PLAN.md, phase 6): the waterfall's history as a
+// /band's 3D view (doc/plans/bridge-web-ui/PLAN.md, phase 6): the waterfall's history as a
 // terrain, drawn in the 2D waterfall's own WebGL2 context from the same ring texture and palette
 // (no copy of the history, no second context). As in 2D the newest row comes in at the top, the
 // far edge, and the history falls toward the viewer. A grid mesh made once per size; its vertex

@@ -1,237 +1,59 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="ui">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Band monitor</title>
 <link rel="icon" href="data:,">
-<style>
-:root {
-  color-scheme: light dark;
-  --fg: #1b1d21;
-  --fg2: #5b6270;
-  --muted: #8a909c;
-  --bg: #f4f5f7;
-  --card: #ffffff;
-  --border: #dde0e5;
-  --grid: #eceef1;
-  --mark: #2a6fdb;
-  --good: #23864a;
-  --warn: #b26b00;
-  --bad: #c0392b;
-  --row-hover: #f2f5fb;
-  --sel-bg: #e8f0fd;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --fg: #e6e8eb;
-    --fg2: #a9b0bc;
-    --muted: #7a818d;
-    --bg: #14161a;
-    --card: #1e2126;
-    --border: #30343b;
-    --grid: #282c32;
-    --mark: #6ea2ff;
-    --good: #4cc27a;
-    --warn: #e0a33a;
-    --bad: #ef6b5d;
-    --row-hover: #252a31;
-    --sel-bg: #1f2c44;
-  }
-}
-* { box-sizing: border-box; }
-body {
-  margin: 0; padding: 12px 16px;
-  font: 14px/1.4 system-ui, -apple-system, sans-serif; color: var(--fg); background: var(--bg);
-}
-a { color: var(--mark); }
-header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 12px; }
-h1 { font-size: 18px; margin: 0; }
-h2 { font-size: 13px; margin: 0 0 8px; color: var(--fg2); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
-.badge { padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; border: 1px solid currentColor; }
-.badge.on { color: var(--good); }
-.badge.off { color: var(--bad); }
-.clock, .vfo { font-variant-numeric: tabular-nums; font-size: 16px; font-weight: 600; }
-#vfoform { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; }
-#vfoform[hidden] { display: none; }
-#vfoform input { font: inherit; font-variant-numeric: tabular-nums; width: 9em; color: var(--fg); background: var(--card); border: 1px solid var(--border); border-radius: 6px; padding: 3px 6px; }
-.vfo small { font-size: 12px; font-weight: 500; color: var(--fg2); margin-left: 4px; }
-.spacer { flex: 1; }
-button, select {
-  font: inherit; color: var(--fg); background: var(--card); border: 1px solid var(--border);
-  border-radius: 6px; padding: 4px 10px;
-}
-button { cursor: pointer; }
-button:hover { border-color: var(--mark); }
-button:disabled { opacity: .5; cursor: default; }
-button.primary { background: var(--mark); color: #fff; border-color: var(--mark); }
-.card { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
-.tools { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-bottom: 10px; }
-.tools label { font-size: 13px; color: var(--fg2); display: flex; gap: 6px; align-items: center; }
-.chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.chip {
-  font-size: 12px; font-weight: 600; border-radius: 999px; padding: 1px 9px; cursor: pointer; user-select: none;
-  border: 1px solid var(--c); color: var(--fg); background: transparent;
-}
-.chip::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; background: var(--c); }
-.chip.off { opacity: .4; }
-.main { display: grid; grid-template-columns: 330px minmax(0, 1fr); gap: 10px; margin-bottom: 10px; align-items: start; }
-@media (max-width: 1000px) { .main { grid-template-columns: 1fr; } }
-.side { display: flex; flex-direction: column; gap: 10px; max-height: calc(100vh - 24px); overflow: auto; position: sticky; top: 8px; }
-.side h2 { display: flex; align-items: center; gap: 6px; }
-.tcard { border: 1px solid var(--border); border-left: 4px solid var(--c); border-radius: 6px; margin-bottom: 6px; }
-.tcard.open { border-color: var(--c); }
-.thead { display: grid; grid-template-columns: 1fr auto auto auto; gap: 0 8px; padding: 5px 8px; cursor: pointer; user-select: none; }
-.thead:hover { background: var(--row-hover); }
-.thead .tt { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.thead .tf { font-variant-numeric: tabular-nums; font-size: 13px; color: var(--fg2); text-align: right; white-space: nowrap; }
-button.tdrop { border: 0; background: none; color: var(--muted); padding: 0 2px; font-size: 13px; line-height: 1; cursor: pointer; }
-button.tdrop:hover { color: var(--fg); }
-button.tlis { border: 1px solid var(--border); border-radius: 4px; background: none; color: var(--fg2); padding: 0 5px; font-size: 11px; line-height: 16px; cursor: pointer; }
-button.tlis:hover { color: var(--fg); border-color: var(--fg2); }
-button.tlis.on { color: var(--mark); border-color: var(--mark); }
-button.tlis.far { opacity: .4; }
-.tcard.out { opacity: .45; filter: grayscale(1); }
-.tcard.out.open { opacity: .8; }
-#t-hide-l[hidden] { display: none !important; }
-.chips.spot { margin: 2px 0 10px; }
-.chip.slis { --c: var(--mark); }
-.chip.slis.on { background: var(--mark); color: #fff; }
-.chip.slis.far { opacity: .4; cursor: default; }
-button.dload { padding: 0 6px; font-size: 11px; }
-#t-design .bad { color: var(--bad); }
-.thead .ts { grid-column: 1 / -1; font-size: 11px; color: var(--muted); display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-.res { display: grid; gap: 6px; margin: -2px 0 8px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); }
-.rk { display: block; font-size: 11px; font-weight: 600; color: var(--fg2); text-transform: uppercase; letter-spacing: .03em; margin-bottom: 3px; cursor: help; }
-.rboxes { display: flex; flex-wrap: wrap; gap: 4px; }
-.rpsk { display: inline-block; font-size: 12px; color: var(--fg2); text-decoration: none; padding: 1px 8px; border: 1px solid var(--border); border-radius: 999px; background: var(--card); }
-.rpsk:hover { border-color: var(--mark); color: var(--fg); }
-.rpsk::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; background: var(--muted); }
-.rpsk.on::before { background: var(--good); }
-.rpsk.bad::before { background: var(--bad); }
-.rnone { font-size: 12px; color: var(--muted); font-style: italic; }
-.rbox { display: inline-flex; align-items: stretch; min-height: 22px; padding: 0; font: 12px/1.2 system-ui, sans-serif; text-align: left;
-        border-radius: 4px; overflow: hidden; white-space: nowrap; color: var(--fg); }
-.rbox b { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; font-size: 11px; }
-.rbox .rw { display: flex; flex-direction: column; justify-content: center; padding: 2px 7px 2px 5px; min-width: 0; }
-.rbox.free { border: 1px dashed var(--border); color: var(--muted); }
-.rbox.free .rw { padding-left: 2px; }
-.rbox.used { border: 1px solid var(--c, var(--fg2)); background: var(--card); cursor: pointer; flex: 1 1 10em; max-width: 100%; }
-.rbox.used b { background: var(--c, var(--fg2)); color: #111; }
-.rbox.used.open { box-shadow: 0 0 0 2px var(--c); }
-.rbox.used.other { cursor: default; --c: var(--muted); flex: 0 0 auto; }
-.rbox .rt { overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
-.rbox small { color: var(--fg2); font-size: 10px; }
-.mark { font-size: 10px; font-weight: 700; border-radius: 4px; padding: 0 4px; border: 1px solid currentColor; }
-.lbar { display: inline-flex; align-items: center; gap: 4px; }
-.lbar button { padding: 1px 6px; }
-.lbar button.mark { padding: 0 4px; background: none; color: var(--fg2); cursor: pointer; }
-.lbar button.mark.on { color: var(--mark); }
-.mark.dec { color: var(--good); } .mark.rec { color: var(--bad); } .mark.lis { color: var(--mark); } .mark.org { color: var(--fg2); }
-.tbody { padding: 4px 8px 8px; border-top: 1px solid var(--border); }
-.tset { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 5px 8px; align-items: center; font-size: 13px; margin-top: 8px; }
-.tset > span { color: var(--fg2); }
-.tset input[type=text], .tset input[type=number] { box-sizing: border-box; font: inherit; color: var(--fg); background: var(--card); border: 1px solid var(--border); border-radius: 6px; padding: 2px 6px; width: 100%; min-width: 0; }
-.tset .rng { display: flex; gap: 4px; align-items: center; min-width: 0; }
-.tset select { box-sizing: border-box; max-width: 100%; min-width: 0; }
-.tset .rng input[type=number] { flex: 1 1 0; }
-.tset .chk { display: flex; gap: 10px; flex-wrap: wrap; grid-column: 1 / -1; }
-.tset label { display: flex; gap: 4px; align-items: center; }
-.tdec { margin-top: 8px; }
-.tdec .txt { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; white-space: pre-wrap; word-break: break-all; max-height: 160px; overflow: auto; background: var(--bg); border-radius: 4px; padding: 4px 6px; }
-.drow { display: grid; grid-template-columns: auto 1fr auto auto; gap: 6px; align-items: center; padding: 2px 0; font-size: 13px; cursor: pointer; }
-.drow:hover { background: var(--row-hover); }
-.drow .f { font-variant-numeric: tabular-nums; }
-.drow button { padding: 1px 8px; font-size: 12px; }
-#panel:empty { display: none; }
-.tdec canvas.sstv { display: block; width: 100%; height: auto; image-rendering: pixelated; background: #000; border-radius: 4px; margin-top: 4px; }
-.tdec .gal { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 6px; }
-.tdec .gal img { width: 100%; display: block; border-radius: 3px; }
-.tbody .panel { padding: 0; }
-.view { position: relative; padding: 8px; }
-.view canvas { display: block; width: 100%; }
-#top { height: 58px; cursor: pointer; }
-#spec { height: 90px; }
-#wf { height: 440px; cursor: crosshair; }
-.wfwrap { position: relative; }
-#ov { position: absolute; inset: 0; height: 440px; pointer-events: none; }
-.hint { font-size: 12px; color: var(--muted); margin-top: 6px; }
-.panel .empty { color: var(--muted); padding: 24px 4px; }
-.panel .title { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
-.panel .title .rf { font-size: 18px; font-weight: 650; font-variant-numeric: tabular-nums; }
-.pill { font-size: 12px; font-weight: 700; border-radius: 999px; padding: 1px 9px; color: #111; background: var(--c); }
-.pill.img { background: transparent; color: var(--fg2); border: 1px dashed var(--fg2); }
-dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 0 0 10px; font-size: 13px; }
-dt { color: var(--fg2); }
-dd { margin: 0; font-variant-numeric: tabular-nums; }
-.panel canvas { display: block; width: 100%; border-radius: 4px; }
-#zoom { height: 150px; margin-bottom: 8px; }
-#secs { height: 34px; margin-bottom: 4px; }
-#tspec { height: 80px; margin: 6px 0; }
-.sub { font-size: 12px; color: var(--muted); margin: 2px 0 8px; }
-.section { border-top: 1px solid var(--border); margin-top: 10px; padding-top: 10px; }
-.msgs { max-height: 220px; overflow: auto; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
-.msgs div { padding: 1px 0; white-space: nowrap; }
-.msgs span { color: var(--fg2); display: inline-block; width: 9.5em; }
-.row-btns { display: flex; gap: 8px; flex-wrap: wrap; }
-.note { font-size: 12px; color: var(--warn); }
-table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
-th { text-align: left; font-size: 12px; color: var(--fg2); font-weight: 600; padding: 4px 6px; white-space: nowrap; border-bottom: 1px solid var(--border); position: sticky; top: 0; background: var(--card); }
-td { padding: 3px 6px; border-bottom: 1px solid var(--grid); white-space: nowrap; }
-td.num, th.num { text-align: right; }
-th:last-child, td:last-child { width: 100%; }
-td:last-child { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
-tbody tr { cursor: pointer; }
-tbody tr:hover td { background: var(--row-hover); }
-tbody tr.sel td { background: var(--sel-bg); }
-tbody tr.img td { color: var(--muted); }
-.scroll { max-height: 40vh; overflow: auto; }
-.tip {
-  position: fixed; pointer-events: none; z-index: 10; background: var(--card); color: var(--fg);
-  border: 1px solid var(--border); border-radius: 8px; padding: 7px 9px; font-size: 12px;
-  box-shadow: 0 4px 14px rgba(0,0,0,.25); white-space: nowrap; display: none; max-width: 420px;
-}
-.tip b { font-variant-numeric: tabular-nums; }
-.tip .m { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--fg2); }
-.zone-b { display: flex; flex-direction: column; gap: 10px; }
-.zone-b:empty { display: none; }
-body.pdragging .zone-b:empty { display: flex; }
-.foot { margin-top: 10px; font-size: 12px; color: var(--muted); }
-.res { font-size: 12px; color: var(--fg2); font-variant-numeric: tabular-nums; }
-.talk .row-btns { align-items: center; margin-bottom: 6px; }
-button.ptt { min-width: 9em; font-weight: 700; }
-.tk-side { display: inline-flex; margin-left: 8px; }
-.tk-side button { border-radius: 0; padding: 2px 10px; }
-.tk-side button:first-child { border-radius: 6px 0 0 6px; }
-.tk-side button:last-child { border-radius: 0 6px 6px 0; border-left: 0; }
-.tk-side button.on { background: var(--mark); border-color: var(--mark); color: #fff; }
-button.ptt.on { background: var(--bad); border-color: var(--bad); color: #fff; }
-button.ptt.on.dry { background: var(--warn); border-color: var(--warn); }
-.talk meter { width: 8em; }
-.talk .st { font-size: 12px; color: var(--fg2); }
-.talk .st .bad { color: var(--bad); } .talk .st .good { color: var(--good); }
-</style>
+<link rel="preload" href="/ui/inter-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/ui/jbmono-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/ui/ui.css">
+<link rel="stylesheet" href="/ui/band.css">
 </head>
-<body data-panels="band">
-<header>
-  <h1>Band monitor</h1>
+<body class="bv" data-panels="band2">
+<header class="ui-hdr">
+  <span class="ui-brand"><i></i>Band monitor</span>
+  <span id="live" class="ui-live" title="Green while the waterfall's rows arrive"><i></i><span>…</span></span>
   <span id="state" class="badge">…</span>
   <span class="clock" id="clock">--:--:--</span>
-  <span class="vfo" id="vfo">–</span>
-  <button id="vfoset" title="Tune the radio (CAT)">Set</button>
-  <form id="vfoform" hidden><input id="vfoin" type="text" inputmode="decimal" size="9" title="kHz (or MHz below 100)" autocomplete="off"> kHz
-    <button>Tune</button><button type="button" id="vfocancel" title="Cancel">✕</button><span id="vfomsg" class="sub"></span></form>
+  <span class="ui-sep"></span>
+  <span class="vfobox">
+    <button id="vdn" class="ui-ibtn" title="Tune down one step (CAT)">‹</button>
+    <span class="vfo" id="vfo">–</span>
+    <button id="vup" class="ui-ibtn" title="Tune up one step (CAT)">›</button>
+    <select id="vstep" title="The step of ‹ and ›">
+      <option value="100">100 Hz</option><option value="500">500 Hz</option><option value="1000" selected>1 kHz</option>
+      <option value="2500">2.5 kHz</option><option value="5000">5 kHz</option><option value="10000">10 kHz</option>
+    </select>
+    <button id="vfoset" title="Tune the radio (CAT)">Set</button>
+    <form id="vfoform" hidden><input id="vfoin" type="text" inputmode="decimal" size="9" title="kHz (or MHz below 100)" autocomplete="off"> kHz
+      <button>Tune</button><button type="button" id="vfocancel" title="Cancel">✕</button><span id="vfomsg" class="sub"></span></form>
+    <span id="vmsg" class="sub"></span>
+  </span>
   <button id="tunebtn" title="TUNE: a 5 s carrier on the FT8 dial for the antenna tuner (CW tune, the PA not keyed). On air.">TUNE</button>
   <span id="tunemsg" class="sub"></span>
   <span id="listening" class="lbar" hidden></span>
-  <span class="spacer"></span>
-  <button type="button" data-layout-reset>Reset layout</button>
-  <a href="/ft8">FT8</a>
-  <a href="/#tang">Tang 20k</a>
-  <a href="/">Bridge</a>
+  <span class="ui-grow"></span>
+  <span class="ui-seg" id="dim" title="The waterfall flat, or as a 3D terrain"><button data-v="2d">2D</button><button data-v="3d">3D</button></span>
+  <span class="ui-popw">
+    <button id="setbtn" aria-expanded="false" title="Settings">⚙ Settings</button>
+    <div class="ui-pop" id="setpop">
+      <h3>Signals</h3>
+      <div class="ui-row" title="The mirror images strong signals leave on the other side of the VFO"><label><input type="checkbox" id="images"> Show images</label></div>
+      <div class="ui-row" id="autol" hidden title="Points free slots at the map's strongest signals, outside your tracks' ranges (and those marked skip auto)"><label><input type="checkbox" id="auto"> Auto tracking</label></div>
+      <h3>Waterfall</h3>
+      <div class="ui-row"><span>Palette</span><select id="pal"><option value="inferno">Inferno</option><option value="turbo">Turbo</option></select></div>
+      <div class="ui-row"><label><input type="checkbox" id="peak" checked> Peak hold on the spectrum</label></div>
+      <h3>3D</h3>
+      <div class="ui-row"><span>Frame cap</span><select id="fps"><option value="60">60 fps</option><option value="30">30 fps</option></select></div>
+      <h3>Layout</h3>
+      <div class="ui-row"><button type="button" data-layout-reset>Reset layout</button><span class="sub">the panels, the drawer</span></div>
+    </div>
+  </span>
+  <nav class="ui-nav"><a href="/ft8">FT8</a><a href="/#tang">Tang</a><a href="/">Bridge</a></nav>
 </header>
 
-<div class="tools">
+<div class="ui-tb">
   <label>Span <select id="span">
     <option value="96000">96 kHz</option><option value="48000">48 kHz</option><option value="24000">24 kHz</option>
     <option value="12000">12 kHz</option><option value="6000">6 kHz</option><option value="3000">3 kHz</option><option value="1500">1.5 kHz</option>
@@ -243,51 +65,96 @@ button.ptt.on.dry { background: var(--warn); border-color: var(--warn); }
   <label>Speed <select id="speed">
     <option value="1">Fastest</option><option value="2" selected>Fast</option><option value="5">Normal</option>
   </select></label>
-  <span class="res" id="res" title=""></span>
-  <label><input type="checkbox" id="images"> Images</label>
-  <label id="autol" hidden title="Points free slots at the map's strongest signals, outside your tracks' ranges (and those marked skip auto)"><input type="checkbox" id="auto"> Auto tracking</label>
-  <label id="cmcl" hidden title="Takes out the lines the radio makes after its mixer (the same on I and Q: they show at both +f and -f). Stations pass."><input type="checkbox" id="cmc"> Clean radio noise</label>
   <button id="pause">Pause</button>
-  <span class="chips" id="kinds"></span>
+  <label id="cmcl" hidden title="Takes out the lines the radio makes after its mixer (the same on I and Q: they show at both +f and -f). Stations pass."><input type="checkbox" id="cmc"> Clean noise</label>
+  <span class="res" id="res" title=""></span>
+  <span class="ui-grow"></span>
+  <span class="ui-chips" id="kinds"></span>
 </div>
 
-<div class="main">
-  <div class="side" data-zone="side">
-    <div class="card panel" id="panel"></div>
-    <div class="card" id="p-tracks" data-panel>
-      <h2>Tracks <span id="t-count" style="text-transform:none;font-weight:500"></span></h2>
-      <div id="t-cap" class="res"></div>
-      <div id="t-design" class="sub" style="margin:-2px 0 8px"></div>
-      <label id="t-hide-l" class="sub" hidden style="display:block;margin:-4px 0 8px"><input type="checkbox" id="t-hide"> Hide the <span id="t-outn"></span> out of the I/Q span</label>
-      <div id="t-msg" class="note"></div>
-      <div id="cards"></div>
-      <div class="hint">Shift-drag across the waterfall to draw a track; or Track it on a signal or a spot. Kept on the bridge.</div>
-    </div>
-    <div class="card" id="p-detected" data-panel>
-      <h2>Detected <span id="d-count" style="text-transform:none;font-weight:500"></span></h2>
-      <div id="detected"></div>
-    </div>
-  </div>
-  <div class="card view" id="viewcard">
-    <canvas id="top"></canvas>
-    <canvas id="spec"></canvas>
-    <div class="wfwrap"><canvas id="wf"></canvas><canvas id="ov"></canvas></div>
-    <div class="hint">Hover a marker for what it is, click it for details. Click anywhere else in the waterfall to look at that spot. Wheel: zoom; drag: move; Shift-drag: a new track; drag an open track's edge to move it; double-click the scale: the whole span.</div>
-  </div>
-</div>
+<aside class="bv-side" data-zone="side">
+  <div class="panel" id="panel"></div>
+  <section class="bv-sec" id="p-tracks" data-panel>
+    <h2>Tracks <span id="t-count"></span></h2>
+    <div id="t-design"></div>
+    <label id="t-hide-l" class="sub" hidden style="display:block;margin:-4px 0 8px"><input type="checkbox" id="t-hide"> Hide the <span id="t-outn"></span> out of the I/Q span</label>
+    <div id="t-msg" class="note"></div>
+    <div id="cards"></div>
+    <div class="hint">Shift-drag across the waterfall to draw a track, or + Track in the readout. Kept on the bridge.</div>
+  </section>
+  <section class="bv-sec" id="p-psk" data-panel>
+    <h2>PSK Reporter <span id="psk-n"></span></h2>
+    <dl class="bv-psk" id="psk"><dt>Status</dt><dd>…</dd></dl>
+  </section>
+  <section class="bv-sec" id="p-slots" data-panel>
+    <h2>Decoders and slots</h2>
+    <div id="t-cap" class="res"></div>
+  </section>
+  <section class="bv-sec" id="p-detected" data-panel>
+    <h2>Detected <span id="d-count"></span></h2>
+    <div id="detected"></div>
+  </section>
+  <div class="bv-tele" id="tele"><span class="dot"></span>…</div>
+</aside>
 
-<div class="zone-b" data-zone="bottom">
-<div class="card" id="p-signals" data-panel>
-  <h2>Signals <span id="count" style="text-transform:none;font-weight:500"></span></h2>
-  <div class="scroll">
-    <table>
+<main class="bv-vp" id="viewcard">
+  <canvas id="top"></canvas>
+  <canvas id="spec"></canvas>
+  <div class="wfwrap" id="wfwrap">
+    <canvas id="wf"></canvas><canvas id="ov"></canvas>
+    <canvas id="trl" class="bv-tr" title="Time: each row's UTC, rolling with the waterfall"></canvas><canvas id="trr" class="bv-tr r"></canvas>
+    <div class="bv-xh" id="xh"><i class="v"></i><i class="h"></i></div>
+    <div id="lab3d"></div>
+    <div class="ui-glassbox bv-hud" id="hud" hidden>
+      <div><span class="k">Frequency</span><span class="v" id="hud-f">–</span></div>
+      <div><span class="k">Level</span><span class="v" id="hud-l">–</span></div>
+      <div id="hud-tw"><span class="k">Time</span><span class="v" id="hud-t">–</span></div>
+      <button id="hud-add" title="A new track here, the usual width for the mode under the cursor (T)">+ Track</button>
+    </div>
+    <div class="ui-glassbox bv-3d" id="p3d" hidden>
+      <h3>View</h3>
+      <div class="presets" id="presets"><button data-p="iso">Isometric</button><button data-p="top">Top-down</button><button data-p="low">Low ridge</button><button data-p="side">Side profile</button></div>
+      <label>Elevation <input type="range" id="elev" min="0" max="100" value="45"><output id="elev-o"></output></label>
+      <label>Floor clip <input type="range" id="clip" min="0" max="60" value="12"><output id="clip-o"></output></label>
+      <label>History <input type="range" id="hist" min="100" max="1200" step="50" value="600"><output id="hist-o"></output></label>
+      <span class="ui-seg" id="style3d"><button data-v="surface">Surface</button><button data-v="ridges">Ridges</button><button data-v="hybrid">Hybrid</button></span>
+      <div class="perf" id="perf"></div>
+    </div>
+  </div>
+</main>
+
+<section class="ui-drawer bv-drawer" id="drawer">
+  <div class="bv-dsize" id="dsize" title="Drag to resize"></div>
+  <div class="ui-tabs" id="dtabs">
+    <button data-tab="tab-dec">Decodes<span class="n" id="dec-n"></span></button>
+    <button data-tab="tab-spots">Spots<span class="n" id="count"></span></button>
+    <button data-tab="tab-wf">Waterfall settings</button>
+    <button id="dcol" title="Collapse the drawer">▾</button>
+  </div>
+  <div class="ui-tabp" id="tab-dec">
+    <table class="ui-table">
+      <thead><tr><th>UTC</th><th>Mode</th><th class="r">Frequency</th><th class="r">SNR</th><th class="r">DT</th><th>Message</th></tr></thead>
+      <tbody id="decs"></tbody>
+    </table>
+  </div>
+  <div class="ui-tabp" id="tab-spots">
+    <table class="ui-table">
       <thead><tr><th>Kind</th><th class="num">Frequency</th><th class="num">Width</th><th class="num">SNR</th><th class="num">On</th><th class="num">Seen for</th><th>Last decode</th></tr></thead>
       <tbody id="list"></tbody>
     </table>
   </div>
-</div>
-</div>
+  <div class="ui-tabp" id="tab-wf">
+    <div class="bv-wfset">
+      <label>Palette <select id="pal2"><option value="inferno">Inferno</option><option value="turbo">Turbo</option></select><span></span></label>
+      <label>Black level <input type="range" id="blk" min="-10" max="20" step="1"><output id="blk-o"></output></label>
+      <label>Range <input type="range" id="rng" min="15" max="80" step="1"><output id="rng-o"></output></label>
+      <label><span></span><span class="palbar" id="palbar"></span></label>
+      <p>Levels are dB over the noise floor (the quietest fifth of each 1.5 kHz), not dBFS. Black level and range set the palette's bottom and its span; Contrast in the toolbar picks presets.</p>
+    </div>
+  </div>
+</section>
 
+<footer class="ui-status" id="status"></footer>
 <div class="foot" id="foot"></div>
 <div class="tip" id="tip"></div>
 <script src="/callcolor.js"></script>
@@ -297,5 +164,8 @@ button.ptt.on.dry { background: var(--warn); border-color: var(--warn); }
 <script src="/decoders.js"></script>
 <script src="/tracks.js"></script>
 <script src="/engines.js"></script>
+<script src="/ui/ui.js"></script>
+<script src="/ui/bandv.js"></script>
+<script src="/ui/terrain.js"></script>
 </body>
 </html>

@@ -1,12 +1,13 @@
 <!doctype html>
-<html lang="en" class="features-pending">
+<html lang="en" class="features-pending ui ui-bridge">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>uSDX CAT bridge</title>
 <link rel="stylesheet" href="/style.css">
-<!-- under /v2 (the new look, ui/): its style, then its header (ui/skin.js) -->
-<script>if (location.pathname.startsWith('/v2')) { document.documentElement.classList.add('ui', 'v2-bridge'); document.write('<link rel="stylesheet" href="/ui/ui.css"><link rel="stylesheet" href="/ui/skin.css">'); }</script>
+<!-- the shared look (ui/): its tokens and components, then this page's skin; its header comes from ui/skin.js -->
+<link rel="stylesheet" href="/ui/ui.css">
+<link rel="stylesheet" href="/ui/skin.css">
 <script src="/panels.js" defer></script>
 <link rel="icon" href="data:,">
 </head>
@@ -708,7 +709,8 @@
 
 <p id="msg" role="status"></p>
 
-<script>if (location.pathname.startsWith('/v2')) document.write('<script src="/ui/ui.js"><\/script><script src="/ui/skin.js"><\/script>');</script>
+<script src="/ui/ui.js"></script>
+<script src="/ui/skin.js"></script>
 <script src="/colors.js"></script>
 <script src="/app.js"></script>
 <script src="/tang.js"></script>
