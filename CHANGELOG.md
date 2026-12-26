@@ -14,6 +14,26 @@ them into a version section when cutting a release.
 
 ### Added
 
+- Bridge (S3): new dark views beside the old pages, `/v2`, `/v2/band` and
+  `/v2/ft8` (plan: `doc/plans/bridge-web-ui/PLAN.md`). Same data, same
+  controls, no new polls or sockets; "Classic" goes back.
+  - `/v2/band`: header with a live pill, VFO steps and a Settings popover;
+    track cards with the decoder (FPGA, S3, browser) and recent activity; a
+    PSK Reporter card; a spectrum with peak hold; inferno or turbo
+    waterfall; mode-coloured curtains; a crosshair readout with
+    **+ Track**; a drawer with decodes (callsigns coloured, a click opens the
+    station's card on `/v2/ft8`), spots and waterfall settings.
+  - A rolling UTC time ruler beside the waterfall, marks at 1, 5, 10 and
+    30 s, that follows zoom.
+  - A **3D** terrain view of the same waterfall (orbit, presets, surface,
+    ridges or hybrid, track ribbons, picking).
+  - `/v2/ft8`: a **globe** (toggle with the map) with a glowing line per
+    QSO, ours and other stations', a light running along it for each
+    message; distance rings, day and night, a QSO list and layers.
+  - Pages are served gzip-compressed, with the Inter and JetBrains Mono
+    fonts from the bridge (no internet needed). Flash the app before the
+    storage image.
+
 - Bridge (S3): QSOs with long callsigns (PI26SANTA, PJ4/K1ABC, up to 11
   characters). The ↩ by their CQ, the answer queue, Listen and the
   automation's callers take them; the QSO's messages carry one call hashed,
@@ -41,6 +61,9 @@ them into a version section when cutting a release.
   is still the whole log, unmarked.
 
 ### Changed
+
+- Bridge (S3): track colours follow the mode: each mode has a hue and its
+  tracks are shades of it, the same on `/`, `/ft8` and `/band`.
 
 - Bridge (S3): the answer queue's replies go into the TX audio slots as
   soon as they are queued, and the bridge's transmissions play from all
