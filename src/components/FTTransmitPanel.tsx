@@ -1,5 +1,6 @@
 // Port of src/components/FTTransmitPanel.tsx (Next.js app).
 import { batch, createEffect, createMemo, createSignal, For, onCleanup, onMount, Show, untrack, type JSX } from 'solid-js'
+import { offerAnswer, setAnswerReady } from '$decoder-lib/ft/answerChannel'
 import { txSink } from '../lib/audio/txSink'
 import {
   createFTTransmit, loadMyCall, saveMyCall, loadMyGrid, saveMyGrid,
@@ -1102,6 +1103,16 @@ export default function FTTransmitPanel(props: FTTransmitPanelProps): JSX.Elemen
     const pinned = sug.qsyHz ?? (cs ? convAudioHz.get(cs) : undefined)
     tx.enqueue({ id: uid(), message: sug.message, label: sug.label, audioHz: pinned })
   }
+
+  // the decode table's ↩ on a CQ (lib/ft/answerChannel.ts): this station's next step if it has one
+  // (an answer to its CQ, or further on when a QSO with it runs), else a fresh answer
+  onCleanup(offerAnswer((call) => {
+    const sug = contactSugs().find(s => s.callsign?.toUpperCase() === call)
+    if (sug) { addSuggestion(sug); return }
+    const message = buildFTMessage('answer', myCall().toUpperCase(), call, undefined, myGrid().toUpperCase())
+    addSuggestion({ type: 'answer', message, label: 'Answer', callsign: call, repliedToMe: false, thread: [], maxSnr: -99, lastSeenMs: Date.now() } as Suggestion)
+  }))
+  createEffect(() => setAnswerReady(canOperate()))
 
   const [customErr, setCustomErr] = createSignal('')
 

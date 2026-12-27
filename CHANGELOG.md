@@ -14,6 +14,14 @@ them into a version section when cutting a release.
 
 ### Changed
 
+- FT Contacts cards look like the bridge's: the call with its flag, marks and
+  age; country, locator, distance, bearing and SNR (best); the last message
+  in colour. The card edge (and the map pin) is coloured by country by
+  default; callsign, SNR, age, worked and distance stay as choices.
+- FT decode table: a CQ shows its CQ mark, and ↩ after it queues the answer
+  in the Transmit panel (shown while the panel can operate: call and grid
+  set). Callsigns in messages have their place colour even before they are
+  a contact.
 - Bridge `/ft8` contact cards and map dots: coloured by country by default
   (a new "by country" setting beside track, SNR and age). Each country keeps one
   colour everywhere; the busiest FT8 countries get hues spread far apart, with

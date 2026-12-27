@@ -21,6 +21,8 @@ import {
 import { qsoLogUpsert, qsoLogClear } from '$decoder-lib/ft/qsoLog'
 import { DecodeGate } from '$decoder-lib/ft/gate'
 import FTContactsPanel from './FTContactsPanel'
+import MsgText, { snrColor } from './FTMsgText'
+import { answerReady, answerCq } from '$decoder-lib/ft/answerChannel'
 import FTWasmPanel from './FTWasmPanel'
 import PskReporterPanel from './PskReporterPanel'
 import { createPskReporter } from '$decoder-lib/ft/pskreporter/usePskReporter'
@@ -172,9 +174,6 @@ function msgColor(msg: string, snr: number): string {
   return '#e6e9f0'
 }
 
-function snrColor(db: number): string {
-  return db >= -5 ? '#16a34a' : db >= -15 ? '#eab308' : '#a3adbf'
-}
 function dtColor(dt: number): string {
   const a = Math.abs(dt)
   return a <= 0.2 ? '#16a34a' : a <= 0.5 ? '#eab308' : '#ef4444'
@@ -190,8 +189,6 @@ function formatFreq(hz: number, vfoHz = 0): string {
 function formatDT(dt: number): string {
   return (dt >= 0 ? '+' : '') + dt.toFixed(1)
 }
-
-const RPT_TOKEN = /^R?[+-][0-9]{1,2}$/
 
 export type MsgRowData = {
   kind: 'msg'
@@ -253,7 +250,8 @@ function SortableHeader(props: {
   )
 }
 
-function MessageRow(props: { row: MsgRowData; timeStr: string; myCall: string; getContact: (cs: string) => Contact | undefined; onSelect: (cs: string) => void }) {
+export function MessageRow(props: { row: MsgRowData; timeStr: string; myCall: string; getContact: (cs: string) => Contact | undefined; onSelect: (cs: string) => void }) {
+  const cq = () => { const p = parseFTMsgCached(props.row.msg); return p.type === 'cq' && /^CQ\s/.test(props.row.msg.trim()) ? p : null }
   return (
     <div
       class={`${MSG_GRID_COLS} h-full items-center border-b border-ui-line/50 transition-colors ${
@@ -281,55 +279,21 @@ function MessageRow(props: { row: MsgRowData; timeStr: string; myCall: string; g
             osd
           </span>
         )}
-        <MsgTextStable msg={props.row.msg} myCall={props.myCall} getContact={props.getContact} onSelect={props.onSelect} />
+        <Show when={cq()} fallback={<MsgText msg={props.row.msg} myCall={props.myCall} getContact={props.getContact} onSelect={props.onSelect} />}>
+          {/* a CQ, as on the bridge's /ft8: the CQ word marked, then ↩ to answer it in the next window */}
+          <b class="text-ui-good2">CQ</b>{' '}
+          <MsgText msg={props.row.msg.trim().slice(2)} myCall={props.myCall} getContact={props.getContact} onSelect={props.onSelect} />
+          <Show when={answerReady() && cq()!.caller && cq()!.caller!.toUpperCase() !== props.myCall.toUpperCase()}>
+            <button
+              type="button"
+              onClick={() => answerCq(cq()!.caller!)}
+              class="ml-1.5 px-1.5 leading-[14px] rounded border border-ui-good2/60 text-ui-good2 hover:bg-ui-good2 hover:text-ui-page transition-colors"
+              title={`Answer ${cq()!.caller}'s CQ: queue it in the Transmit panel for the next window`}
+            >↩</button>
+          </Show>
+        </Show>
       </div>
     </div>
-  )
-}
-
-function MsgTextStable(props: { msg: string; myCall: string; getContact: (cs: string) => Contact | undefined; onSelect: (cs: string) => void }) {
-  return (
-    <For each={props.msg.trim().split(/\s+/)}>
-      {(w, i) => {
-        const sep = i() > 0 ? ' ' : ''
-        const isMe = props.myCall && w.toUpperCase() === props.myCall.toUpperCase()
-        if (isMe) {
-          return (
-            <>
-              {sep}
-              <span class="rounded px-0.5 font-bold" style={{ color: '#f0e68c', background: 'rgba(240,230,140,0.12)' }}>
-                {w}
-              </span>
-            </>
-          )
-        }
-        const c = props.getContact(w)
-        if (c) {
-          return (
-            <>
-              {sep}
-              <button onClick={() => props.onSelect(w)} class="font-bold hover:underline" style={{ color: c.color }} title={`Show ${w} in Contacts`}>
-                {w}
-              </button>
-            </>
-          )
-        }
-        if (RPT_TOKEN.test(w)) {
-          return (
-            <>
-              {sep}
-              <span style={{ color: snrColor(parseInt(w.replace(/^R/, ''), 10)) }}>{w}</span>
-            </>
-          )
-        }
-        return (
-          <>
-            {sep}
-            {w}
-          </>
-        )
-      }}
-    </For>
   )
 }
 

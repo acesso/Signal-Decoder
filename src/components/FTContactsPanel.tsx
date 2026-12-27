@@ -16,6 +16,8 @@ import { loadNumber, saveNumber, loadBoolean, saveBoolean } from '$decoder-lib/s
 import FTQsoMap from './FTQsoMap'
 import { trackEvent } from '$decoder-lib/analytics'
 import { heardNoteFor } from '$decoder-lib/ft/pskreporter/useHeard'
+import { EDGE_MODES, contactEdge, edgeModeOf, fmtKm, bearingDeg, ago, signedDb, lastSent, type EdgeMode } from '$decoder-lib/views/cards'
+import MsgText from './FTMsgText'
 
 const LS_MAP_HEIGHT       = 'ft_map_height'
 const LS_CONTACTS_SORT_KEY = 'ft_contacts_sort_key'
@@ -27,10 +29,10 @@ const hhmm = (ms: number, seconds = false) =>
 const CONTACTS_SORT_KEYS = ['date', 'tx', 'rx', 'worked', 'alpha', 'snr-hi', 'snr-lo', 'near', 'far'] as const
 
 // Virtualized contact list geometry: collapsed cards are fixed-height
-// (summary row 28px + 2px borders + 6px gap); the expanded card is measured
+// (the bridge's three lines 18 + 15 + 15 px, 2 × 2 px between, 12 px padding, 2 px borders, 6 px gap); the expanded card is measured
 // live via ResizeObserver, with a fallback used until the first measurement.
 const CARD_GAP_H = 6
-const COLLAPSED_CARD_H = 30 + CARD_GAP_H
+const COLLAPSED_CARD_H = 66 + CARD_GAP_H
 const EXPANDED_CARD_FALLBACK_H = 420
 
 // Map day/night overlay preference — a UI-only toggle, remembered per browser
@@ -54,17 +56,12 @@ function saveMapStyle(v: MapTileStyle) {
   localStorage.setItem(LS_MAP_STYLE, v)
 }
 
-// Map pin color mode — mutually exclusive, remembered per browser.
-const MAP_COLOR_MODES = ['default', 'age', 'worked', 'distance'] as const
-type MapColorModeStored = typeof MAP_COLOR_MODES[number]
-const LS_MAP_COLOR_MODE = 'ft_map_color_mode'
-function loadMapColorMode(): MapColorModeStored {
-  const v = localStorage.getItem(LS_MAP_COLOR_MODE)
-  return (MAP_COLOR_MODES as readonly string[]).includes(v ?? '') ? (v as MapColorModeStored) : 'default'
-}
-function saveMapColorMode(v: MapColorModeStored) {
-  localStorage.setItem(LS_MAP_COLOR_MODE, v)
-}
+// Card edge and map pin colour mode (lib/views/cards.ts), remembered per browser. A new key, so
+// the country grouping shows once in a browser that had another mode stored.
+type MapColorModeStored = EdgeMode
+const LS_EDGE_MODE = 'ft_edge_mode'
+const loadMapColorMode = (): EdgeMode => edgeModeOf(localStorage.getItem(LS_EDGE_MODE))
+const saveMapColorMode = (v: EdgeMode) => localStorage.setItem(LS_EDGE_MODE, v)
 
 // Map VFO filter — independent of color mode, remembered per browser.
 const LS_MAP_VFO_FILTER = 'ft_map_vfo_filter'
@@ -351,6 +348,10 @@ function ContactCard(props: {
   myCall?: string
   /** 1 = just added, fading to 0 over the decode window; 0 = no highlight. */
   newFraction?: number
+  /** the edge colour in the chosen mode (lib/views/cards.ts), the same as its map pin */
+  edge: string
+  /** my own station's place, for the distance and bearing */
+  home: [number, number] | null
 }): JSX.Element {
   const [hoveredPeer, setHoveredPeer] = createSignal<string | null>(null)
   const [balloonPos,  setBalloonPos]  = createSignal<{ top: number; left: number } | null>(null)
@@ -398,6 +399,13 @@ function ContactCard(props: {
   const history = createMemo(() => groups().slice(-12))
 
   const locParts = createMemo(() => locationParts(props.contact))
+  // the bridge card's facts: distance and bearing from my place, the last and best SNR, its last message
+  const far = createMemo(() => props.home && props.contact.latLon
+    ? { km: haversineKm(props.home, props.contact.latLon), deg: bearingDeg(props.home, props.contact.latLon) } : null)
+  const lastMsg = createMemo(() => lastSent(props.contact) ?? props.contact.msgs[props.contact.msgs.length - 1] ?? null)
+  const snrNow = createMemo(() => lastSent(props.contact)?.snr ?? null)
+  const snrBest = createMemo(() => txMsgs().reduce<number | null>((b, m) => b === null || m.snr > b ? m.snr : b, null))
+  const calledCq = createMemo(() => txMsgs().some(m => m.parsed.type === 'cq'))
   const longest = createMemo(() => props.expanded ? longestDistances(props.contact, props.contactMap) : { tx: null, rx: null })
   const badge = createMemo(() => callsignBadge(props.contact.callsign))
   const heardNote = createMemo(() => heardNoteFor(props.contact))
@@ -435,21 +443,22 @@ function ContactCard(props: {
     <div
       class="mb-1.5 rounded-md border border-ui-line transition-shadow duration-500"
       style={{
-        'border-left-color': props.contact.color,
-        'border-left-width': '3px',
+        'border-left-color': props.edge,
+        'border-left-width': '4px',
         'box-shadow': (props.newFraction ?? 0) > 0
-          ? `0 0 0 1px ${props.contact.color}${Math.round((props.newFraction ?? 0) * 55).toString(16).padStart(2, '0')}`
+          ? `0 0 0 1px ${props.edge}${Math.round((props.newFraction ?? 0) * 55).toString(16).padStart(2, '0')}`
           : undefined,
       }}
     >
-      {/* Summary row */}
+      {/* Summary: the bridge's card (call, marks, age · country, locator, distance, SNR · its last message) */}
       <div
         role="button"
         tabIndex={0}
         onClick={props.onToggle}
         onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); props.onToggle() } }}
-        class="w-full text-left px-2.5 py-1.5 flex items-center gap-2 hover:bg-ui-raise/40 transition-colors min-w-0 cursor-pointer"
+        class="w-full text-left px-2.5 py-1.5 hover:bg-ui-raise/40 transition-colors min-w-0 cursor-pointer flex flex-col gap-0.5"
       >
+      <div class="flex items-center gap-2 min-w-0 h-[18px] overflow-hidden">
         <a
           href={qrzUrl(props.contact.callsign)}
           target="_blank"
@@ -461,6 +470,12 @@ function ContactCard(props: {
         >
           {props.contact.callsign}
         </a>
+        <Show when={locParts()?.flag}>
+          <span title={locParts()!.country} class="shrink-0 text-[11px]">{locParts()!.flag}</span>
+        </Show>
+        <Show when={calledCq()}>
+          <span class="shrink-0 text-[9px] font-bold font-mono px-1 py-px rounded border border-ui-good2/50 text-ui-good2" title="Called CQ">CQ</span>
+        </Show>
         <Show when={badge()}>
           <span
             class="shrink-0 text-[9px] font-bold font-mono px-1 py-px rounded"
@@ -506,43 +521,40 @@ function ContactCard(props: {
             </span>
           )}
         </Show>
-        <Show when={locParts()}>
-          <span class="font-mono text-[10px] text-ui-t3 flex items-center gap-1 truncate min-w-0"
-            title={props.contact.grids.join(' · ')}>
-            <Show when={locParts()!.flag}>
-              <span title={locParts()!.country} class="not-italic">{locParts()!.flag}</span>
-            </Show>
-            <Show when={locParts()!.grids}>
-              <span>({locParts()!.grids})</span>
-            </Show>
-          </span>
-        </Show>
         <span class="flex-1 min-w-0" />
-        <span
-          class="font-mono text-[11px] font-semibold text-ui-good2 shrink-0"
-          title="Messages transmitted by this station"
-        >
-          {txMsgs().length}tx
-        </span>
-        <span
-          class="font-mono text-[11px] font-semibold text-ui-acc-t shrink-0"
-          title="Messages addressed to this station"
-        >
-          {rxMsgs().length}rx
-        </span>
-        <span
-          class="font-mono text-[11px] font-semibold text-ui-vio shrink-0"
-          title={`Worked ${props.contact.peers.size} station${props.contact.peers.size === 1 ? '' : 's'}`}
-        >
-          {props.contact.peers.size}w
+        <span class="font-mono text-[10px] text-ui-t3 shrink-0" title={`Last heard ${hhmm(props.contact.lastSeen.getTime(), true)}; first ${hhmm(props.contact.firstSeen.getTime(), true)}`}>
+          {ago(Date.now() - props.contact.lastSeen.getTime())}
         </span>
         <svg
           viewBox="0 0 20 20" fill="currentColor"
-          class="shrink-0 text-ui-t3 ml-1 transition-transform duration-150"
+          class="shrink-0 text-ui-t3 transition-transform duration-150"
           style={{ width: '10px', height: '10px', transform: props.expanded ? 'rotate(180deg)' : 'rotate(0)' }}
         >
           <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
         </svg>
+      </div>
+      <div class="text-[10px] leading-[15px] h-[15px] text-ui-t2 truncate min-w-0" title={props.contact.grids.join(' · ')}>
+        {locParts()?.country || 'Unknown prefix'}
+        <Show when={props.contact.grid} fallback={<span class="text-ui-t3"> · no locator heard</span>}>
+          {' · '}<b class="text-ui-t1 font-semibold">{props.contact.grid}</b>
+          <Show when={props.contact.grids.length > 1}><span class="text-ui-t3"> +{props.contact.grids.length - 1}</span></Show>
+        </Show>
+        <Show when={far()}>
+          {(f) => <>{' · '}<b class="text-ui-t1 font-semibold">{fmtKm(f().km)}</b>{` · ${f().deg}°`}</>}
+        </Show>
+        {' · SNR '}<b class="text-ui-t1 font-semibold">{snrNow() === null ? '–' : signedDb(snrNow()!)}</b>
+        <Show when={snrBest() !== null && snrBest() !== snrNow()}>{` (best ${signedDb(snrBest()!)})`}</Show>
+        {' · '}
+        <span class="text-ui-good2" title="Messages transmitted by this station">{txMsgs().length}tx</span>{' '}
+        <span class="text-ui-acc-t" title="Messages addressed to this station">{rxMsgs().length}rx</span>{' '}
+        <span class="text-ui-vio" title={`Worked ${props.contact.peers.size} station${props.contact.peers.size === 1 ? '' : 's'}`}>{props.contact.peers.size}w</span>
+      </div>
+      <div class="font-mono text-[10px] leading-[15px] h-[15px] text-ui-t2 truncate min-w-0" title={lastMsg()?.raw ?? ''}
+        onClick={e => { if ((e.target as HTMLElement).closest('button')) e.stopPropagation() }}>
+        <Show when={lastMsg()}>
+          {(m) => <MsgText msg={m().raw} myCall={props.myCall ?? ''} getContact={(cs) => props.contactMap.get(cs)} onSelect={props.onSelect} />}
+        </Show>
+      </div>
       </div>
 
       {/* Expanded history */}
@@ -911,6 +923,17 @@ export default function FTContactsPanel(props: Props): JSX.Element {
     return map
   })
 
+  // a card's edge colour, the same as its map pin (lib/views/cards.ts)
+  const maxDistKm = createMemo(() => {
+    let m = 0
+    for (const v of contactStats().values()) if (Number.isFinite(v.distKm)) m = Math.max(m, v.distKm)
+    return m
+  })
+  const edgeOf = (c: Contact): string => {
+    const d = contactStats().get(c.callsign)?.distKm
+    return contactEdge(mapColorMode(), c, props.myCall ?? '', d !== undefined && Number.isFinite(d) ? d : null, maxDistKm())
+  }
+
   // Build the list of unique countries for the country select dropdown
   const countryOptions = createMemo(() => Array.from(
     Array.from(props.contacts.values()).reduce((acc, c) => {
@@ -1175,21 +1198,11 @@ export default function FTContactsPanel(props: Props): JSX.Element {
             >
               {mapStyle() === 'dark' ? '☀️ light map' : '🌑 dark map'}
             </button>
-          <For each={[
-            { key: 'default' as const,  label: 'colored' },
-            { key: 'age' as const,      label: 'age' },
-            { key: 'worked' as const,   label: 'worked' },
-            { key: 'distance' as const, label: 'distance' },
-          ]}>
+          <For each={EDGE_MODES}>
             {opt => (
               <button
-                onClick={() => setMapColorMode(v => { const next = v === opt.key ? 'default' : opt.key; saveMapColorMode(next); return next })}
-                title={{
-                  default:  'Pin color: each contact keeps its own palette color',
-                  age:      'Pin color: fades toward the background the longer since last heard',
-                  worked:   'Pin color: green = confirmed QSO, amber = handshake only, gray = never worked (needs My Callsign set)',
-                  distance: 'Pin color: dims with distance from my own station (needs My Callsign set + located)',
-                }[opt.key]}
+                onClick={() => setMapColorMode(v => { const next = v === opt.key ? 'country' : opt.key; saveMapColorMode(next); return next })}
+                title={`Card edges and pins: ${opt.title}`}
                 class={`px-1.5 py-0.5 rounded border transition-colors ${
                   mapColorMode() === opt.key
                     ? 'border-ui-acc/50 bg-ui-acc/15 text-ui-acc-t'
@@ -1419,6 +1432,8 @@ export default function FTContactsPanel(props: Props): JSX.Element {
                 contactMap={props.contacts}
                 myCall={props.myCall}
                 newFraction={newFraction}
+                edge={edgeOf(c)}
+                home={myLatLon()}
               />
             </div>
           )

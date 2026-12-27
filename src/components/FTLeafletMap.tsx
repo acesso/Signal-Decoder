@@ -14,6 +14,7 @@ import { DEFAULT_DECODER_PARAMS } from '$decoder-lib/ft/decoder'
 import { registerLcdView } from '$decoder-lib/lcd/elementSource'
 import { drawMap, type MapStation } from '$decoder-lib/lcd/views/map'
 import { QsoOverlay, type FlatHost } from '$decoder-lib/views/flatmap/QsoOverlay'
+import { contactEdge, type EdgeMode } from '$decoder-lib/views/cards'
 
 // Map view (center/zoom) persistence. This is a plain client-side SPA (no
 // SSR), so reading localStorage synchronously on mount is always safe here.
@@ -45,56 +46,7 @@ function saveMapView(center: [number, number], zoom: number): void {
 const TX_COLOR = '#16a34a' // hovered station transmitting
 const RX_COLOR = '#93c5fd' // hovered station receiving
 
-export type MapColorMode = 'default' | 'age' | 'worked' | 'distance'
-
-const WORKED_FULL_COLOR    = '#16a34a' // confirmed two-way QSO (report exchanged)
-const WORKED_PARTIAL_COLOR = '#ca8a04' // handshake only, no report yet
-const WORKED_NONE_COLOR    = '#6f7a8e' // heard/decoded, never exchanged with me
-
-// Blend two hex colors — used to fade a pin's color toward the map's dark
-// background as it ages or gets farther away, without touching opacity
-// (which Leaflet's divIcon renders inconsistently across the SVG + halo).
-function mixHex(hex: string, toward: string, t: number): string {
-  const c = Math.max(0, Math.min(1, t))
-  const pa = parseInt(hex.slice(1), 16), pb = parseInt(toward.slice(1), 16)
-  const ra = (pa >> 16) & 255, ga = (pa >> 8) & 255, ba = pa & 255
-  const rb = (pb >> 16) & 255, gb = (pb >> 8) & 255, bb = pb & 255
-  const r = Math.round(ra + (rb - ra) * c)
-  const g = Math.round(ga + (gb - ga) * c)
-  const b = Math.round(ba + (bb - ba) * c)
-  return `#${[r, g, b].map(v => v.toString(16).padStart(2, '0')).join('')}`
-}
-
-const MAP_BG = '#0a0d14'
-
-// Effective marker color for the active color mode. `ageMs` = time since
-// last heard; `distanceKm`/`maxDistanceKm` position this contact within the
-// current spread of located contacts (farthest = most dimmed).
-function coloredFor(
-  mode: MapColorMode,
-  contact: Contact,
-  myCall: string,
-  ageMs: number,
-  distanceKm: number | null,
-  maxDistanceKm: number,
-): string {
-  if (mode === 'age') {
-    // Full-color when just heard, fading to the map background over 30 minutes.
-    const DECAY_MS = 30 * 60_000
-    return mixHex(contact.color, MAP_BG, ageMs / DECAY_MS)
-  }
-  if (mode === 'worked') {
-    if (!myCall) return contact.color
-    if (isConfirmedQSO(contact, myCall)) return WORKED_FULL_COLOR
-    if (isPartialQSO(contact, myCall)) return WORKED_PARTIAL_COLOR
-    return WORKED_NONE_COLOR
-  }
-  if (mode === 'distance') {
-    if (distanceKm === null || maxDistanceKm <= 0) return contact.color
-    return mixHex(contact.color, MAP_BG, (distanceKm / maxDistanceKm) * 0.75)
-  }
-  return contact.color
-}
+export type MapColorMode = EdgeMode
 
 function formatAgeShort(ms: number): string {
   const mins = Math.round(ms / 60_000)
@@ -326,7 +278,7 @@ export default function FTLeafletMap(props: FTLeafletMapProps) {
   // interval while that mode is actually active.
   const [ageTick, setAgeTick] = createSignal(0)
   createEffect(() => {
-    if ((props.colorMode ?? 'default') !== 'age') return
+    if ((props.colorMode ?? 'country') !== 'age') return
     const id = setInterval(() => setAgeTick(t => t + 1), 30_000)
     onCleanup(() => clearInterval(id))
   })
@@ -593,7 +545,7 @@ export default function FTLeafletMap(props: FTLeafletMapProps) {
     const myCallUp = (props.myCall ?? '').trim().toUpperCase()
     const newWindowMs = props.newWindowMs ?? 0
     const selected = props.selected
-    const colorMode = props.colorMode ?? 'default'
+    const colorMode = props.colorMode ?? 'country'
     const vfoHz = props.vfoFilterHz ?? 0
     let contactList = Array.from(props.contacts.values()).filter(c => c.latLon)
 
@@ -634,7 +586,7 @@ export default function FTLeafletMap(props: FTLeafletMapProps) {
       const isMe  = !!myCallUp && c.callsign.toUpperCase() === myCallUp
       const lastHeardMs = Date.now() - c.lastSeen.getTime()
       const distanceKm = myPos ? haversineKm(myPos, c.latLon!) : null
-      const color = isMe ? c.color : coloredFor(colorMode, c, myCallUp, lastHeardMs, distanceKm, maxDistanceKm)
+      const color = isMe ? c.color : contactEdge(colorMode, c, myCallUp, distanceKm, maxDistanceKm)   // the card's edge colour (lib/views/cards.ts)
       const icon = makeIcon(color, isNew ? newWindowMs - age : null, isMe, c.callsign === selected)
 
       const popupHtml = `

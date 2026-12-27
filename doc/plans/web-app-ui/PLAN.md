@@ -1,9 +1,10 @@
 # The web app on the bridge's look, views and models
 
-Status: phase 1 done (2026-12-27): tokens, fonts, shell, mode hues, controls, panels. Phase 2 in
-progress: the models, the atlas colours, the globe and the flat map's QSO lines are in the web app;
-the bridge's `/ft8` globe runs on the bundle (`spiffs_data/ui/views.js`); the decode table and
-the cards are not done. Phase 3 not built.
+Status: phase 1 done (2026-12-27): tokens, fonts, shell, mode hues, controls, panels. Phase 2
+done (2026-12-27): the models, the atlas colours, the globe and the flat map's QSO lines, the
+contact cards (`lib/views/cards.ts`: the bridge's lines, edges by country) and the decode table's
+CQ mark and ↩ answer; the bridge's `/ft8` globe runs on the bundle (`spiffs_data/ui/views.js`).
+Phase 3 not built.
 
 The bridge's pages (`/`, `/band`, `/ft8`; `doc/plans/bridge-web-ui/PLAN.md`) now have:
 
@@ -111,6 +112,14 @@ mode-hue markers. Both the web app and the bridge's `/band` use it.
   `styles.ts`, `shaders.ts`, `land.ts` with the coastline rings), `lib/views/flatmap/QsoOverlay.ts`
   (a canvas over Leaflet, under its markers) and `src/components/FTQsoMap.tsx` (the toggle, the
   controls and the QSO list, fed from the contacts' messages).
+- **Cards and decodes as built:** `lib/views/cards.ts` holds the edge colour modes (country, the
+  default; callsign, SNR, age, worked, distance: the card edge and its map pin alike), the bridge's
+  SNR steps and the card formats. A collapsed card has the bridge's three lines: the call, flag,
+  marks and age; country, locator, distance, bearing, SNR (best) and the tx/rx/worked counts; its
+  last message. The decode table marks a CQ and puts ↩ after it while the Transmit panel can
+  operate (`lib/ft/answerChannel.ts`): it queues that station's next step, as the panel's own
+  suggestion would. Its columns stay the web app's (no track column: the web app has one source).
+  Every callsign in a message has its atlas colour, contact or not (`FTMsgText.tsx`).
 - **The bridge follows.** `/ft8` switches from `globe.js`/`ftmap.js` to the bundle
   (`spiffs_data/views.js`, gzipped). It has to fit the storage partition (today ~380 KB of
   956 KB) and keep the S3's limits: no new polls or sockets.
