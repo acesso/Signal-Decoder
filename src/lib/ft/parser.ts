@@ -2,7 +2,7 @@ import type { FTMode } from './decoder';
 import { isExactKnownPrefix, callsignCountry } from './prefixes';
 import { latLonPlausibleForCountry } from './geo';
 import { DecodeGate, isNearTwin, type HoldReason, type PendingMsg } from './gate';
-import { callsignColor } from './callsignColor';
+import { callGrids, contactColor } from '../models/callGrids';
 
 export type MsgType = 'cq' | 'answer' | 'report' | 'r_report' | 'rrr' | 'rr73' | 'tx73' | 'other';
 
@@ -448,7 +448,7 @@ export function mergeContacts(
       contacts.set(callsign, {
         callsign,
         grids: [],
-        color: callsignColor(callsign),
+        color: contactColor(callsign),
         msgs: [],
         peers: new Set(),
         firstSeen: when,
@@ -548,6 +548,9 @@ export function mergeContacts(
           if (caller.grid !== parsed.grid) {
             caller.grid   = parsed.grid;
             caller.latLon = latLon ?? undefined;
+            // its colour comes from its place now (the atlas), remembered for next time
+            callGrids.learn(parsed.caller, parsed.grid);
+            caller.color  = contactColor(parsed.caller, parsed.grid);
           }
         } else if (parsed.grid && !gridOk) {
           stats.gridRejected++;

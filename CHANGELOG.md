@@ -45,6 +45,10 @@ them into a version section when cutting a release.
   heard; the spans already shown are recoloured in place. The locators heard
   are kept in the browser for 30 days. A contact card's callsign tells where
   its colour comes from.
+- Web app FT contacts: the same place colours as the bridge. A contact's
+  colour comes from its call area or country until its locator is heard,
+  then from its locator; the locators are remembered in the browser for 30
+  days, ADIF imports included.
 
 ### Added
 

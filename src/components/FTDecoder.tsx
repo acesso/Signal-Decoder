@@ -4,7 +4,7 @@ import type { DecoderControls } from '../lib/decoderControls'
 import { fmtAbsHz } from '$decoder-lib/formatFreq'
 import SignalAnalysisPanel from './SignalAnalysisPanel'
 import PanelRow, { type PanelDef } from './PanelRow'
-import { callsignColor } from '$decoder-lib/ft/callsignColor'
+import { callGrids, contactColor } from '$decoder-lib/models/callGrids'
 import { createFTProcessor, DEFAULT_EARLY_DECODE_MS } from '../lib/ft/processor'
 import { type FTMode, type FTMessage, FT_WINDOW_SECONDS } from '$decoder-lib/ft/decoder'
 import {
@@ -759,13 +759,14 @@ export default function FTDecoder(props: Props): JSX.Element {
           mode: r.mode === 'FT8' ? 'FT8' : r.mode === 'FT4' || r.submode === 'FT4' ? 'FT4' : props.ftMode,
           comment: r.comment,
         })
+        if (r.gridsquare) callGrids.learn(r.call, r.gridsquare)
         if (next.has(r.call)) continue
         const c: Contact = {
           callsign: r.call,
           grid: r.gridsquare?.toUpperCase(),
           grids: r.gridsquare ? [r.gridsquare.toUpperCase()] : [],
           latLon: r.gridsquare ? (gridToLatLon(r.gridsquare.toUpperCase()) ?? undefined) : undefined,
-          color: callsignColor(r.call),
+          color: contactColor(r.call, r.gridsquare),
           msgs: [],
           peers: new Set<string>(),
           firstSeen: ts,

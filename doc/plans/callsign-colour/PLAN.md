@@ -141,8 +141,10 @@ cross-copy test: rebuild after a change to the TypeScript.
 
 ## Phases
 
-Phases 1 and 2 are done; the web app's phase 3 comes with its backport
-(`doc/plans/web-app-ui/PLAN.md`, phase 2).
+Phases 1 to 3 are done. In the web app `Contact.color` stays a field: the merge
+(`parser.ts`) sets it from the place when the contact is made and again when its grid
+changes, through `src/lib/models/callGrids.ts` (the page's grid memory). The old text hash
+(`src/lib/ft/callsignColor.ts`) is gone.
 
 1. **The model in TypeScript.** `callsignColor(call, place)`, the atlas anchors, the call-area
    table, the placeholder resolution, the tests, the palette validation. Old callers keep

@@ -7,6 +7,7 @@ import {
 import { encodeFT8 } from '@e04/ft8ts';
 import { callsignCountry } from '../prefixes';
 import { DecodeGate } from '../gate';
+import { callColor } from '../../colors/callColor';
 
 describe('parseFTMsg', () => {
   it('parses CQ with grid', () => {
@@ -796,3 +797,17 @@ test('mergeContacts: my TX and its decode count once despite the decoder\'s padd
   contacts = mergeContacts(contacts, b, [{ msg: ' W4PSK PU7FTW HI22', freq: 21_075_400, snr: -9 }]).contacts
   expect(contacts.get('W4PSK')!.msgs).toHaveLength(1)
 })
+
+describe('contact colours (the atlas)', () => {
+  const t = new Date('2026-12-27T12:00:00Z');
+  const merge = (msgs: string[], existing = new Map()) =>
+    mergeContacts(existing, t, msgs.map((msg) => ({ msg, freq: 1500, snr: -10 }))).contacts;
+
+  it('starts from the call area and moves to the grid once it is heard', () => {
+    const a = merge(['PU7FTW W1AW -10']);
+    expect(a.get('W1AW')!.color).toBe(callColor('W1AW'));
+    const b = merge(['CQ W1AW FN31'], a);
+    expect(b.get('W1AW')!.color).toBe(callColor('W1AW', 'FN31'));
+    expect(b.get('W1AW')!.color).not.toBe(callColor('W1AW'));
+  });
+});
