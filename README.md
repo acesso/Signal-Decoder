@@ -49,7 +49,7 @@ No installation, no downloads, no setup - just open and decode!
 - **RTTY Decoding**: Real-time Baudot/ITA2 radioteletype decoding from audio input
 - **CW Decoding**: Morse code decoder with automatic speed detection and dual-channel A/B mode
 - **SSTV Decoding**: 15 modes — Robot36/72, Scottie S1/S2/DX, Martin M1/M2, PD50/90/120/160/180/240/290, Wraase SC2-180
-- **FT8/FT4 Decoding**: UTC-synchronized window decoding with QSO contact tracking, world map, and ADIF export
+- **FT8/FT4 Decoding**: UTC-synchronized window decoding with QSO contact tracking, a QSO globe and world map, and ADIF export
 - **MFSK Decoding**: All fldigi MFSK modes (MFSK4 through MFSK128) with K=7 R=1/2 FEC and IZ8BLY varicode, plus RTTY, NAVTEX/SITOR-B (CCIR476), and 2-tone FSK presets
 - **Mode Auto-Detection**: Automatically identifies the incoming signal type
 - **Session Gallery**: Review and save decoded sessions
@@ -60,7 +60,7 @@ No installation, no downloads, no setup - just open and decode!
   - Schmitt trigger sync detection
   - Bidirectional exponential moving average filtering
 - **Live Display**: Progressive rendering with real-time spectrum visualization
-- **GPU Spectrogram**: WebGL 2D waterfall and 3D terrain views with six color palettes (stored per mode), draggable frequency/squelch markers, and a VFO-aware frequency ruler
+- **GPU Spectrogram**: WebGL 2D waterfall and 3D terrain views with six color palettes (stored per mode), draggable frequency/squelch markers in the mode's colour, a VFO-aware frequency ruler and a rolling UTC time ruler (marks every second, highlighted at 5, 10 and 30 s); in 3D the newest row comes in at the far edge. FT decodes show on the waterfall as their senders' callsigns
 - **Save Output**: Export decoded images as PNG or text sessions
 - **Retroactive Audio Capture**: A ring buffer keeps the last 30 s–5 min
   (configurable via the ⚙ menu in the top bar) of input and TX output audio
@@ -287,12 +287,13 @@ Callsigns are extracted from decoded messages and tracked as contacts with full 
 
 - **Validation**: Only decodes with ≥3 readable words are parsed; `<...>` hashed-callsign placeholders and the literal `CQ` are never treated as callsigns; callsign prefixes must be real ITU allocations, and new callsigns pass the decode confidence gate (above) before appearing
 - **Callsign badges**: Brazilian license class shown as a rank-colored badge next to the callsign (`BR-A` gold, `BR-B` silver, `BR-C` bronze — class derived from prefix + suffix length per ANATEL Res. 449/2006); `CPD` marks compound/portable calls, `SPEC` special-event/nonstandard-format calls (FT8's 58-bit encoding)
-- **World map**: Located contacts (from their Maidenhead grid) are plotted on a Leaflet dark map, starting fully zoomed out
+- **Globe and map**: `[ Globe | Map ]` — a WebGL globe (Satellite, Terrain, Streets or the offline Outline, day/night, the Maidenhead grid) or the Leaflet dark map, both drawing each QSO heard as a glowing line from station to station with a light per message; a QSO list beside them picks the lines (Ours, All live, None, or one row)
+- **Cards**: each contact as the bridge's card — the call in its place colour, flag, marks and age; country, locator, distance, bearing and SNR (best); its last message. The card edge and map pin are coloured by country by default (or callsign, SNR, age, worked, distance)
 - **Location labels**: Grids are reverse-geocoded asynchronously (OSM Nominatim, throttled and cached) into `🇧🇷 Joao Pessoa - HI72` style labels
 - **Operator lookup**: Name/email looked up asynchronously via hamdb.org (QRZ's API requires a paid authenticated session); the callsign in the list links to its qrz.com profile
 - **QSO history**: Per-contact message log with seconds-precision UTC timestamps, message-type badges, and TX/RX direction; runs of repeated messages collapse into one row with a `×N` counter (hover to see every occurrence)
-- **Cross-linking**: Callsigns are clickable everywhere they appear (worked list, map popups) and jump to the expanded contact
-- **Sorting**: By last activity, TX count, or callsign — click the active sort again to reverse
+- **Cross-linking**: Callsigns are clickable everywhere they appear (worked list, map popups) and jump to the expanded contact; in the decode table a CQ carries ↩, which queues the answer in the Transmit panel
+- **Sorting**: By last activity, TX or RX count, worked, strongest or weakest SNR, nearest or farthest, or callsign — click the active sort again to reverse
 - **ADIF export**: Download the QSO log as a standard `.adi` file for import into any logger. QSOs are captured into a persistent log the moment they are decoded, so they survive contact-list rotation and page reloads; the Clear button empties both the contacts and this log
 
 ### Transmitting extras
