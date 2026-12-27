@@ -7,10 +7,11 @@
 // from the sender to the station it calls for each message. No new polls: it reads the contacts,
 // the station's grid and the decodes the page already has.
 // The map under it is either offline (geo.js's outlines, from the bridge) or online, loaded by
-// this browser from the internet as the flat map's OpenStreetMap tiles are: NASA GIBS imagery
-// (Satellite: Blue Marble relief with the ocean's depth; Terrain: ASTER's elevation colours and
-// hillshade, to 31 m; Black Marble city lights by night; sharper tiles for the part in view as
-// you zoom in) and Natural Earth's borders and country and state names.
+// this browser from the internet as the flat map's OpenStreetMap tiles are, all of it painted on
+// the ground: Satellite (NASA GIBS Blue Marble for the whole globe, Esri World Imagery for the part
+// in view), Terrain (ASTER's elevation colours and hillshade, to 31 m) or Map (Esri's dark gray
+// street map), with Esri's names, borders and roads over them, sharper as you zoom in, and Black
+// Marble city lights by night. Only the stations' callsigns float over it.
 'use strict';
 (() => {
   const $g = (id) => document.getElementById(id);
@@ -21,10 +22,10 @@
   // ── the page's parts: the toggle, the canvas, the overlays ──
   panel.querySelector('.mapbar').insertAdjacentHTML('afterbegin',
     '<span class="ui-seg" id="g-seg" title="The globe, or the flat map"><button data-v="globe">Globe</button><button data-v="map">Map</button></span>' +
-    '<span class="g-srcl" title="Satellite and Terrain: NASA imagery, borders and country and state names, loaded by this browser from the internet; Outline: offline, the outlines from the bridge">Globe map ' +
-    '<span class="ui-seg" id="g-src"><button data-v="web">Satellite</button><button data-v="terrain">Terrain</button><button data-v="off">Outline</button></span></span>');
+    '<span class="g-srcl" title="Satellite, Terrain and Map: imagery, relief or a street map with names, borders and roads (NASA GIBS, Esri), loaded by this browser from the internet; Outline: offline, the outlines from the bridge">Globe map ' +
+    '<span class="ui-seg" id="g-src"><button data-v="web">Satellite</button><button data-v="terrain">Terrain</button><button data-v="map">Map</button><button data-v="off">Outline</button></span></span>');
   box.insertAdjacentHTML('beforeend', `
-    <canvas id="g-cv" class="mapfill"></canvas><div id="g-plab"></div><div id="g-lab"></div><div class="g-att" id="g-att"></div>
+    <canvas id="g-cv" class="mapfill"></canvas><div id="g-lab"></div><div class="g-att" id="g-att"></div>
     <div class="g-key ui-glassbox" id="g-key"><button class="g-kx" id="g-kx" title="Collapse">▾</button><b>Key</b>
       <div class="g-kb"><span><i class="kd"></i>station (its grid)</span><span><i class="kd h"></i>station (its country)</span>
       <span><i class="kd me"></i>this station</span><span><i class="kl"></i>a QSO, a light per message</span>
@@ -36,13 +37,13 @@
     <div class="g-layers" id="g-layers">
       <label><input type="checkbox" data-l="lines" checked> QSO lines</label><label><input type="checkbox" data-l="rings" checked> Rings</label>
       <label><input type="checkbox" data-l="night" checked> Day/night</label><label><input type="checkbox" data-l="labels" checked> Labels</label>
-      <label class="g-web"><input type="checkbox" data-l="borders" checked> Borders</label><label class="g-web"><input type="checkbox" data-l="places" checked> Names</label></div>`);
-  const cv = $g('g-cv'), labBox = $g('g-lab'), plabBox = $g('g-plab');
-  const layers = { lines: true, rings: true, night: mapState.night, labels: mapState.labels, borders: true, places: true, ...UI.get('g_layers', {}) };
+      <label class="g-web"><input type="checkbox" data-l="names" checked> Names</label><label class="g-web g-roads"><input type="checkbox" data-l="roads" checked> Roads</label></div>`);
+  const cv = $g('g-cv'), labBox = $g('g-lab');
+  const layers = { lines: true, rings: true, night: mapState.night, labels: mapState.labels, names: true, roads: true, ...UI.get('g_layers', {}) };
   let src = UI.get('g_src', mapState.src === 'online' ? 'web' : 'off');
   for (const c of $g('g-layers').querySelectorAll('input')) {
     c.checked = !!layers[c.dataset.l];
-    c.onchange = () => { layers[c.dataset.l] = c.checked; UI.set('g_layers', layers); dirty(); };
+    c.onchange = () => { layers[c.dataset.l] = c.checked; UI.set('g_layers', layers); if (c.dataset.l === 'names' || c.dataset.l === 'roads') updateDetail(); dirty(); };
   }
   $g('g-kx').onclick = () => { const k = $g('g-key'); k.classList.toggle('shut'); $g('g-kx').textContent = k.classList.contains('shut') ? '▸' : '▾'; UI.set('g_key_shut', k.classList.contains('shut')); };
   if (UI.get('g_key_shut', false)) { $g('g-key').classList.add('shut'); $g('g-kx').textContent = '▸'; }
@@ -171,20 +172,32 @@ void main() { float d = length(gl_FragCoord.xy - c) / r; vec3 b = vec3(0.027, 0.
   float g = d > 1.0 ? exp(-(d - 1.0) * 9.0) * 0.55 : 0.0; o = vec4(b + vec3(0.22, 0.42, 0.95) * g * 0.5, 1.0); }`, ['c', 'r']);
     // the globe: the land texture, the night side from the sun, a rim light
     P.globe = prog(H + 'in vec3 a; in vec2 uv; uniform mat4 mvp; out vec3 n; out vec2 vuv; void main() { n = a; vuv = uv; gl_Position = mvp * vec4(a, 1.0); }',
-      H + `in vec3 n; in vec2 vuv; uniform sampler2D tex, ntex, dtex; uniform vec3 sun, eye; uniform float night, web, lights, detOn; uniform vec4 detB; out vec4 o;
-void main() { vec3 N = normalize(n); vec3 c = texture(tex, vuv).rgb;
-  if (detOn > 0.0) {                                     // the sharper patch for the part in view
-    float u = vuv.x; if (u < detB.x) u += 1.0;
-    vec2 d = vec2((u - detB.x) / (detB.z - detB.x), (vuv.y - detB.y) / (detB.w - detB.y));
-    if (d.x >= 0.0 && d.x <= 1.0 && d.y >= 0.0 && d.y <= 1.0) { vec2 e = min(d, 1.0 - d); c = mix(c, texture(dtex, d).rgb, smoothstep(0.0, 0.02, min(e.x, e.y)) * detOn); }
-  }
+      H + `in vec3 n; in vec2 vuv; uniform sampler2D tex, ntex, dtex, otex; uniform vec3 sun, eye, pj; uniform float night, web, nk; uniform vec2 lights;
+uniform vec2 on; uniform vec4 detB, ovB; out vec4 o;
+const float PI = 3.14159265;
+// a patch (premultiplied, transparent where its tiles are missing) at p, faded at its edges
+vec4 sub(sampler2D t, vec4 b, vec2 p, vec2 g1, vec2 g2) {
+  float u = p.x; if (u < b.x) u += 1.0;
+  vec2 s = 1.0 / (b.zw - b.xy), d = (vec2(u, p.y) - b.xy) * s;
+  if (d.x < 0.0 || d.y < 0.0 || d.x > 1.0 || d.y > 1.0) return vec4(0.0);
+  vec2 e = min(d, 1.0 - d);
+  return textureGrad(t, d, g1 * s, g2 * s) * smoothstep(0.0, 0.02, min(e.x, e.y));
+}
+void main() { vec3 N = normalize(n);
+  // this pixel's place, in lat/lon (e) and Web Mercator (m); the mesh's uv only for the mip level
+  float lat = asin(clamp(N.y, -1.0, 1.0)), la = clamp(lat, -1.4844, 1.4844);
+  vec2 e = vec2(atan(N.x, N.z) / (2.0 * PI) + 0.5, 0.5 - lat / PI), m = vec2(e.x, 0.5 - log(tan(PI / 4.0 + la / 2.0)) / (2.0 * PI));
+  vec2 gx = dFdx(vuv), gy = dFdy(vuv), k = vec2(1.0, 0.5 / max(cos(la), 0.02)), mx = gx * k, my = gy * k;
+  vec3 c = pj.x > 0.5 ? textureGrad(tex, m, mx, my).rgb : textureGrad(tex, e, gx, gy).rgb;
+  if (on.x > 0.0) { vec4 d = pj.y > 0.5 ? sub(dtex, detB, m, mx, my) : sub(dtex, detB, e, gx, gy); c = c * (1.0 - d.a) + d.rgb; }
   if (web > 0.0) { float l = dot(c, vec3(0.299, 0.587, 0.114)); c = mix(vec3(l), c, 0.85) * web; }   // muted for the dark page (web: the style's tone)
-  float d = dot(N, sun), day = smoothstep(-0.1, 0.1, d);
-  vec3 city = lights > 0.5 ? max(texture(ntex, vuv).rgb - 0.08, 0.0) * 1.6 * vec3(1.0, 0.9, 0.7) : vec3(0.0);
-  c = mix(c, c * (web > 0.0 ? 0.2 : 0.36) + city, night * (1.0 - day));
+  float d = dot(N, sun), day = smoothstep(-0.1, 0.1, d), dark = night * (1.0 - day) * (1.0 - 0.6 * lights.y);
+  vec3 city = lights.x > 0.0 ? lights.x * max(textureGrad(ntex, e, gx, gy).rgb - 0.08, 0.0) * 1.6 * vec3(1.0, 0.9, 0.7) : vec3(0.0);
+  c = mix(c, c * nk + city, dark);
+  if (on.y > 0.0) { vec4 L = sub(otex, ovB, m, mx, my) * (1.0 - 0.3 * dark); c = c * (1.0 - L.a) + L.rgb; }   // names, borders, roads
   c += vec3(0.9, 0.45, 0.15) * 0.07 * night * (1.0 - smoothstep(0.0, 0.1, abs(d)));
   float f = 1.0 - max(dot(N, normalize(eye - N)), 0.0);
-  c += vec3(0.25, 0.45, 0.95) * pow(f, 3.5) * 0.38; o = vec4(c, 1.0); }`, ['mvp', 'tex', 'ntex', 'dtex', 'sun', 'eye', 'night', 'web', 'lights', 'detOn', 'detB']);
+  c += vec3(0.25, 0.45, 0.95) * pow(f, 3.5) * 0.38; o = vec4(c, 1.0); }`, ['mvp', 'tex', 'ntex', 'dtex', 'otex', 'sun', 'eye', 'pj', 'night', 'web', 'nk', 'lights', 'on', 'detB', 'ovB']);
     // the QSO lines: a ribbon facing the camera, a bright core and a soft glow, lights running along it
     P.line = prog(H + `in vec3 a; in vec3 nx; in vec2 ts; uniform mat4 mvp; uniform vec2 vp; uniform float wpx; out vec2 v;
 void main() { vec4 p = mvp * vec4(a, 1.0), q = mvp * vec4(nx, 1.0);
@@ -224,7 +237,7 @@ void main() { float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard;
       return { v, b };
     };
     P.bgv = vao(P.bg, [['a', 2]], new Float32Array([-1, -1, 3, -1, -1, 3]));
-    const NLA = 64, NLO = 128, sv = [], si = [];
+    const NLA = 128, NLO = 256, sv = [], si = [];
     for (let i = 0; i <= NLA; i++) for (let j = 0; j <= NLO; j++) { const lat = 90 - i * 180 / NLA, lon = -180 + j * 360 / NLO; sv.push(...xyz(lat, lon), j / NLO, i / NLA); }
     for (let i = 0; i < NLA; i++) for (let j = 0; j < NLO; j++) { const a = i * (NLO + 1) + j, b = a + 1, c = a + NLO + 1, d = c + 1; si.push(a, c, b, b, c, d); }
     P.sph = vao(P.globe, [['a', 3], ['uv', 2]], new Float32Array(sv));
@@ -233,7 +246,6 @@ void main() { float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard;
     P.lv = vao(P.line, [['a', 3], ['nx', 3], ['ts', 2]]);
     P.dv = vao(P.dot, [['a', 3], ['c', 4], ['k', 1]]);
     P.fv = vao(P.flat, [['a', 3]]);
-    P.bv = vao(P.flat, [['a', 3]]); P.sv = vao(P.flat, [['a', 3]]);
     P.tex = gl.createTexture();
     P.blank = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, P.blank); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]));
@@ -259,9 +271,11 @@ void main() { float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard;
     P.offCanvas = c;
     upload(P.tex, c, true);
   }
-  function upload(t, c, wrap) {
+  function upload(t, c, wrap, pm) {
     gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, !!pm);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     gl.generateMipmap(gl.TEXTURE_2D);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
@@ -269,154 +283,142 @@ void main() { float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard;
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   }
 
-  // ── online: NASA GIBS imagery, Natural Earth borders and places (this browser fetches them) ──
-  // GIBS's EPSG:4326 tiles are 512 px in lat/lon, the sphere texture's own projection: level 3 is
-  // 10 × 5 tiles of 36°, each level after halves that. No key or account.
+  // ── online: imagery, relief and map tiles, and the names, borders and roads over them, all
+  // painted on the ground (this browser fetches them; no key or account) ──
+  // Two projections: NASA GIBS's EPSG:4326 tiles (512 px in lat/lon, the sphere texture's own:
+  // level 3 is 10 × 5 tiles of 36°, each level after halves that) and Esri's Web Mercator tiles
+  // (256 px, 2^z × 2^z); the globe's shader maps each pixel to either.
   const GIBS = 'https://gibs.earthdata.nasa.gov/wmts/epsg4326/best/';
-  const DAY = (z, r, c) => `${GIBS}BlueMarble_ShadedRelief_Bathymetry/default/default/500m/${z}/${r}/${c}.jpeg`;
-  const TERRAIN = (z, r, c) => `${GIBS}ASTER_GDEM_Color_Shaded_Relief/default/default/31.25m/${z}/${r}/${c}.jpeg`;
-  // the online styles: their tiles, their last level, how much they are muted for the dark page
-  const STYLES = { web: { tile: DAY, max: 7, tone: 0.8, credit: 'Blue Marble' }, terrain: { tile: TERRAIN, max: 11, tone: 0.7, credit: 'ASTER GDEM relief' } };
+  const gibs = (l) => (z, x, y) => `${GIBS}${l}/${z}/${y}/${x}.${l.includes('Black') ? 'png' : 'jpeg'}`;
+  const DAY = gibs('BlueMarble_ShadedRelief_Bathymetry/default/default/500m');
+  const TERRAIN = gibs('ASTER_GDEM_Color_Shaded_Relief/default/default/31.25m');
+  const NIGHT = gibs('VIIRS_Black_Marble/default/2016-01-01/500m');
+  const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
+  const esri = (l) => (z, x, y) => `${ESRI}${l}/MapServer/tile/${z}/${y}/${x}`;
+  const NAMES = esri('Reference/World_Boundaries_and_Places'), ROADS = esri('Reference/World_Transportation');
+  const DARK = esri('Canvas/World_Dark_Gray_Base');
+  // the online styles: the whole-world picture (base), the sharper patch for the part in view (det:
+  // its last level, from how many pixels a degree it starts, sized by device pixels or not), the
+  // names and roads over them, how much they are muted for the dark page, how dark by night, how close
+  const STYLES = {
+    web: { base: { eq: true, tile: DAY }, det: { tile: esri('World_Imagery'), max: 16, from: 13, dpr: true }, names: NAMES, roads: ROADS,
+      tone: 0.8, nk: 0.2, minD: 1.0006, credit: 'Imagery: Esri World Imagery, NASA GIBS (Blue Marble, Black Marble) · names, borders, roads: Esri' },
+    terrain: { base: { eq: true, tile: TERRAIN }, det: { eq: true, tile: TERRAIN, max: 11, from: 13, dpr: true }, names: NAMES, roads: ROADS,
+      tone: 0.7, nk: 0.2, minD: 1.006, credit: 'Relief: NASA GIBS (ASTER GDEM, Black Marble) · names, borders, roads: Esri' },
+    map: { base: { tile: DARK }, det: { tile: DARK, max: 16, from: 6 }, names: esri('Canvas/World_Dark_Gray_Reference'),
+      tone: 1, nk: 0.5, minD: 1.0006, credit: 'Map: Esri World Dark Gray Canvas · night lights: NASA GIBS Black Marble' },
+  };
   const online = () => src in STYLES;
-  const NIGHT = (z, r, c) => `${GIBS}VIIRS_Black_Marble/default/2016-01-01/500m/${z}/${r}/${c}.png`;
-  const NE = 'https://cdn.jsdelivr.net/';
-  const BORDERS = NE + 'npm/world-atlas@2.0.2/countries-50m.json';
-  const NEV = NE + 'gh/nvkelso/natural-earth-vector@v5.1.2/geojson/';
-  // zoomed in past a continent: state and province names (every country), state lines (1:50m:
-  // the nine countries Natural Earth draws them for at that scale)
-  const STATES = NEV + 'ne_10m_admin_1_label_points.geojson';
-  const STATE_LINES = NEV + 'ne_50m_admin_1_states_provinces_lines.geojson';
   const tileDeg = (z) => z >= 3 ? 36 / 2 ** (z - 3) : [288, 144, 72][z];
   const tileCols = (z) => Math.ceil(360 / tileDeg(z)), tileRows = (z) => Math.ceil(180 / tileDeg(z));
-  const web = { started: false, base: {}, nightB: null, countries: [], states: [], nB: 0, nC: 0, nS: 0, det: null, detGen: 0, near: false };
+  const mercY = (lat) => 0.5 - Math.log(Math.tan(Math.PI / 4 + Math.max(-85.05, Math.min(85.05, lat)) * RAD / 2)) / (2 * Math.PI);
+  const web = { started: false, base: {}, nightB: null, det: { cur: null, want: '', gen: 0 }, ovl: { cur: null, want: '', gen: 0 } };
   const baseFailed = (b) => b.err >= 10 && !b.ok;
   function img(url) {
     return new Promise((res, rej) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => res(i); i.onerror = () => rej(new Error(url)); i.src = url; });
   }
-  // a whole-world picture from one level's tiles, uploaded as they come (at most every 0.4 s)
-  function world(z, W, url, day) {
-    const b = { tex: gl.createTexture(), ok: 0, err: 0, n: tileRows(z) * tileCols(z), ready: false };
-    const c = document.createElement('canvas'); c.width = W; c.height = W / 2;
-    const g = c.getContext('2d'), k = W / 360 * tileDeg(z);
-    if (day) g.drawImage(P.offCanvas, 0, 0, W, W / 2); else { g.fillStyle = '#000'; g.fillRect(0, 0, W, W / 2); }
+  // a whole-world picture from one level's tiles, uploaded as they come (at most every 0.4 s):
+  // lat/lon (W × W/2) or Web Mercator (2^z tiles of 256 px a side)
+  function world(sp, z, W, day) {
+    const rows = sp.eq ? tileRows(z) : 2 ** z, cols = sp.eq ? tileCols(z) : 2 ** z, k = sp.eq ? W / 360 * tileDeg(z) : 256;
+    const b = { tex: gl.createTexture(), ok: 0, err: 0, n: rows * cols, ready: false };
+    const c = document.createElement('canvas'); c.width = sp.eq ? W : cols * 256; c.height = sp.eq ? W / 2 : rows * 256;
+    const g = c.getContext('2d');
+    if (day && sp.eq) g.drawImage(P.offCanvas, 0, 0, c.width, c.height); else { g.fillStyle = day ? '#232427' : '#000'; g.fillRect(0, 0, c.width, c.height); }
     let due = 0, timer = 0;
     const flush = () => { timer = 0; upload(b.tex, c, true); b.ready = true; dirty(); };
     const later = () => { if (!timer) timer = setTimeout(flush, Math.max(0, due - performance.now())); due = performance.now() + 400; };
     const jobs = [];
-    for (let r = 0; r < tileRows(z); r++) for (let col = 0; col < tileCols(z); col++) {
-      jobs.push(img(url(z, r, col)).then((i) => { g.drawImage(i, col * k, r * k, k, k); b.ok++; later(); att(); }, () => { b.err++; att(); }));
+    for (let r = 0; r < rows; r++) for (let col = 0; col < cols; col++) {
+      jobs.push(img(sp.tile(z, col, r)).then((i) => { g.drawImage(i, col * k, r * k, k, k); b.ok++; later(); att(); }, () => { b.err++; att(); }));
     }
     Promise.allSettled(jobs).then(() => { if (timer) { clearTimeout(timer); flush(); } att(); });
-    b.canvas = c;
     return b;
   }
   // a style's whole-world picture, loaded the first time it is shown
-  const baseOf = (st) => web.base[st] || (web.base[st] = world(3, 4096, STYLES[st].tile, true));
+  const baseOf = (st) => web.base[st] || (web.base[st] = world(STYLES[st].base, 3, 4096, true));
   function startWeb() {
     if (!gl || !online()) return;
     baseOf(src);
     if (web.started) return;
     web.started = true;
-    P.dtex = gl.createTexture();
-    web.nightB = world(2, 2048, NIGHT, false);
-    fetch(BORDERS).then((r) => r.json()).then(borders).catch(() => { web.vecErr = true; att(); });
+    P.dtex = gl.createTexture(); P.otex = gl.createTexture();
+    web.nightB = world({ eq: true, tile: NIGHT }, 2, 2048, false);
     att();
   }
-  function startNear() {
-    if (web.near) return;
-    web.near = true;
-    fetch(STATES).then((r) => r.json()).then((j) => {
-      const one = new Map();                                   // one name per state: its main piece's (adm0_sr 1), not an island's
-      for (const f of j.features) {
-        const q = f.properties, k = q.adm1_code || q.name + '|' + q.admin, sr = q.adm0_sr ?? 9;
-        if (!f.geometry || !q.name || (one.has(k) && one.get(k).sr <= sr)) continue;
-        one.set(k, { name: q.name, r: q.scalerank ?? 9, sr, p: xyz(f.geometry.coordinates[1], f.geometry.coordinates[0]) });
+  // the tiles under the view at the level its zoom needs (scale: device pixels or CSS pixels, so the
+  // map's lettering keeps its size): up to 6 × 6 lat/lon tiles or 8 × 8 Mercator ones; null below `from`
+  function want(merc, scale, max, from) {
+    const pxDeg = M.pxu * scale * RAD;
+    if (pxDeg < from) return null;
+    const w = cv.clientWidth * scale, h = cv.clientHeight * scale, cap = Math.acos(1 / cam.d) / RAD;
+    const extLat = Math.min(h / 2 / pxDeg, cap) * 1.2, extLon = Math.min(180, Math.min(w / 2 / pxDeg, cap) * 1.2 / Math.max(0.15, Math.cos(cam.lat * RAD)));
+    let z, x0, x1, y0, y1, n, b;
+    if (!merc) {
+      z = 4;
+      while (z < max && 512 / tileDeg(z) < pxDeg * 0.85) z++;
+      let d;
+      for (;; z--) {
+        d = tileDeg(z);
+        x0 = Math.floor((cam.lon - extLon + 180) / d); x1 = Math.floor((cam.lon + extLon + 180) / d);
+        y0 = Math.max(0, Math.floor((90 - cam.lat - extLat) / d)); y1 = Math.min(tileRows(z) - 1, Math.floor((90 - cam.lat + extLat) / d));
+        if ((x1 - x0 < 6 && y1 - y0 < 6) || z === 4) break;
       }
-      web.states = [...one.values()].sort((a, b) => a.r - b.r);
-      dirty();
-    }).catch(() => {});
-    fetch(STATE_LINES).then((r) => r.json()).then((j) => {
-      const v = [];
-      for (const f of j.features) {
-        const g = f.geometry, lines = !g ? [] : g.type === 'LineString' ? [g.coordinates] : g.type === 'MultiLineString' ? g.coordinates : [];
-        for (const l of lines) for (let k = 0; k + 1 < l.length; k++) v.push(...xyz(l[k][1], l[k][0]).map((x) => x * 1.0004), ...xyz(l[k + 1][1], l[k + 1][0]).map((x) => x * 1.0004));
-      }
-      gl.bindVertexArray(P.sv.v); gl.bindBuffer(gl.ARRAY_BUFFER, P.sv.b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.STATIC_DRAW);
-      gl.bindVertexArray(null);
-      web.nS = v.length / 3; dirty();
-    }).catch(() => {});
-  }
-  // Natural Earth 1:50m countries (TopoJSON): borders (arcs two countries share), coasts (the
-  // rest), and each country's name at the centre of its largest piece
-  function borders(t) {
-    const [sx, sy] = t.transform.scale, [tx, ty] = t.transform.translate;
-    const arcs = t.arcs.map((a) => { let x = 0, y = 0; return a.map(([dx, dy]) => { x += dx; y += dy; return [x * sx + tx, y * sy + ty]; }); });
-    const uses = new Uint8Array(arcs.length), arcPts = (i) => i < 0 ? arcs[~i].slice().reverse() : arcs[i];
-    const ring = (ids) => { const r = []; for (const i of ids) { uses[i < 0 ? ~i : i]++; const a = arcPts(i); r.push(...(r.length ? a.slice(1) : a)); } return r; };
-    for (const gm of t.objects.countries.geometries) {
-      const polys = gm.type === 'Polygon' ? [gm.arcs] : gm.type === 'MultiPolygon' ? gm.arcs : [];
-      let best = null;
-      for (const poly of polys) {
-        const r = ring(poly[0]);
-        for (let k = 1; k < poly.length; k++) ring(poly[k]);
-        let a = 0, cx = 0, cy = 0;
-        const x0 = r[0][0], ux = (x) => { let d = x - x0; if (d > 180) d -= 360; if (d < -180) d += 360; return x0 + d; };
-        for (let k = 0; k + 1 < r.length; k++) { const [x1, y1] = [ux(r[k][0]), r[k][1]], [x2, y2] = [ux(r[k + 1][0]), r[k + 1][1]], f = x1 * y2 - x2 * y1; a += f; cx += (x1 + x2) * f; cy += (y1 + y2) * f; }
-        if (Math.abs(a) > 1e-9 && (!best || Math.abs(a) > best.a)) best = { a: Math.abs(a) / 2, lon: cx / (3 * a), lat: cy / (3 * a) };
-      }
-      if (best && gm.properties && gm.properties.name && best.lat > -80) web.countries.push({ name: gm.properties.name, area: best.a, p: xyz(best.lat, ((best.lon + 540) % 360) - 180) });
+      if (x1 - x0 > 5) { const m = Math.floor((cam.lon + 180) / d); x0 = m - 2; x1 = m + 3; }
+      if (y1 - y0 > 5) { const m = Math.floor((90 - cam.lat) / d); y0 = Math.max(0, m - 2); y1 = Math.min(tileRows(z) - 1, y0 + 5); }
+      n = tileCols(z); if (x0 < 0) { x0 += n; x1 += n; }
+      b = [x0 * d / 360, y0 * d / 180, (x1 + 1) * d / 360, (y1 + 1) * d / 180];
+      return { z, x0, x1, y0, y1, n, px: 512, b };
     }
-    web.countries.sort((a, b) => b.area - a.area);
-    const seg = (out, a) => {
-      for (let k = 0; k + 1 < a.length; k++) {
-        const [x1, y1] = a[k], [x2, y2] = a[k + 1];
-        if ((Math.abs(x1) > 179.99 && Math.abs(x2) > 179.99) || (y1 < -89.9 && y2 < -89.9)) continue;   // the map's edge, not a border
-        out.push(...xyz(y1, x1).map((v) => v * 1.0004), ...xyz(y2, x2).map((v) => v * 1.0004));
-      }
-    };
-    const b = [], c = [];
-    arcs.forEach((a, i) => { if (uses[i]) seg(uses[i] > 1 ? b : c, a); });
-    gl.bindVertexArray(P.bv.v); gl.bindBuffer(gl.ARRAY_BUFFER, P.bv.b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([...b, ...c]), gl.STATIC_DRAW);
-    gl.bindVertexArray(null);
-    web.nB = b.length / 3; web.nC = c.length / 3;
-    dirty();
+    // Mercator: a degree of longitude is cos(lat) of a degree on the ground
+    const cl = Math.max(0.05, Math.cos(Math.min(85, Math.abs(cam.lat)) * RAD));
+    z = 1;
+    while (z < max && 256 * 2 ** z / 360 < pxDeg * cl * 0.85) z++;
+    for (;; z--) {
+      n = 2 ** z;
+      x0 = Math.floor((cam.lon - extLon + 180) / 360 * n); x1 = Math.floor((cam.lon + extLon + 180) / 360 * n);
+      y0 = Math.max(0, Math.floor(mercY(cam.lat + extLat) * n)); y1 = Math.min(n - 1, Math.floor(mercY(cam.lat - extLat) * n));
+      if ((x1 - x0 < 8 && y1 - y0 < 8) || z === 1) break;
+    }
+    if (x1 - x0 + 1 >= n) { x0 = 0; x1 = n - 1; } else if (x1 - x0 > 7) { const m = Math.floor((cam.lon + 180) / 360 * n); x0 = m - 3; x1 = m + 4; }
+    if (y1 - y0 > 7) { const m = Math.floor(mercY(cam.lat) * n); y0 = Math.max(0, m - 3); y1 = Math.min(n - 1, y0 + 7); }
+    if (x0 < 0) { x0 += n; x1 += n; }
+    return { z, x0, x1, y0, y1, n, px: 256, b: [x0 / n, y0 / n, (x1 + 1) / n, (y1 + 1) / n] };
   }
-  // the sharper patch: the tiles under the view at the level its zoom needs (up to 6 × 6 tiles of
-  // 512 px, up to the style's last level), over the whole-world picture; the old patch stays until the new one is in
+  // a patch's tiles into one picture, shown as they come (at most every 0.3 s); the old patch stays
+  // until the first is in; a tile is its layers drawn in order ([url, opacity] each)
+  function loadPatch(slot, tex, key, g, layersOf) {
+    if ((slot.cur && slot.cur.key === key) || slot.want === key) return;
+    const gen = ++slot.gen; slot.want = key;
+    const nc = g.x1 - g.x0 + 1, nr = g.y1 - g.y0 + 1;
+    const c = document.createElement('canvas'); c.width = nc * g.px; c.height = nr * g.px;
+    const cx = c.getContext('2d');
+    let timer = 0;
+    const flush = () => { timer = 0; if (gen !== slot.gen) return; upload(tex, c, false, true); slot.cur = { key, b: g.b }; dirty(); };
+    const jobs = [];
+    for (let y = g.y0; y <= g.y1; y++) for (let x = g.x0; x <= g.x1; x++) {
+      const ls = layersOf(x % g.n, y, g.z);
+      jobs.push(Promise.all(ls.map(([u]) => img(u).catch(() => null))).then((ims) => {
+        if (gen !== slot.gen) return;
+        ims.forEach((i, k) => { if (i) { cx.globalAlpha = ls[k][1]; cx.drawImage(i, (x - g.x0) * g.px, (y - g.y0) * g.px, g.px, g.px); } });
+        if (!timer) timer = setTimeout(flush, 300);
+      }));
+    }
+    Promise.allSettled(jobs).then(() => { if (timer) { clearTimeout(timer); flush(); } });
+  }
+  const dropPatch = (slot) => { if (slot.cur || slot.want) { slot.cur = null; slot.want = ''; slot.gen++; dirty(); } };
+  // the patches for the view: the style's sharper imagery or map, and the names, borders and roads
   function updateDetail() {
     const base = online() && web.base[src];
     if (!base || !base.ready || !M || mode !== 'globe') return;
-    const dpr = window.devicePixelRatio || 1, w = cv.clientWidth * dpr, h = cv.clientHeight * dpr;
-    const pxDeg = M.pxu * dpr * RAD;
-    if (pxDeg < 13) { if (web.det) { web.det = null; dirty(); } return; }
-    let z = 4;
-    while (z < STYLES[src].max && 512 / tileDeg(z) < pxDeg * 0.85) z++;   // the last level: Blue Marble 7 (500 m), ASTER 11 (31 m)
-    const cap = Math.acos(1 / cam.d) / RAD;
-    const extLat = Math.min(h / 2 / pxDeg, cap) * 1.2, extLon = Math.min(180, Math.min(w / 2 / pxDeg, cap) * 1.2 / Math.max(0.15, Math.cos(cam.lat * RAD)));
-    let c0, c1, r0, r1, d;
-    for (;; z--) {
-      d = tileDeg(z);
-      c0 = Math.floor((cam.lon - extLon + 180) / d); c1 = Math.floor((cam.lon + extLon + 180) / d);
-      r0 = Math.max(0, Math.floor((90 - cam.lat - extLat) / d)); r1 = Math.min(tileRows(z) - 1, Math.floor((90 - cam.lat + extLat) / d));
-      if ((c1 - c0 < 6 && r1 - r0 < 6) || z === 4) break;
-    }
-    if (c1 - c0 > 5) { const m = Math.floor((cam.lon + 180) / d); c0 = m - 2; c1 = m + 3; }
-    if (r1 - r0 > 5) { const m = Math.floor((90 - cam.lat) / d); r0 = Math.max(0, m - 2); r1 = Math.min(tileRows(z) - 1, r0 + 5); }
-    const cols = tileCols(z); if (c0 < 0) { c0 += cols; c1 += cols; }
-    const key = `${src}/${z}/${c0}/${c1}/${r0}/${r1}`, tile = STYLES[src].tile;
-    if (web.det && web.det.key === key) return;
-    const gen = ++web.detGen, nc = c1 - c0 + 1, nr = r1 - r0 + 1;
-    const c = document.createElement('canvas'); c.width = nc * 512; c.height = nr * 512;
-    const g = c.getContext('2d'), W = base.canvas.width, sc = W / 360;
-    // under it: the whole-world picture's part, so a missing tile still shows
-    for (const sh of [0, -W]) g.drawImage(base.canvas, c0 * d * sc + sh, r0 * d * sc, nc * d * sc, nr * d * sc, 0, 0, c.width, c.height);
-    // shown as its tiles come (at most every 0.3 s); the old patch stays until the first is in
-    let timer = 0;
-    const flush = () => { timer = 0; if (gen !== web.detGen) return; upload(P.dtex, c, false); web.det = { key, b: [c0 * d / 360, r0 * d / 180, (c1 + 1) * d / 360, (r1 + 1) * d / 180] }; dirty(); };
-    const jobs = [];
-    for (let r = r0; r <= r1; r++) for (let col = c0; col <= c1; col++)
-      jobs.push(img(tile(z, r, col % cols)).then((i) => { if (gen !== web.detGen) return; g.drawImage(i, (col - c0) * 512, (r - r0) * 512); if (!timer) timer = setTimeout(flush, 300); }, () => {}));
-    Promise.allSettled(jobs).then(() => { if (timer) { clearTimeout(timer); flush(); } });
+    const st = STYLES[src], dpr = window.devicePixelRatio || 1, d = st.det;
+    const gd = want(!d.eq, d.dpr ? dpr : 1, d.max, d.from);
+    if (!gd) dropPatch(web.det);
+    else loadPatch(web.det, P.dtex, `${src}/${gd.z}/${gd.x0}/${gd.x1}/${gd.y0}/${gd.y1}`, gd, (x, y, z) => [[d.tile(z, x, y), 1]]);
+    const ov = [layers.roads && st.roads && [st.roads, 0.6], layers.names && st.names && [st.names, 1]].filter(Boolean);
+    const go = ov.length ? want(true, 1, 16, 0) : null;
+    if (!go) dropPatch(web.ovl);
+    else loadPatch(web.ovl, P.otex, `${src}/${ov.length}${layers.names ? 'n' : ''}/${go.z}/${go.x0}/${go.x1}/${go.y0}/${go.y1}`, go, (x, y, z) => ov.map(([f, a]) => [f(z, x, y), a]));
   }
   let detT = 0;
   const detailSoon = () => { clearTimeout(detT); detT = setTimeout(updateDetail, 450); };
@@ -428,8 +430,7 @@ void main() { float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard;
     if (!b) return;
     const failed = baseFailed(b);
     const loading = !failed && b.ok + b.err < b.n ? ` · loading ${b.ok + b.err}/${b.n}` : '';
-    a.innerHTML = failed ? 'The online map did not load (no internet?): the offline outline instead.'
-      : `Imagery: NASA GIBS (${STYLES[src].credit}, Black Marble) · Natural Earth${loading}${web.vecErr ? ' · borders did not load' : ''}`;
+    a.innerHTML = failed ? 'The online map did not load (no internet?): the offline outline instead.' : STYLES[src].credit + loading;
     a.classList.toggle('bad', failed);
   }
 
@@ -457,7 +458,7 @@ void main() { float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard;
     goal.lat = Math.max(-80, Math.min(80, lat)); goal.lon = goal.lon + dl; if (d) goal.d = d;
     vel = [0, 0]; dirty();
   }
-  const minD = () => src === 'terrain' ? 1.012 : src === 'web' ? 1.06 : 1.35;   // as close as the style's tiles stay sharp
+  const minD = () => online() ? STYLES[src].minD : 1.35;   // as close as the style's tiles stay sharp
   let drag = null;
   cv.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, moved: false, t: performance.now() }; vel = [0, 0]; cv.setPointerCapture(e.pointerId); });
   cv.addEventListener('pointermove', (e) => {
@@ -514,22 +515,22 @@ void main() { float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard;
     gl.useProgram(P.globe.p);
     gl.uniformMatrix4fv(P.globe.u.mvp, false, M.mvp); gl.uniform3fv(P.globe.u.sun, xyz(s[0], s[1])); gl.uniform3fv(P.globe.u.eye, M.eye);
     gl.uniform1f(P.globe.u.night, layers.night ? 1 : 0);
-    const base = online() && web.base[src], on = !!base && base.ready && !baseFailed(base), nightOn = on && web.nightB && web.nightB.ready;
-    gl.uniform1f(P.globe.u.web, on ? STYLES[src].tone : 0); gl.uniform1f(P.globe.u.lights, nightOn ? 1 : 0);
-    gl.uniform1f(P.globe.u.detOn, on && web.det && web.det.key.startsWith(src + '/') ? 1 : 0);
-    if (web.det) gl.uniform4fv(P.globe.u.detB, web.det.b);
+    const st = online() ? STYLES[src] : null, base = st && web.base[src], on = !!base && base.ready && !baseFailed(base), nightOn = on && web.nightB && web.nightB.ready;
+    const cur = (slot) => on && slot.cur && slot.cur.key.startsWith(src + '/') ? slot.cur : null, det = cur(web.det), ovl = cur(web.ovl);
+    gl.uniform1f(P.globe.u.web, on ? st.tone : 0); gl.uniform1f(P.globe.u.nk, on ? st.nk : 0.36);
+    const zf = Math.max(0, Math.min(1, (M.pxu * RAD - 30) / 120));   // zoomed in to a region: the night lighter, its lights gone (they are 500 m pixels)
+    gl.uniform2f(P.globe.u.lights, nightOn ? 1 - zf : 0, zf);
+    gl.uniform3f(P.globe.u.pj, on && !st.base.eq ? 1 : 0, on && !st.det.eq ? 1 : 0, 1);
+    gl.uniform2f(P.globe.u.on, det ? 1 : 0, ovl ? 1 : 0);
+    if (det) gl.uniform4fv(P.globe.u.detB, det.b);
+    if (ovl) gl.uniform4fv(P.globe.u.ovB, ovl.b);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, on ? base.tex : P.tex); gl.uniform1i(P.globe.u.tex, 0);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, nightOn ? web.nightB.tex : P.blank); gl.uniform1i(P.globe.u.ntex, 1);
-    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, on && web.det ? P.dtex : P.blank); gl.uniform1i(P.globe.u.dtex, 2);
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, det ? P.dtex : P.blank); gl.uniform1i(P.globe.u.dtex, 2);
+    gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, ovl ? P.otex : P.blank); gl.uniform1i(P.globe.u.otex, 3);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindVertexArray(P.sph.v); gl.drawElements(gl.TRIANGLES, P.sphN, gl.UNSIGNED_SHORT, 0);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.depthMask(false);
-    if (online() && layers.borders && web.nB) {
-      gl.useProgram(P.flat.p); gl.uniformMatrix4fv(P.flat.u.mvp, false, M.mvp); gl.bindVertexArray(P.bv.v);
-      gl.uniform4f(P.flat.u.c, 0.42, 0.45, 0.5, 1); gl.drawArrays(gl.LINES, 0, web.nB);
-      gl.uniform4f(P.flat.u.c, 0.16, 0.2, 0.26, 1); gl.drawArrays(gl.LINES, web.nB, web.nC);
-      if (web.nS && M.pxu * RAD > 9) { gl.bindVertexArray(P.sv.v); gl.uniform4f(P.flat.u.c, 0.2, 0.22, 0.27, 1); gl.drawArrays(gl.LINES, 0, web.nS); }
-    }
     const rc = ringCentre();
     if (layers.rings && rc) rings(rc);
     const anim = layers.lines ? lines(t) : false;
@@ -547,7 +548,7 @@ void main() { float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard;
       for (let i = 0; i < 120; i++) for (const j of [i, i + 1]) {
         const br = j / 120 * 2 * Math.PI, la = Math.asin(Math.sin(a) * Math.cos(d) + Math.cos(a) * Math.sin(d) * Math.cos(br));
         const lo = b + Math.atan2(Math.sin(br) * Math.sin(d) * Math.cos(a), Math.cos(d) - Math.sin(a) * Math.sin(la));
-        v.push(...xyz(la / RAD, lo / RAD).map((x) => x * 1.001));
+        v.push(...xyz(la / RAD, lo / RAD).map((x) => x * 1.0002));
       }
     }
     gl.useProgram(P.flat.p); gl.uniformMatrix4fv(P.flat.u.mvp, false, M.mvp); gl.uniform4f(P.flat.u.c, 0.24, 0.33, 0.48, 1);
@@ -560,7 +561,7 @@ void main() { float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard;
     if (!A || !B) return null;
     const va = xyz(...A.p), vb = xyz(...B.p), ang = Math.acos(Math.max(-1, Math.min(1, dot(va, vb))));
     const n = Math.max(8, Math.ceil(ang / RAD / 2)), lift = 0.012 + 0.2 * ang / Math.PI, pts = [];
-    for (let i = 0; i <= n; i++) { const t = i / n, p = slerp(va, vb, t, ang), r = 1 + 0.0015 + lift * Math.sin(Math.PI * t); pts.push(p.map((x) => x * r)); }
+    for (let i = 0; i <= n; i++) { const t = i / n, p = slerp(va, vb, t, ang), r = 1 + 0.0003 + lift * Math.sin(Math.PI * t); pts.push(p.map((x) => x * r)); }
     const data = new Float32Array((n + 1) * 2 * 8);
     for (let i = 0, o = 0; i <= n; i++) {
       const p = pts[i], q2 = i < n ? pts[i + 1] : pts[i].map((x, k) => 2 * x - pts[i - 1][k]);
@@ -608,7 +609,7 @@ void main() { float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard;
     const now = Date.now() / 1000, v = [];
     items = [];
     const add = (call, pl, col, a) => {
-      const p = xyz(...pl.p).map((x) => x * 1.0015), rgb = hexRgb(col);
+      const p = xyz(...pl.p).map((x) => x * 1.0003), rgb = hexRgb(col);
       v.push(...p, ...rgb, a, pl.me ? 2 : pl.exact ? 0 : 1);
       items.push({ call, p, pl });
     };
@@ -629,9 +630,8 @@ void main() { float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard;
   const pool = new Map();
   function labels(w, h) {
     for (const el of pool.values()) el.dataset.seen = '';
-    placedAll = [];
     if (layers.labels) {
-      const placed = placedAll, qcalls = new Set(shownQ().flatMap((q) => [q.a, q.b]));
+      const placed = [], qcalls = new Set(shownQ().flatMap((q) => [q.a, q.b]));
       const order = [...items].sort((a, b) => (b.call === ctSel) - (a.call === ctSel) || qcalls.has(b.call) - qcalls.has(a.call));
       for (const it of order) {
         if (!facing(it.p)) continue;
@@ -646,52 +646,6 @@ void main() { float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard;
       }
     }
     for (const [k, el] of pool) if (!el.dataset.seen) { el.remove(); pool.delete(k); }
-    places(w, h, placedAll);
-  }
-  // country, state and province names (online), thinned against the callsigns and each other; more as you zoom
-  const ppool = new Map();
-  let placedAll = [];
-  function places(w, h, placed) {
-    for (const el of ppool.values()) el.dataset.seen = '';
-    if (online() && layers.places && mode === 'globe') {
-      const pxDeg = M.pxu * RAD, zoom = Math.log2(pxDeg * 360 / 256), en = norm(M.eye);
-      // not under the panels over the globe (the QSO list, the key, the layers, the credit)
-      const br = box.getBoundingClientRect(), under = [];
-      for (const id of ['g-qso', 'g-key', 'g-layers', 'g-att']) {
-        const e = $g(id);
-        if (!e || e.hidden || !e.offsetWidth) continue;
-        const r = e.getBoundingClientRect();
-        under.push([r.left - br.left - 4, r.top - br.top - 4, r.right - br.left + 4, r.bottom - br.top + 4]);
-      }
-      const put = (key, p, text, cls, wpx) => {
-        const f = dot(p, en);
-        if (f < 0.3) return false;
-        const [x, y] = project(p, w, h);
-        if (x < 0 || y < 0 || x > w || y > h) return false;
-        const x0 = cls.includes('cty') ? x - wpx / 2 : x - 3, x1 = x0 + wpx;
-        if (placed.some((b) => x0 < b[2] && x1 > b[0] && Math.abs(b[1] - y) < 14)) return false;
-        if (under.some((r) => x1 > r[0] && x0 < r[2] && y + 7 > r[1] && y - 7 < r[3])) return false;
-        placed.push([x0, y, x1]);
-        let el = ppool.get(key);
-        if (!el) { el = document.createElement('div'); el.className = 'g-pl ' + cls; el.textContent = text; plabBox.append(el); ppool.set(key, el); }
-        el.dataset.seen = '1';
-        el.style.opacity = Math.min(1, (f - 0.3) * 4).toFixed(2);
-        el.style.transform = `translate(${x0.toFixed(1)}px, ${(y - 7).toFixed(1)}px)`;
-        return true;
-      };
-      if (zoom > 3.6) startNear();
-      let n = 0;
-      for (const c of web.countries) {                       // big enough on screen for its name
-        if (c.area * pxDeg * pxDeg < 2600 || n > 40) continue;
-        n += put('c' + c.name, c.p, c.name, 'cty', c.name.length * 7.2 + 8);
-      }
-      n = 0;
-      if (zoom > 3.6) for (const st of web.states) {             // states and provinces, more as it zooms
-        if (st.r > zoom || n > 40) break;
-        n += put('s' + st.name + st.p[0], st.p, st.name, 'cty st', st.name.length * 6.4 + 8);
-      }
-    }
-    for (const [k, el] of ppool) if (!el.dataset.seen) { el.remove(); ppool.delete(k); }
   }
   function pickDot(e) {
     if (!M) return null;
@@ -775,7 +729,7 @@ void main() { float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard;
   const srcSel = $g('g-src');
   if (!(src in STYLES) && src !== 'off') src = 'web';
   function applyGlobeSrc() {
-    box.classList.toggle('g-online', online());
+    box.classList.toggle('g-online', online()); box.classList.toggle('g-map', src === 'map');
     if (online() && mode === 'globe') startWeb();
     if (goal.d < minD()) goal.d = minD();
     att(); detailSoon(); dirty();

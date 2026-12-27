@@ -374,22 +374,27 @@ This phase needs only phase 0 (the tokens and `colors.js`), so it can come befor
   flashing as it lands. Opening a contact's card centres the globe and the
   distance rings on that station and shows all its QSOs of the last hour at
   once, finished ones included, zoomed out to fit them.
-- **Globe map: Satellite | Terrain | Outline** (added at the operator's
+- **Globe map: Satellite | Terrain | Map | Outline** (added at the operator's
   request, "as Stratolink's"): Outline is the bridge's outlines, offline, as
-  planned. Satellite and Terrain are online; the browser loads, without key
-  or account:
-  - NASA GIBS (EPSG:4326, 512 px tiles in the sphere texture's own lat/lon
-    projection): Blue Marble shaded relief and bathymetry, level 3 for the
-    whole globe and a patch of up to 6 × 6 tiles at the zoom's level (7 at
-    most, 500 m) for the part in view; Terrain the same from ASTER GDEM
-    colour shaded relief (to level 11, 31 m, so it zooms closer); VIIRS
-    Black Marble (level 2) for the city lights on the night side.
-  - Natural Earth via jsDelivr: 1:50m countries (TopoJSON: borders, coasts,
-    country names); zoomed in past a continent, 1:10m state and province
-    names and 1:50m state lines (the nine countries Natural Earth has at
-    that scale). No city names (the operator's call). GIBS's own label and
-    border layers are empty at these zooms.
-  - Names are thinned against the callsigns and each other, more as the
-    zoom grows. Stratolink's Mapbox basemap is still out (token, tiles). Layers: QSO lines,
-  Rings, Day/night, Labels (and online: Borders, Names). Not built: Heard-by (the bridge doesn't fetch
+  planned. The other three are online; the browser loads, without key or
+  account, raster tiles only, so every name, border and road is painted on
+  the ground (the operator's call: only the stations' callsigns float):
+  - Satellite: NASA GIBS Blue Marble shaded relief and bathymetry (EPSG:4326,
+    level 3) for the whole globe, Esri World Imagery (Web Mercator, to
+    level 16) for the part in view. Terrain: GIBS ASTER GDEM colour shaded
+    relief for both (to level 11, 31 m). Map: Esri World Dark Gray Canvas
+    (level 3 whole, to 16 in view).
+  - Over them, a patch of up to 8 × 8 Mercator tiles at the zoom's level:
+    Esri World Boundaries and Places (names, borders) and World
+    Transportation (roads; the Map style has its roads and uses Esri's Dark
+    Gray Reference for names). The overlay's level follows CSS pixels, so its
+    lettering keeps its size on a high-DPI screen.
+  - VIIRS Black Marble (level 2) for the city lights on the night side; they
+    fade, and the night lightens, as the view zooms in to a region.
+  - The shader maps each pixel to lat/lon or Web Mercator from its sphere
+    position (mip level from the mesh's uv); the mesh is 128 × 256, the dots,
+    rings and line ends sit 2 km up, so the view zooms to a few km.
+  - CARTO's keyless basemaps now answer "API key required"; Natural Earth's
+    vector names were dropped with the floating labels. Layers: QSO lines,
+  Rings, Day/night, Labels (and online: Names, Roads). Not built: Heard-by (the bridge doesn't fetch
   PSK Reporter's reports of us), idle spin, replay.

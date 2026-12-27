@@ -12,6 +12,15 @@ them into a version section when cutting a release.
 
 ## [Unreleased]
 
+### Changed
+
+- Bridge `/ft8` globe: place names, borders and roads now lie flat on the
+  ground as on a regular map, sharper as you zoom in, down to street level;
+  only the stations' callsigns float. A new Map style (a dark street map)
+  joins Satellite, Terrain and Outline. Satellite is sharper close up, and the
+  layers are now Names and Roads. City lights fade as you zoom in to a region,
+  and the night side is lighter there.
+
 ## [0.34.0] - 2026-12-26
 
 The bridge's pages get a new dark look: `/band` with a time ruler and a 3D
