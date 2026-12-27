@@ -26,30 +26,39 @@ callsign tells: its country and, for big countries, its call area.
 
 ## The colour model
 
-One function, `callsignColor(call, place)`, in OKLCH:
+One function, `callsignColor(call, place)`, in OKLCH. The model is an **atlas**, chosen after
+the samples (`samples.html`, both models side by side):
 
-- **Hue from longitude.**
-  - The hue wheel runs round the world once, with its seam at the date line (about −170°,
-    between ZL and KH6, where few stations are).
-  - The muddy yellows (today's excluded band) are left out of the arc rather than skipped, so
-    neighbouring longitudes never jump.
-  - The mapping is **density-equalised**: a fixed table of breakpoints gives the busy
-    longitudes (Europe, eastern North America, Japan) more hue than the empty Pacific. The
-    table is fixed in code, never learned at run time, so a place's hue never changes.
-- **Lightness from latitude.** South is darker, north lighter, inside a band that stays
-  legible on the dark surfaces (about L 0.66–0.84 on `#0d1117`; the web app's light theme
-  shifts the band down, as today's `light − 30` does).
-- **Chroma** is fixed for known places (about 0.14) and about 0.55× that for placeholders.
-- **The nudge.** Today's FNV-1a + fmix32 hash of the callsign moves the hue by up to ±6° and
-  the lightness by one of three small steps (±0.03). This is enough to tell twins apart in
-  one grid square, but not enough to leave their region.
+- **Anchor colours.** A fixed table of about 64 anchors, each a place with a hue and a
+  lightness. They are dense where FT8 is busy:
+  - Europe by country or group (UK and IE, France, Iberia, DE/NL/BE, Italy, PL/CZ/SK,
+    Scandinavia, the Balkans, Ukraine, European Russia…);
+  - the US and Canadian call areas, JA1–JA8, VK2–VK6;
+  - Brazil's north-east, south-east and south;
+  - sparse elsewhere (one per region of Africa, Asia, the Pacific).
+  Neighbouring anchors get clearly different hues; far-apart anchors may share one. The table is
+  fixed in code, so a place's colour never changes.
+- **Blending.** A place's colour is the anchors' hues and lightnesses, blended by distance: a
+  700 km Gaussian, plus a faint 3000 km one so empty places still get a colour. Hue blends as
+  an angle (the mean of unit vectors). Colours change smoothly from one region to the next: no
+  borders, no jumps.
+- **No muddy yellows.** A blended or nudged hue that falls in the muddy yellows (OKLCH 75°–115°,
+  where today's excluded band and the warning colour sit) is pushed to the nearer edge.
+- **Lightness** comes from the anchors, inside a band that stays legible on the dark surfaces
+  (about L 0.68–0.84 on `#0d1117`). The web app's light theme shifts the band down (about −0.26).
+- **Chroma** is fixed for known places (about 0.15) and about half that for placeholders.
+- **The nudge.** Today's FNV-1a + fmix32 hash of the callsign moves the hue by one of five steps
+  up to ±12° and the lightness by one of three steps (±0.045). This tells neighbours in one grid
+  square apart, but doesn't take them out of their region's colour.
 - **The place used is the 4-character grid's centre**, even when a 6-character grid is known.
   A station that later sends its subsquare keeps its colour.
 - **No place at all** (prefix unknown, `<...>` hashed calls): today's text-hash colour, muted.
 
-The hue table, the lightness band and the nudge sizes get checked with the dataviz palette
-validator: sampled places against both surfaces, and adjacent regions for colour-blind
-separation. "Similar when close" and "legible" are measured, not eyeballed.
+The anchors, the lightness band and the nudge sizes get checked with the dataviz palette
+validator: sampled places against both surfaces, and neighbouring anchors for colour-blind
+separation. "Similar when close" and "legible" are measured, not eyeballed. The samples' first
+cut needs this tuning: some muted country guesses come out beige (Croatia), and the empty
+oceans blend to dull mixes (few stations there).
 
 ## Placeholder places (grid unknown)
 
@@ -108,7 +117,7 @@ bridge's `geo.js` from `prefixes.ts` and the coastlines) also generates a small
 
 - the prefix → country table (moved out of `geo.js`, which keeps the outlines);
 - the country centres and the call-area table;
-- the hue breakpoints, the lightness band and the nudge sizes.
+- the atlas anchors, the lightness band and the nudge sizes.
 
 `callcolor.js` uses `callplace.js` and the grid memory. `band.html` and `ft8.html` load both
 (gzipped, a few KB).
@@ -132,7 +141,7 @@ colours are byte-identical to the TypeScript's, so the two can't drift apart.
 
 ## Phases
 
-1. **The model in TypeScript.** `callsignColor(call, place)`, the hue table, the call-area
+1. **The model in TypeScript.** `callsignColor(call, place)`, the atlas anchors, the call-area
    table, the placeholder resolution, the tests, the palette validation. Old callers keep
    working through `callsignColor(call)` (the placeholder path).
 2. **The bridge.** Generate `callplace.js`, rewrite `callcolor.js` on it, add the grid memory
@@ -144,8 +153,8 @@ colours are byte-identical to the TypeScript's, so the two can't drift apart.
 
 ## Open points
 
-- The density table's breakpoints: hand-set first from where FT8 activity sits (Europe,
-  eastern North America, Japan), then checked against the bridge's ADIF log and a day of
-  decodes. The table must not change after release, since every colour would move.
+- The anchors: the samples' first cut, tuned against the bridge's ADIF log and a day of decodes
+  (busy places that share a colour with a neighbour get an anchor of their own). The table
+  must not change after release, since the colours would move.
 - Portable and compound calls (`PU7FTW/P`, `VP2E/K1ABC`): the place follows the prefix that
   sets the country (as `geoCountry` does), and the nudge hashes the full string, as today.
