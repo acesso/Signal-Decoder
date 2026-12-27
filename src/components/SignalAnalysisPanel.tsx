@@ -1623,11 +1623,11 @@ export default function SignalAnalysisPanel(props: Props): JSX.Element {
               both plot boxes flush-aligned on the left edge instead of the
               spectrum box being offset right by a left-side ruler while the
               waterfall box starts at true 0. */}
-          {source() && <AxisRuler side="right" ticks={computeDbTicks(source()!.minDb, source()!.maxDb)} />}
+          {source() ? <AxisRuler side="right" ticks={computeDbTicks(source()!.minDb, source()!.maxDb)} /> : <div class="w-[66px] shrink-0" />}
         </div>
         <div class="flex items-center gap-1">
           <FreqRuler minHz={displayMinHz()} maxHz={displayMaxHz()} vfoHz={axisVfoHz()} />
-          {source() && <div class="w-[66px] shrink-0" />}
+          <div class="w-[66px] shrink-0" />
         </div>
 
         <div class="mt-1 flex items-center gap-1.5 text-[10px] text-ui-t2">
