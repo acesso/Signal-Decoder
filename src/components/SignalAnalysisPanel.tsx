@@ -9,8 +9,8 @@
 // real marker/bandwidth system instead of that panel's plain zoom slider.
 import { createEffect, createMemo, createSignal, For, Index, onCleanup, onMount, Show, type JSX } from 'solid-js'
 import { rulerTicks, paintTimeRuler, RowClock } from '$decoder-lib/views/waterfall/timeRuler'
-import { paintLabels, type WfLabel } from '$decoder-lib/views/waterfall/labels'
-import GLSpectrogram, { TEX_H, type GLSpectrogramHandle, type SpectroBand } from './GLSpectrogram'
+import { paintLabels, paintTerrainLabels, type WfLabel } from '$decoder-lib/views/waterfall/labels'
+import GLSpectrogram, { TEX_H, TERRAIN_Z, type GLSpectrogramHandle, type SpectroBand } from './GLSpectrogram'
 import GLSpectrum, { type GLSpectrumHandle } from './GLSpectrum'
 import { createFpsBadge } from './FpsBadge'
 import { axisRefForTap } from '$decoder-lib/ft/iqFreq'
@@ -680,6 +680,9 @@ interface Props {
   /** Labels on the waterfall (FT: the decodes' senders in their callsign colours), on the rows of
    *  their times, in the audio axis (left out on the raw I/Q tap). */
   waterfallLabels?: WfLabel[]
+  /** This mode's own default row speeds (ms a row, 2D and 3D), kept apart from the other modes'
+   *  (FT: slow, so a whole transmission and its label fit). Without it the shared speeds apply. */
+  rowSpeedMs?: { d2: number; d3: number }
 }
 
 type IQTapPoint = 'raw' | 'processed'
@@ -931,16 +934,18 @@ export default function SignalAnalysisPanel(props: Props): JSX.Element {
   // Same 256-entry table the GL shaders sample — used by the CPU fallback.
   const cmapLUT = createMemo(() => buildColormapLUT(colormap()))
   const [sgGamma, setSgGamma] = createSignal(loadNumber(LS_SG_GAMMA, 2.0))
-  const [sg3dSpeed, setSg3dSpeed] = createSignal(loadNumber(LS_SG_3D_SPEED, 80))
-  const [sg2dSpeed, setSg2dSpeed] = createSignal(loadNumber(LS_SG_2D_SPEED, 16))
+  const own = props.rowSpeedMs && props.storageKeyPrefix ? `${props.storageKeyPrefix}_` : ''
+  const ls3dSpeed = own + LS_SG_3D_SPEED, ls2dSpeed = own + LS_SG_2D_SPEED
+  const [sg3dSpeed, setSg3dSpeed] = createSignal(loadNumber(ls3dSpeed, own ? props.rowSpeedMs!.d3 : 80))
+  const [sg2dSpeed, setSg2dSpeed] = createSignal(loadNumber(ls2dSpeed, own ? props.rowSpeedMs!.d2 : 16))
   const [sg3dSmooth, setSg3dSmooth] = createSignal(loadNumber(LS_SG_3D_SMOOTH, 0.35))
   const [bandAlpha, setBandAlpha] = createSignal(loadNumber(LS_SG_BAND_ALPHA, 0.3))
   const [gridHAlpha, setGridHAlpha] = createSignal(loadNumber(LS_GRID_H_ALPHA, 0.35))
   const [gridVAlpha, setGridVAlpha] = createSignal(loadNumber(LS_GRID_V_ALPHA, 0.35))
 
   createEffect(() => saveNumber(LS_SG_GAMMA, sgGamma()))
-  createEffect(() => saveNumber(LS_SG_3D_SPEED, sg3dSpeed()))
-  createEffect(() => saveNumber(LS_SG_2D_SPEED, sg2dSpeed()))
+  createEffect(() => saveNumber(ls3dSpeed, sg3dSpeed()))
+  createEffect(() => saveNumber(ls2dSpeed, sg2dSpeed()))
   createEffect(() => saveNumber(LS_SG_3D_SMOOTH, sg3dSmooth()))
   createEffect(() => saveNumber(LS_SG_BAND_ALPHA, bandAlpha()))
   createEffect(() => saveNumber(LS_GRID_H_ALPHA, gridHAlpha()))
@@ -1292,11 +1297,46 @@ export default function SignalAnalysisPanel(props: Props): JSX.Element {
     const w = canvas.width,
       h = canvas.height
     ctx.clearRect(0, 0, w, h)
+    if (sgView() === 'terrain') { drawTerrainOverlay(ctx, dpr); return }
     if (sgView() !== 'waterfall') return
     drawGridLines(ctx, w, h, displayMinHz(), displayMaxHz(), gridVAlpha())
     // the time lines roll with the rows: the ruler's 10 and 30 s marks (TEX_H rows stretched to h)
     drawHorizontalGridLines(ctx, w, h, timeLineFracs(glClock, TEX_H, h), gridHAlpha())
     drawWfLabels(canvas, glClock, TEX_H)
+  }
+
+  // 3D: the rolling UTC along the terrain's left side (one ruler "px" a row) and the labels on their
+  // traces, from GLSpectrogram's projection
+  function drawTerrainOverlay(ctx: CanvasRenderingContext2D, dpr: number) {
+    const sg = glSg.current
+    if (!sg || !glClock.head) return
+    const depth = TERRAIN_Z - 1, rowsPerSec = 1 / glClock.secPerRow
+    ctx.save()
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+    ctx.font = '9px "JetBrains Mono", ui-monospace, monospace'
+    ctx.textBaseline = 'middle'
+    ctx.textAlign = 'right'
+    for (const k of rulerTicks(glClock.head, rowsPerSec, depth)) {
+      if (k.every < 5) continue
+      const a = sg.project(0, k.y / depth), b = sg.project(-k.long / 400, k.y / depth)
+      if (!a || !b) continue
+      ctx.strokeStyle = k.color
+      ctx.lineWidth = k.every >= 30 ? 1.5 : 1
+      ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke()
+      if (k.label) {
+        ctx.fillStyle = k.every >= 30 ? '#bfdbfe' : k.every >= 10 ? '#e6e9f0' : 'rgba(163,173,191,.9)'
+        ctx.fillText(k.label, b[0] - 3, b[1])
+      }
+    }
+    const list = props.waterfallLabels
+    if (list && list.length && !onRawTap()) {
+      paintTerrainLabels(ctx, list, {
+        minHz: displayMinHz(), maxHz: displayMaxHz(),
+        ageOf: (ms) => (glClock.head - ms) / 1000 * rowsPerSec / depth,
+        project: (x, age, hh) => sg.project(x, age, hh),
+      })
+    }
+    ctx.restore()
   }
 
   // ── the rolling UTC ruler (lib/views/waterfall/timeRuler.ts): beside the plot, as on the bridge ──

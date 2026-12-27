@@ -204,6 +204,11 @@ export type MsgRowData = {
   key: string
 }
 
+// FT's waterfall: slow rows by default (2D ~38 s, 3D ~25 s), so a whole transmission and its
+// decode's label fit; and how long a transmission lasts, where the label goes
+const FT_ROW_SPEED = { d2: 150, d3: 200 }
+const TX_SECONDS: Partial<Record<FTMode, number>> = { FT8: 12.64, FT4: 4.48 }
+
 export const MSG_ROW_H = 24
 export const SEP_ROW_H = 22
 const CONTACTS_PUBLISH_MS = 800
@@ -749,16 +754,17 @@ export default function FTDecoder(props: Props): JSX.Element {
   const windowSec = createMemo(() => FT_WINDOW_SECONDS[props.ftMode])
   const totalMsgs = createMemo(() => processor.state().results.reduce((s, r) => s + r.messages.length, 0))
   // the decodes on the waterfall (lib/views/waterfall/labels.ts): each sender's call in its colour,
-  // on the row of its window's start. Live windows only (a window's start is wall-clock UTC).
+  // on the row where its transmission ended. Live windows only (a window's start is wall-clock UTC).
   const wfLabels = createMemo<WfLabel[]>(() => {
     const now = Date.now(), out: WfLabel[] = []
     for (const r of processor.state().results) {
       const t = r.windowStart.getTime()
       if (t > now || now - t > 10 * 60_000) continue
+      const end = t + (TX_SECONDS[r.mode] ?? FT_WINDOW_SECONDS[r.mode] * 0.6) * 1000   // the trace's end: just old when the decode comes
       for (const m of r.messages) {
         const call = parseFTMsgCached(m.msg).caller
         if (!call || call.startsWith('<')) continue
-        out.push({ hz: m.freq, atMs: t, text: call, color: contactColor(call) })
+        out.push({ hz: m.freq, atMs: end, text: call, color: contactColor(call) })
       }
     }
     return out
@@ -1113,6 +1119,7 @@ export default function FTDecoder(props: Props): JSX.Element {
               onMarkerDrag={props.onTxAudioHzChange ? (_i, hz, _shiftKey, committed) => props.onTxAudioHzChange!(hz, committed ?? true) : undefined}
               markerFieldLabel="Tx"
               waterfallLabels={wfLabels()}
+              rowSpeedMs={FT_ROW_SPEED}
               bare
               class="min-w-0 flex-1"
             />
@@ -1134,6 +1141,7 @@ export default function FTDecoder(props: Props): JSX.Element {
             onPassbandChange={(p) => props.iqBridge!.setPassband(p.centerHz, p.bandwidthHz)}
             markerFieldLabel="Passband"
             waterfallLabels={wfLabels()}
+            rowSpeedMs={FT_ROW_SPEED}
             bare
             class="min-w-0 flex-1"
           />

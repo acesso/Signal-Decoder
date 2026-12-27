@@ -25,6 +25,9 @@ export interface GLSpectrogramHandle {
   render(): void
   setSmooth(alpha: number): void
   setRowInterval(ms: number): void
+  /** 3D only: the screen point (CSS px) of x 0..1 across, age 0..1 (0 the newest row, at the far
+   *  edge) and height 0..1; null in 2D or behind the camera */
+  project(x: number, age: number, h?: number): [number, number] | null
 }
 
 interface Props {
@@ -56,7 +59,8 @@ const SQL_COLOR: [number, number, number] = [0.89, 0.7, 0.25]
 const MAX_BANDS = 8
 const HEIGHT_SCALE = 0.55
 const TERRAIN_X = 192
-const TERRAIN_Z = 56
+// rows deep: the newest at the far edge, the history falling toward the viewer (as the bridge's /band)
+export const TERRAIN_Z = 128
 
 // Palette lookup — samples the 256×1 LUT texture built by
 // $decoder-lib/colormaps (unit 1), shared with the CPU-fallback waterfall so
@@ -110,7 +114,7 @@ varying float vZ;
 void main() {
   vX = aPos.x;
   vZ = aPos.y;
-  gl_Position = uMVP * vec4(aPos.x * 2.0 - 1.0, uY, -aPos.y * 2.0, 1.0);
+  gl_Position = uMVP * vec4(aPos.x * 2.0 - 1.0, uY, -(1.0 - aPos.y) * 2.0, 1.0);
 }
 `
 
@@ -195,7 +199,7 @@ void main() {
   vV = v;
   vZ = aPos.y;
   vX = aPos.x;
-  vec3 p = vec3(aPos.x * 2.0 - 1.0, v * ${HEIGHT_SCALE}, -aPos.y * 2.0);
+  vec3 p = vec3(aPos.x * 2.0 - 1.0, v * ${HEIGHT_SCALE}, -(1.0 - aPos.y) * 2.0);
   gl_Position = uMVP * vec4(p, 1.0);
 }
 `
@@ -403,6 +407,7 @@ export default function GLSpectrogram(props: Props): JSX.Element {
   let minHzVal = props.minHz ?? 0
   let maxHzVal = props.maxHz
   let terrainCam = { ...TERRAIN_CAM }
+  let lastMvp: Float32Array | null = null
   const rowScratch = new Uint8Array(TEX_W)
   const rowSmoothed = new Float32Array(TEX_W)
   let smoothAlpha = 0.35
@@ -600,6 +605,16 @@ export default function GLSpectrogram(props: Props): JSX.Element {
         setRowInterval(ms: number) {
           rowInterval = ms
         },
+        project(x: number, age: number, h = 0) {
+          const m = lastMvp, c = canvasEl
+          if (!m || !c || props.view !== 'terrain') return null
+          const px = x * 2 - 1, py = h * HEIGHT_SCALE, pz = -(1 - age) * 2
+          const w = m[3] * px + m[7] * py + m[11] * pz + m[15]
+          if (w <= 0.01) return null
+          const nx = (m[0] * px + m[4] * py + m[8] * pz + m[12]) / w
+          const ny = (m[1] * px + m[5] * py + m[9] * pz + m[13]) / w
+          return [(nx * 0.5 + 0.5) * c.clientWidth, (1 - (ny * 0.5 + 0.5)) * c.clientHeight]
+        },
       }
     }
   })
@@ -741,6 +756,7 @@ export default function GLSpectrogram(props: Props): JSX.Element {
     }
 
     if (view === 'waterfall') {
+      lastMvp = null
       const prog = mkProgram(WATERFALL_VS, WATERFALL_FS)
       if (!prog) {
         failedSetter(true)
@@ -940,6 +956,7 @@ export default function GLSpectrogram(props: Props): JSX.Element {
         ]
         const proj = mat4Perspective(Math.PI / 3, canvas.width / canvas.height, 0.05, 20)
         const mvp = mat4Multiply(proj, mat4LookAt(eye, target))
+        lastMvp = mvp
 
         drawFloor(mvp)
 
