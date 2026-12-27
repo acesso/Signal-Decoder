@@ -12,6 +12,18 @@ them into a version section when cutting a release.
 
 ## [Unreleased]
 
+## [0.35.0] - 2026-12-27
+
+The web app gets the bridge's look and views (`doc/plans/web-app-ui/PLAN.md`):
+the dark panels you can move, a QSO globe and glowing QSO lines on the map,
+bridge-style contact cards grouped by country, a CQ answer button in the
+decode table, and in every mode a waterfall with a rolling UTC ruler, FT
+callsigns on the traces and markers in the mode's colour. Callsign colours
+now come from where the station is, the same on the bridge's pages and in
+the web app, and the bridge's `/ft8` and `/band` draw with the web app's
+code. Web app 0.35.0; bridge firmware 0.17.0 and the FPGA designs unchanged
+(only the bridge's pages changed: upload the storage image).
+
 ### Changed
 
 - Waterfall, every mode: a rolling UTC ruler beside the 2D waterfall (marks
