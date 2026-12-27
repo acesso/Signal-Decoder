@@ -58,7 +58,7 @@ function Toggle(props: { checked: boolean; disabled?: boolean; onChange: (v: boo
       disabled={props.disabled}
       onClick={() => props.onChange(!props.checked)}
       class={`relative inline-block h-5 w-9 shrink-0 rounded-full align-middle transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
-        props.checked ? 'bg-ui-good2' : 'bg-ui-hover'
+        props.checked ? 'bg-ui-acc2' : 'bg-ui-hover'
       }`}
     >
       <span
@@ -162,7 +162,7 @@ export default function PskReporterPanel(props: Props): JSX.Element {
               name="psk-cadence"
               checked={props.reporter.cadenceMode() === 'window'}
               onChange={() => setMode('window')}
-              class="h-3.5 w-3.5 accent-ui-good2"
+              class="h-3.5 w-3.5 accent-ui-acc"
             />
             decode window
           </label>
@@ -172,7 +172,7 @@ export default function PskReporterPanel(props: Props): JSX.Element {
               name="psk-cadence"
               checked={props.reporter.cadenceMode() === 'interval'}
               onChange={() => setMode('interval')}
-              class="h-3.5 w-3.5 accent-ui-good2"
+              class="h-3.5 w-3.5 accent-ui-acc"
             />
             <input
               type="number"

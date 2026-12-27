@@ -327,7 +327,7 @@ export function LcdMenu() {
                     lighter
                     <input
                       type="range" min="-5" max="5" step="1" value={p().contrast ?? 0}
-                      class="min-w-0 flex-1 accent-ui-good3"
+                      class="min-w-0 flex-1 accent-ui-acc"
                       onInput={(e) => setContrast(p().id, Number(e.currentTarget.value))}
                     />
                     darker
@@ -339,7 +339,7 @@ export function LcdMenu() {
             <button
               type="button"
               disabled={ctx.picks().length >= LCD_MAX_PICKS}
-              class="mt-1 w-full rounded-md bg-ui-good3 px-3 py-1.5 text-sm font-semibold text-white transition-colors hover:bg-ui-good2 disabled:cursor-not-allowed disabled:opacity-50"
+              class="mt-1 w-full rounded-md bg-ui-acc px-3 py-1.5 text-sm font-semibold text-ui-page transition-colors hover:bg-ui-acc-t disabled:cursor-not-allowed disabled:opacity-50"
               title={ctx.picks().length >= LCD_MAX_PICKS ? `The bridge takes ${LCD_MAX_PICKS} views from clients` : 'Then click any box on the page'}
               onClick={(e) => { e.stopPropagation(); setOpen(false); setPicking(true) }}
             >

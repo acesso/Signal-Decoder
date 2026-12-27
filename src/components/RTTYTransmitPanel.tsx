@@ -196,7 +196,7 @@ export default function RTTYTransmitPanel(props: Props): JSX.Element {
   onCleanup(() => tx.destroy())
 
   const inputCls =
-    'bg-ui-page border border-ui-line2 rounded px-1.5 py-1 text-ui-t1 text-xs font-mono focus:outline-none focus:border-ui-good2 transition-colors w-full'
+    'bg-ui-page border border-ui-line2 rounded px-1.5 py-1 text-ui-t1 text-xs font-mono focus:outline-none focus:border-ui-acc transition-colors w-full'
 
   return (
     <div class="space-y-3">
@@ -210,7 +210,7 @@ export default function RTTYTransmitPanel(props: Props): JSX.Element {
             <button
               onClick={() => tx.setAudioSink('speaker')}
               class={`px-2.5 py-1 text-xs transition-colors ${
-                !onBridge() ? 'bg-ui-good3 text-white' : 'bg-ui-page text-ui-t2 hover:text-ui-t1'
+                !onBridge() ? 'bg-ui-acc/20 text-ui-t1 ring-1 ring-inset ring-ui-acc/50' : 'bg-ui-page text-ui-t2 hover:text-ui-t1'
               }`}
             >
               Local sound card (live)
@@ -218,7 +218,7 @@ export default function RTTYTransmitPanel(props: Props): JSX.Element {
             <button
               onClick={() => tx.setAudioSink('bridge')}
               class={`px-2.5 py-1 text-xs transition-colors ${
-                onBridge() ? 'bg-ui-good3 text-white' : 'bg-ui-page text-ui-t2 hover:text-ui-t1'
+                onBridge() ? 'bg-ui-acc/20 text-ui-t1 ring-1 ring-inset ring-ui-acc/50' : 'bg-ui-page text-ui-t2 hover:text-ui-t1'
               }`}
             >
               Bridge (slotted)
@@ -335,7 +335,7 @@ export default function RTTYTransmitPanel(props: Props): JSX.Element {
               disabled={!liveAvailable()}
               onClick={() => setLive(!live())}
               class={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full border transition-colors focus:outline-none disabled:cursor-not-allowed disabled:opacity-40 ${
-                live() && liveAvailable() ? 'border-ui-good2 bg-ui-good3' : 'border-ui-line2 bg-ui-raise'
+                live() && liveAvailable() ? 'border-ui-acc bg-ui-acc2' : 'border-ui-line2 bg-ui-raise'
               }`}
             >
               <span class={`inline-block h-3 w-3 transform rounded-full bg-white shadow-sm transition-transform ${live() && liveAvailable() ? 'translate-x-3' : 'translate-x-0.5'}`} />
@@ -352,7 +352,7 @@ export default function RTTYTransmitPanel(props: Props): JSX.Element {
           value={message()}
           onInput={(e) => handleLiveInput(e.currentTarget.value)}
           placeholder={live() ? 'Type — characters transmit as you type…' : 'Type your message, then press Send…'}
-          class="min-h-[70px] w-full resize-none rounded border border-ui-line2 bg-ui-page p-2 font-mono text-sm text-ui-t1 placeholder:text-ui-t4 focus:outline-none focus:border-ui-good2"
+          class="min-h-[70px] w-full resize-none rounded border border-ui-line2 bg-ui-page p-2 font-mono text-sm text-ui-t1 placeholder:text-ui-t4 focus:outline-none focus:border-ui-acc"
         />
         <Show when={slotTooLong()}>
           <p class="text-[10px] text-ui-warn">
@@ -432,7 +432,7 @@ export default function RTTYTransmitPanel(props: Props): JSX.Element {
               <button
                 onClick={handleSend}
                 disabled={!message().trim()}
-                class="rounded-md bg-ui-good3 px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-ui-good2 disabled:cursor-not-allowed disabled:opacity-40"
+                class="rounded-md bg-ui-acc px-4 py-1.5 text-xs font-semibold text-ui-page transition-colors hover:bg-ui-acc-t disabled:cursor-not-allowed disabled:opacity-40"
               >
                 Send
               </button>
@@ -455,7 +455,7 @@ export default function RTTYTransmitPanel(props: Props): JSX.Element {
             step={1}
             value={levelDb()}
             onInput={e => setLevelDb(Number(e.currentTarget.value))}
-            class="w-28 accent-ui-good2 cursor-pointer"
+            class="w-28 accent-ui-acc cursor-pointer"
           />
         </div>
 
@@ -470,7 +470,7 @@ export default function RTTYTransmitPanel(props: Props): JSX.Element {
             disabled={!props.onSetPTT}
             onClick={() => tx.setAutoPTT(!tx.state().autoPTT)}
             class={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full border transition-colors focus:outline-none disabled:cursor-not-allowed disabled:opacity-40 ${
-              tx.state().autoPTT ? 'border-ui-good2 bg-ui-good3' : 'border-ui-line2 bg-ui-raise'
+              tx.state().autoPTT ? 'border-ui-acc bg-ui-acc2' : 'border-ui-line2 bg-ui-raise'
             }`}
           >
             <span class={`inline-block h-3 w-3 transform rounded-full bg-white shadow-sm transition-transform ${tx.state().autoPTT ? 'translate-x-3' : 'translate-x-0.5'}`} />
@@ -524,7 +524,7 @@ export default function RTTYTransmitPanel(props: Props): JSX.Element {
                     <button
                       onClick={() => void tx.sendStagedSlot(slot.slot)}
                       disabled={!canSend(slot.mode) || isPlaying()}
-                      class="shrink-0 rounded bg-ui-good3 px-2 py-0.5 text-[10px] font-semibold text-white transition-colors hover:bg-ui-good2 disabled:cursor-not-allowed disabled:opacity-30"
+                      class="shrink-0 rounded bg-ui-acc px-2 py-0.5 text-[10px] font-semibold text-ui-page transition-colors hover:bg-ui-acc-t disabled:cursor-not-allowed disabled:opacity-30"
                       title={canSend(slot.mode)
                         ? 'Transmit this staged message now (keys PTT)'
                         : `Staged by ${slot.mode}, not RTTY — send it from that mode's panel`}

@@ -10,7 +10,7 @@ import NumberField from './NumberField'
 
 const BAUD_RATES = [45, 45.45, 50, 65, 75, 100, 110, 150, 200, 300]
 const inputCls =
-  'bg-ui-page border border-ui-line2 rounded px-1 py-0.5 text-ui-t1 text-xs font-mono focus:outline-none focus:border-ui-good2 transition-colors w-full'
+  'bg-ui-page border border-ui-line2 rounded px-1 py-0.5 text-ui-t1 text-xs font-mono focus:outline-none focus:border-ui-acc transition-colors w-full'
 
 interface Props {
   session: DecoderSession
@@ -190,7 +190,7 @@ export function SessionCard(props: Props) {
             stopProp(e as unknown as MouseEvent)
             props.onConfigChange(props.session.id, { squelch: Number(e.currentTarget.value) })
           }}
-          class="min-w-0 flex-1 cursor-pointer accent-ui-good2"
+          class="min-w-0 flex-1 cursor-pointer accent-ui-acc"
         />
         <span class="w-8 shrink-0 text-right font-mono text-[10px] text-ui-t1">
           {squelch() === 0 ? 'off' : `${squelch()}%`}

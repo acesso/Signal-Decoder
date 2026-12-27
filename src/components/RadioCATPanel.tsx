@@ -672,7 +672,7 @@ function SettingsPanel(props: {
 
       <button
         onClick={props.onConnect}
-        class="self-start flex items-center gap-2 bg-ui-good3 hover:bg-ui-good2 text-white text-xs font-semibold px-4 py-2 rounded-md transition-colors"
+        class="self-start flex items-center gap-2 bg-ui-acc hover:bg-ui-acc-t text-ui-page text-xs font-semibold px-4 py-2 rounded-md transition-colors"
       >
         <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor">
           <path fill-rule="evenodd" d="M12.586 4.586a2 2 0 112.828 2.828l-3 3a2 2 0 01-2.828 0 1 1 0 00-1.414 1.414 4 4 0 005.656 0l3-3a4 4 0 00-5.656-5.656l-1.5 1.5a1 1 0 101.414 1.414l1.5-1.5zm-5 5a2 2 0 012.828 0 1 1 0 101.414-1.414 4 4 0 00-5.656 0l-3 3a4 4 0 105.656 5.656l1.5-1.5a1 1 0 10-1.414-1.414l-1.5 1.5a2 2 0 11-2.828-2.828l3-3z" clip-rule="evenodd" />
@@ -978,7 +978,7 @@ function BlackBrickControls(props: {
           disabled={props.agc === null || props.iqModeActive}
           class={`text-[10px] font-semibold px-2 py-1 rounded transition-colors border disabled:opacity-30
             ${agcOn()
-              ? 'bg-ui-good3 border-ui-good3 text-white'
+              ? 'bg-ui-acc/20 border-ui-acc/60 text-ui-t1'
               : 'bg-ui-raise border-ui-line2 text-ui-t2 hover:text-ui-t1 hover:border-ui-t3'
             }`}
         >
@@ -1363,7 +1363,7 @@ function BridgeWifiConfigForm(props: {
           <button
             type="submit"
             disabled={props.busy || !ssid().trim()}
-            class="text-[10px] font-semibold px-2.5 py-1.5 rounded bg-ui-good3 hover:bg-ui-good2 text-white disabled:opacity-50"
+            class="text-[10px] font-semibold px-2.5 py-1.5 rounded bg-ui-acc hover:bg-ui-acc-t text-ui-page disabled:opacity-50"
           >
             {props.busy ? 'Saving…' : 'Save & Restart'}
           </button>
@@ -1679,7 +1679,7 @@ function BridgeAudioControl(props: { wsUrl: string; audioBridge: AudioBridge }) 
           class={`text-[10px] font-semibold px-2.5 py-1.5 rounded border transition-colors whitespace-nowrap disabled:opacity-50
             ${audio.state().connected
               ? 'bg-ui-raise border-ui-hot text-ui-hot hover:bg-ui-hot3 hover:text-white'
-              : 'bg-ui-good3 border-ui-good3 text-white hover:bg-ui-good2'
+              : 'bg-ui-acc border-ui-acc text-ui-page hover:bg-ui-acc-t'
             }`}
         >
           {audio.state().connected ? 'Stop Listening' : 'Listen to Radio'}
@@ -2239,7 +2239,7 @@ export default function RadioCATPanel(props: {
               </Show>
               <button
                 onClick={handleConnect}
-                class="flex items-center gap-1.5 bg-ui-good3 hover:bg-ui-good2 text-white text-xs font-semibold px-3 py-1.5 rounded-md transition-colors shrink-0"
+                class="flex items-center gap-1.5 bg-ui-acc hover:bg-ui-acc-t text-ui-page text-xs font-semibold px-3 py-1.5 rounded-md transition-colors shrink-0"
               >
                 <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor">
                   <path fill-rule="evenodd" d="M12.586 4.586a2 2 0 112.828 2.828l-3 3a2 2 0 01-2.828 0 1 1 0 00-1.414 1.414 4 4 0 005.656 0l3-3a4 4 0 00-5.656-5.656l-1.5 1.5a1 1 0 101.414 1.414l1.5-1.5zm-5 5a2 2 0 012.828 0 1 1 0 101.414-1.414 4 4 0 00-5.656 0l-3 3a4 4 0 105.656 5.656l1.5-1.5a1 1 0 10-1.414-1.414l-1.5 1.5a2 2 0 11-2.828-2.828l3-3z" clip-rule="evenodd" />

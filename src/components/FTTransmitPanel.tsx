@@ -1255,7 +1255,7 @@ export default function FTTransmitPanel(props: FTTransmitPanelProps): JSX.Elemen
             </button>
           }>
             <button onClick={handleStart} disabled={!canOperate()}
-              class="px-3 py-1.5 rounded text-xs font-semibold bg-ui-good3 text-white hover:bg-ui-good2 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
+              class="px-3 py-1.5 rounded text-xs font-semibold bg-ui-acc text-ui-page hover:bg-ui-acc-t disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
               Start TX
             </button>
           </Show>
@@ -1341,7 +1341,7 @@ export default function FTTransmitPanel(props: FTTransmitPanelProps): JSX.Elemen
               'border-color': tx.state().autoCQ ? 'rgba(22,163,74,0.5)' : 'rgba(69,78,96,1)',
               background:  tx.state().autoCQ ? 'rgba(22,163,74,0.08)' : 'transparent',
             }}>
-            <div class={`w-6 h-3 rounded-full transition-colors relative shrink-0 ${tx.state().autoCQ ? 'bg-ui-good3' : 'bg-ui-hover'}`}>
+            <div class={`w-6 h-3 rounded-full transition-colors relative shrink-0 ${tx.state().autoCQ ? 'bg-ui-acc2' : 'bg-ui-hover'}`}>
               <div class={`absolute top-0.5 w-2 h-2 rounded-full bg-white transition-transform ${tx.state().autoCQ ? 'translate-x-3' : 'translate-x-0.5'}`} />
             </div>
             <span class="text-[10px] text-ui-t2 whitespace-nowrap">Auto-CQ</span>
@@ -1535,7 +1535,7 @@ export default function FTTransmitPanel(props: FTTransmitPanelProps): JSX.Elemen
                       disabled={(key === 'near' || key === 'far') && !myLatLon()}
                       class={`text-[9px] font-mono px-1.5 py-0.5 rounded border transition-colors disabled:opacity-30 disabled:cursor-not-allowed ${
                         sugSort() === key
-                          ? 'border-ui-good2/50 text-ui-good2 bg-ui-good2/10'
+                          ? 'border-ui-acc/50 bg-ui-acc/15 text-ui-acc-t'
                           : 'border-ui-line2 text-ui-t3 hover:text-ui-t2'
                       }`}
                     >
@@ -1564,7 +1564,7 @@ export default function FTTransmitPanel(props: FTTransmitPanelProps): JSX.Elemen
                     title="Show only stations that are calling CQ"
                     class={`text-[9px] font-mono px-1.5 py-0.5 rounded border transition-colors ${
                       sugCQOnly()
-                        ? 'border-ui-good2/50 text-ui-good2 bg-ui-good2/10'
+                        ? 'border-ui-acc/50 bg-ui-acc/15 text-ui-acc-t'
                         : 'border-ui-line2 text-ui-t3 hover:text-ui-t2'
                     }`}
                   >

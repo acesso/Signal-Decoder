@@ -556,7 +556,7 @@ function Toggle(props: { checked: boolean; onChange: () => void }) {
       aria-checked={props.checked}
       onClick={props.onChange}
       class={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors focus:outline-none ${
-        props.checked ? 'border-ui-good2 bg-ui-good3' : 'border-ui-line2 bg-ui-raise'
+        props.checked ? 'border-ui-acc bg-ui-acc2' : 'border-ui-line2 bg-ui-raise'
       }`}
     >
       <span
@@ -582,7 +582,7 @@ function SegBtn<T extends string | number>(props: {
           <button
             onClick={() => props.onChange(o.value)}
             class={`px-2 py-0.5 text-xs transition-colors ${
-              o.value === props.value ? 'bg-ui-good3 text-white' : 'bg-ui-page text-ui-t2 hover:text-ui-t1'
+              o.value === props.value ? 'bg-ui-acc/20 text-ui-t1 ring-1 ring-inset ring-ui-acc/50' : 'bg-ui-page text-ui-t2 hover:text-ui-t1'
             }`}
           >
             {o.label}
@@ -681,7 +681,7 @@ function ToneRow(props: {
                   max={props.maxHz}
                   step={5}
                   onCommit={(f) => props.onFreqChange(Math.round(f))}
-                  class="min-w-0 flex-1 rounded border border-ui-line2 bg-ui-card px-1.5 py-0.5 font-mono text-[10px] focus:border-ui-good2 focus:outline-none"
+                  class="min-w-0 flex-1 rounded border border-ui-line2 bg-ui-card px-1.5 py-0.5 font-mono text-[10px] focus:border-ui-acc focus:outline-none"
                   style={{ color: props.ch.color }}
                 />
               }
@@ -1277,7 +1277,7 @@ export default function MFSKDecoder(props: DecoderProps): JSX.Element {
                     return Math.min(512, Math.max(step, Math.round(v / step) * step))
                   }}
                   onCommit={setFrameWidth}
-                  class="w-14 rounded border border-ui-line2 bg-ui-page px-1.5 py-0.5 font-mono text-ui-t1 focus:border-ui-good2 focus:outline-none"
+                  class="w-14 rounded border border-ui-line2 bg-ui-page px-1.5 py-0.5 font-mono text-ui-t1 focus:border-ui-acc focus:outline-none"
                 />
                 cols
               </label>
@@ -1288,7 +1288,7 @@ export default function MFSKDecoder(props: DecoderProps): JSX.Element {
                   min={2}
                   max={128}
                   onCommit={setFrameHeight}
-                  class="w-12 rounded border border-ui-line2 bg-ui-page px-1.5 py-0.5 font-mono text-ui-t1 focus:border-ui-good2 focus:outline-none"
+                  class="w-12 rounded border border-ui-line2 bg-ui-page px-1.5 py-0.5 font-mono text-ui-t1 focus:border-ui-acc focus:outline-none"
                 />
                 rows
               </label>
@@ -1302,7 +1302,7 @@ export default function MFSKDecoder(props: DecoderProps): JSX.Element {
                   min={2}
                   max={64}
                   onCommit={setWordWidth}
-                  class="w-20 rounded border border-ui-line2 bg-ui-page px-2 py-0.5 font-mono text-ui-t1 focus:border-ui-good2 focus:outline-none"
+                  class="w-20 rounded border border-ui-line2 bg-ui-page px-2 py-0.5 font-mono text-ui-t1 focus:border-ui-acc focus:outline-none"
                 />
                 cols
               </label>
@@ -1372,7 +1372,7 @@ export default function MFSKDecoder(props: DecoderProps): JSX.Element {
                 <button
                   onClick={() => s((x) => !x)}
                   class={`rounded border px-2 py-0.5 text-xs transition-colors ${
-                    v() ? 'border-ui-good2/50 bg-ui-good3/20 text-ui-good2' : 'border-ui-line2 text-ui-t3'
+                    v() ? 'border-ui-acc/50 bg-ui-acc/15 text-ui-acc-t' : 'border-ui-line2 text-ui-t3'
                   }`}
                 >
                   {l}
@@ -1600,7 +1600,7 @@ export default function MFSKDecoder(props: DecoderProps): JSX.Element {
                   e.currentTarget.value = ''
                 }
               }}
-              class="w-full cursor-pointer rounded border border-ui-line2 bg-ui-page px-2 py-1.5 text-sm text-ui-t1 focus:border-ui-good2 focus:outline-none"
+              class="w-full cursor-pointer rounded border border-ui-line2 bg-ui-page px-2 py-1.5 text-sm text-ui-t1 focus:border-ui-acc focus:outline-none"
             >
               <option value="">— load preset —</option>
               <optgroup label="── RTTY ──">
@@ -1642,7 +1642,7 @@ export default function MFSKDecoder(props: DecoderProps): JSX.Element {
                   return Number.isFinite(v) && v > 0 ? v : null
                 }}
                 onCommit={setBaudRate}
-                class="min-w-0 flex-1 rounded border border-ui-line2 bg-ui-page px-2 py-1 font-mono text-ui-t1 focus:border-ui-good2 focus:outline-none"
+                class="min-w-0 flex-1 rounded border border-ui-line2 bg-ui-page px-2 py-1 font-mono text-ui-t1 focus:border-ui-acc focus:outline-none"
               />
               <span class="shrink-0 text-ui-t3">Bd</span>
             </div>
@@ -1653,7 +1653,7 @@ export default function MFSKDecoder(props: DecoderProps): JSX.Element {
                 min={5}
                 max={1000}
                 onCommit={setChannelBw}
-                class="min-w-0 flex-1 rounded border border-ui-line2 bg-ui-page px-2 py-1 font-mono text-ui-t1 focus:border-ui-good2 focus:outline-none"
+                class="min-w-0 flex-1 rounded border border-ui-line2 bg-ui-page px-2 py-1 font-mono text-ui-t1 focus:border-ui-acc focus:outline-none"
               />
               <span class="shrink-0 text-ui-t3">Hz</span>
             </div>
@@ -1729,7 +1729,7 @@ export default function MFSKDecoder(props: DecoderProps): JSX.Element {
                   min={5}
                   max={8}
                   onCommit={(n) => setDecoderOpts((o) => ({ ...o, charBits: n }))}
-                  class="w-16 rounded border border-ui-line2 bg-ui-page px-2 py-0.5 font-mono text-ui-t1 focus:border-ui-good2 focus:outline-none"
+                  class="w-16 rounded border border-ui-line2 bg-ui-page px-2 py-0.5 font-mono text-ui-t1 focus:border-ui-acc focus:outline-none"
                 />
                 <span class="text-ui-t3">bits</span>
               </div>
@@ -1781,7 +1781,7 @@ export default function MFSKDecoder(props: DecoderProps): JSX.Element {
                       return Number.isFinite(v) && v > 0 ? Math.min(100, v) : null
                     }}
                     onCommit={setInterleaverDepth}
-                    class="w-16 rounded border border-ui-line2 bg-ui-page px-2 py-0.5 font-mono text-ui-t1 focus:border-ui-good2 focus:outline-none"
+                    class="w-16 rounded border border-ui-line2 bg-ui-page px-2 py-0.5 font-mono text-ui-t1 focus:border-ui-acc focus:outline-none"
                   />
                   <span class="text-[10px] text-ui-t3">symbols</span>
                 </div>
@@ -1795,7 +1795,7 @@ export default function MFSKDecoder(props: DecoderProps): JSX.Element {
             <button
               onClick={addChannel}
               disabled={channels().length >= 128}
-              class="flex items-center gap-1 rounded bg-ui-good3 px-2 py-0.5 text-xs text-white transition-colors hover:bg-ui-good2 disabled:cursor-not-allowed disabled:opacity-40"
+              class="flex items-center gap-1 rounded bg-ui-acc px-2 py-0.5 text-xs text-ui-page transition-colors hover:bg-ui-acc-t disabled:cursor-not-allowed disabled:opacity-40"
             >
               <svg xmlns="http://www.w3.org/2000/svg" class="h-3 w-3" viewBox="0 0 20 20" fill="currentColor">
                 <path fill-rule="evenodd" d="M10 3a1 1 0 011 1v5h5a1 1 0 110 2h-5v5a1 1 0 11-2 0v-5H4a1 1 0 110-2h5V4a1 1 0 011-1z" clip-rule="evenodd" />
@@ -1815,7 +1815,7 @@ export default function MFSKDecoder(props: DecoderProps): JSX.Element {
                 step={10}
                 onCommit={applyToneCenter}
                 title="Center of the tone group — shifts all tones together"
-                class="w-14 rounded border border-ui-line2 bg-ui-page px-1.5 py-0.5 font-mono text-ui-t1 focus:border-ui-good2 focus:outline-none"
+                class="w-14 rounded border border-ui-line2 bg-ui-page px-1.5 py-0.5 font-mono text-ui-t1 focus:border-ui-acc focus:outline-none"
               />
               <span class="shrink-0 text-ui-t3">Hz</span>
               <span class="ml-1 shrink-0">Spacing</span>
@@ -1827,7 +1827,7 @@ export default function MFSKDecoder(props: DecoderProps): JSX.Element {
                 onCommit={applyToneSpacing}
                 disabled={channels().length < 2}
                 title="Gap between adjacent tones — re-lays the group out evenly around the center"
-                class="w-12 rounded border border-ui-line2 bg-ui-page px-1.5 py-0.5 font-mono text-ui-t1 focus:border-ui-good2 focus:outline-none disabled:opacity-40"
+                class="w-12 rounded border border-ui-line2 bg-ui-page px-1.5 py-0.5 font-mono text-ui-t1 focus:border-ui-acc focus:outline-none disabled:opacity-40"
               />
               <span class="shrink-0 text-ui-t3">Hz</span>
             </div>

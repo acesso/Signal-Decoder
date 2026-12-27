@@ -149,3 +149,38 @@ body {
   animation: ft-marker-new-pulse linear forwards;
   pointer-events: none;
 }
+
+/* ── the bridge's controls (ui.css), for the shell and shared components ── */
+@layer components {
+  .ui-brand-mark { width: 10px; height: 10px; border-radius: 3px; background: linear-gradient(135deg, #a855f7, #06b6d4); box-shadow: 0 0 10px rgb(168 85 247 / 0.6); }
+  /* a mode tab: a dot in the mode's hue (--c), the tab tinted with it when on */
+  .ui-modetab { display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 11px; border-radius: 7px; font-size: 13px; font-weight: 600;
+    color: var(--color-ui-t2); transition: background 0.12s, color 0.12s, box-shadow 0.12s; white-space: nowrap; }
+  .ui-modetab::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--c); opacity: 0.6; }
+  .ui-modetab:hover { color: var(--color-ui-t1); background: var(--color-ui-raise); }
+  .ui-modetab.on { color: var(--color-ui-t1); background: color-mix(in srgb, var(--c) 16%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 50%, transparent); }
+  .ui-modetab.on::before { opacity: 1; box-shadow: 0 0 8px var(--c); }
+  /* buttons: the plain one, the primary action in the mode's hue (--c), the stop */
+  .ui-btn { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 6px; font-size: 12px; font-weight: 600;
+    color: var(--color-ui-t1); background: var(--color-ui-raise); border: 1px solid var(--color-ui-line2); transition: background 0.12s, border-color 0.12s, box-shadow 0.12s; white-space: nowrap; }
+  .ui-btn:hover:not(:disabled) { background: var(--color-ui-hover); border-color: var(--color-ui-line3); }
+  .ui-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .ui-btn.on { border-color: var(--color-ui-acc); }
+  .ui-btn.go { color: #06101f; background: var(--c, var(--color-ui-acc)); border-color: transparent; box-shadow: 0 0 16px -5px var(--c, var(--color-ui-acc)); }
+  .ui-btn.go:hover:not(:disabled) { background: color-mix(in srgb, var(--c, var(--color-ui-acc)) 85%, white); border-color: transparent; }
+  .ui-btn.stop { color: #fff; background: var(--color-ui-bad2); border-color: transparent; }
+  .ui-btn.stop:hover:not(:disabled) { background: var(--color-ui-bad); border-color: transparent; }
+  /* segmented control [ FT8 | FT4 ]: the on segment tinted with --c (the accent by default) */
+  .ui-seg { display: inline-flex; padding: 2px; border-radius: 7px; background: var(--color-ui-raise); border: 1px solid var(--color-ui-line2); }
+  .ui-seg > button { min-height: 22px; padding: 0 10px; border-radius: 5px; color: var(--color-ui-t2); font-weight: 600; font-size: 11px; transition: background 0.12s, color 0.12s; }
+  .ui-seg > button:hover:not(:disabled) { background: rgb(255 255 255 / 0.06); color: var(--color-ui-t1); }
+  .ui-seg > button.on { color: var(--color-ui-t1); background: color-mix(in srgb, var(--c, var(--color-ui-acc)) 18%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c, var(--color-ui-acc)) 50%, transparent); }
+  .ui-seg > button:disabled { color: var(--color-ui-t3); cursor: default; }
+  /* small select / input in a bar */
+  .ui-field { font: inherit; font-size: 11px; color: var(--color-ui-t1); background: var(--color-ui-raise); border: 1px solid var(--color-ui-line2); border-radius: 6px; padding: 2px 7px; min-height: 24px; }
+  .ui-field:focus-visible { outline: 2px solid var(--color-ui-acc); outline-offset: 1px; }
+  /* a panel's title: small caps in the second ink */
+  .ui-h2 { font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-ui-t2); }
+}
+button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--color-ui-acc); outline-offset: 1px; }

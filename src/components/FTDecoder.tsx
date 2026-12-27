@@ -146,21 +146,13 @@ const FT_MODES: FTMode[] = ['FT8', 'FT4', 'FT2']
 
 export function FTModeSelector(props: { mode: FTMode; onChange: (m: FTMode) => void }) {
   return (
-    <div class="flex items-center gap-1 rounded-lg border border-ui-line2 bg-ui-page p-1">
+    <div class="ui-seg">
       <For each={FT_MODES}>
         {(m) => (
           <button
             onClick={() => m !== 'FT2' && props.onChange(m)}
             title={m === 'FT2' ? 'FT2 is experimental — no decoder available yet' : undefined}
-            class={`rounded-md px-3 py-1 text-xs font-semibold transition-colors ${
-              props.mode === m
-                ? m === 'FT2'
-                  ? 'bg-ui-hover text-ui-t2'
-                  : 'bg-ui-good3 text-white'
-                : m === 'FT2'
-                  ? 'cursor-default text-ui-t3'
-                  : 'text-ui-t2 hover:text-ui-t1'
-            }`}
+            class={`${props.mode === m ? 'on' : ''}${m === 'FT2' ? ' cursor-default text-ui-t3!' : ''}`}
           >
             {m}
             {m === 'FT2' && <span class="ml-1 text-[9px] text-ui-t4">beta</span>}
@@ -1045,7 +1037,7 @@ export default function FTDecoder(props: Props): JSX.Element {
                 value={msgQuery()}
                 onInput={e => setMsgQuery(e.currentTarget.value)}
                 placeholder="Filter messages…"
-                class="w-full bg-ui-page border border-ui-line2 rounded px-2 py-1 text-xs font-mono text-ui-t1 placeholder-ui-t3 focus:outline-none focus:border-ui-good2 transition-colors"
+                class="w-full bg-ui-page border border-ui-line2 rounded px-2 py-1 text-xs font-mono text-ui-t1 placeholder-ui-t3 focus:outline-none focus:border-ui-acc transition-colors"
               />
               <Show when={msgQuery()}>
                 <button

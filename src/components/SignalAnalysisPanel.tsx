@@ -1429,7 +1429,7 @@ export default function SignalAnalysisPanel(props: Props): JSX.Element {
             <select
               value={iqTap()}
               onChange={(e) => setIqTap(e.currentTarget.value as IQTapPoint)}
-              class="cursor-pointer rounded border border-ui-line2 bg-ui-page px-1.5 py-0.5 text-ui-t1 focus:border-ui-good2 focus:outline-none"
+              class="cursor-pointer rounded border border-ui-line2 bg-ui-page px-1.5 py-0.5 text-ui-t1 focus:border-ui-acc focus:outline-none"
             >
               <option value="raw">Raw I/Q (before demodulation)</option>
               <option value="processed">Decoded audio (after AGC/filters/NR)</option>
@@ -1459,7 +1459,7 @@ export default function SignalAnalysisPanel(props: Props): JSX.Element {
                 parse={rawFreqParse}
                 onCommit={(khz) => applyCenterShift(Math.round(khz * 1000) - axisVfoHz()!)}
                 readOnly={!hasMarkerDrag()}
-                class={`w-28 rounded border border-ui-line2 bg-ui-page px-2 py-0.5 font-mono text-xs text-ui-t1 focus:border-ui-good2 focus:outline-none ${!hasMarkerDrag() ? 'cursor-default opacity-60' : ''}`}
+                class={`w-28 rounded border border-ui-line2 bg-ui-page px-2 py-0.5 font-mono text-xs text-ui-t1 focus:border-ui-acc focus:outline-none ${!hasMarkerDrag() ? 'cursor-default opacity-60' : ''}`}
               />
             ) : (
               <NumberField
@@ -1467,7 +1467,7 @@ export default function SignalAnalysisPanel(props: Props): JSX.Element {
                 parse={rawFreqParse}
                 onCommit={applyCenterShift}
                 readOnly={!hasMarkerDrag()}
-                class={`w-20 rounded border border-ui-line2 bg-ui-page px-2 py-0.5 font-mono text-ui-t1 focus:border-ui-good2 focus:outline-none ${!hasMarkerDrag() ? 'cursor-default opacity-60' : ''}`}
+                class={`w-20 rounded border border-ui-line2 bg-ui-page px-2 py-0.5 font-mono text-ui-t1 focus:border-ui-acc focus:outline-none ${!hasMarkerDrag() ? 'cursor-default opacity-60' : ''}`}
               />
             )}
             <span class="shrink-0 text-ui-t3">{props.vfoFrequency ? 'kHz' : 'Hz'}</span>
@@ -1491,7 +1491,7 @@ export default function SignalAnalysisPanel(props: Props): JSX.Element {
                   // type into.
                   parse={rawFreqParse}
                   onCommit={(hz) => props.onPassbandChange!({ centerHz: props.passband!.centerHz, bandwidthHz: Math.round(hz) })}
-                  class="w-16 rounded border border-ui-line2 bg-ui-page px-2 py-0.5 font-mono text-ui-t1 focus:border-ui-good2 focus:outline-none"
+                  class="w-16 rounded border border-ui-line2 bg-ui-page px-2 py-0.5 font-mono text-ui-t1 focus:border-ui-acc focus:outline-none"
                 />
                 <span class="shrink-0 text-ui-t3">Hz</span>
               </>
@@ -1576,14 +1576,14 @@ export default function SignalAnalysisPanel(props: Props): JSX.Element {
             value={displayMinHz()}
             parse={rawFreqParse}
             onCommit={setDisplayMinHz}
-            class="w-16 rounded border border-ui-line2 bg-ui-page px-1.5 py-0.5 font-mono text-ui-t1 focus:border-ui-good2 focus:outline-none"
+            class="w-16 rounded border border-ui-line2 bg-ui-page px-1.5 py-0.5 font-mono text-ui-t1 focus:border-ui-acc focus:outline-none"
           />
           <span class="shrink-0 text-ui-t3">–</span>
           <NumberField
             value={displayMaxHz()}
             parse={rawFreqParse}
             onCommit={setDisplayMaxHz}
-            class="w-16 rounded border border-ui-line2 bg-ui-page px-1.5 py-0.5 font-mono text-ui-t1 focus:border-ui-good2 focus:outline-none"
+            class="w-16 rounded border border-ui-line2 bg-ui-page px-1.5 py-0.5 font-mono text-ui-t1 focus:border-ui-acc focus:outline-none"
           />
           <span class="shrink-0 text-ui-t3">Hz</span>
           {/* <Key>-style keying by value: <For> compares items by identity,
@@ -1601,7 +1601,7 @@ export default function SignalAnalysisPanel(props: Props): JSX.Element {
                 }}
                 class={`shrink-0 rounded border px-2 py-1 text-[9px] transition-colors ${
                   displayMinHz() === preset().lo && displayMaxHz() === preset().hi
-                    ? 'border-ui-good2/50 bg-ui-good3/20 text-ui-good2'
+                    ? 'border-ui-acc/50 bg-ui-acc/15 text-ui-acc-t'
                     : 'border-ui-line2 text-ui-t3 hover:border-ui-t3/40 hover:text-ui-t2'
                 }`}
               >
@@ -1716,7 +1716,7 @@ export default function SignalAnalysisPanel(props: Props): JSX.Element {
             <select
               value={sgView()}
               onChange={(e) => setSgView(e.currentTarget.value as SpectrogramView)}
-              class="cursor-pointer rounded border border-ui-line2 bg-ui-page px-1.5 py-0.5 text-ui-t1 focus:border-ui-good2 focus:outline-none"
+              class="cursor-pointer rounded border border-ui-line2 bg-ui-page px-1.5 py-0.5 text-ui-t1 focus:border-ui-acc focus:outline-none"
             >
               <option value="terrain">3D Terrain</option>
               <option value="waterfall">2D Waterfall</option>
@@ -1727,7 +1727,7 @@ export default function SignalAnalysisPanel(props: Props): JSX.Element {
             <select
               value={colormap()}
               onChange={(e) => setColormap(e.currentTarget.value as ColormapName)}
-              class="cursor-pointer rounded border border-ui-line2 bg-ui-page px-1.5 py-0.5 text-ui-t1 focus:border-ui-good2 focus:outline-none"
+              class="cursor-pointer rounded border border-ui-line2 bg-ui-page px-1.5 py-0.5 text-ui-t1 focus:border-ui-acc focus:outline-none"
             >
               {COLORMAPS.map((name) => (
                 <option value={name}>{COLORMAP_LABEL[name]}</option>
@@ -1744,7 +1744,7 @@ export default function SignalAnalysisPanel(props: Props): JSX.Element {
                 step={0.05}
                 value={bandAlpha()}
                 onInput={(e) => setBandAlpha(parseFloat(e.currentTarget.value))}
-                class="w-14 accent-ui-good2"
+                class="w-14 accent-ui-acc"
               />
             </label>
           )}
@@ -1757,7 +1757,7 @@ export default function SignalAnalysisPanel(props: Props): JSX.Element {
               step={0.1}
               value={sgGamma()}
               onInput={(e) => setSgGamma(parseFloat(e.currentTarget.value))}
-              class="w-14 accent-ui-good2"
+              class="w-14 accent-ui-acc"
             />
           </label>
           <label class="flex items-center gap-1.5" title="Horizontal grid line contrast (dB lines on the spectrum graph, time lines on the waterfall) — shared across both plots.">
@@ -1769,7 +1769,7 @@ export default function SignalAnalysisPanel(props: Props): JSX.Element {
               step={0.05}
               value={gridHAlpha()}
               onInput={(e) => setGridHAlpha(parseFloat(e.currentTarget.value))}
-              class="w-14 accent-ui-good2"
+              class="w-14 accent-ui-acc"
             />
           </label>
           <label class="flex items-center gap-1.5" title="Vertical/frequency grid line contrast — shared across both plots.">
@@ -1781,7 +1781,7 @@ export default function SignalAnalysisPanel(props: Props): JSX.Element {
               step={0.05}
               value={gridVAlpha()}
               onInput={(e) => setGridVAlpha(parseFloat(e.currentTarget.value))}
-              class="w-14 accent-ui-good2"
+              class="w-14 accent-ui-acc"
             />
           </label>
           {sgView() === 'waterfall' || glFailed() ? (
@@ -1790,7 +1790,7 @@ export default function SignalAnalysisPanel(props: Props): JSX.Element {
               <select
                 value={sg2dSpeed()}
                 onChange={(e) => setSg2dSpeed(parseInt(e.currentTarget.value))}
-                class="cursor-pointer rounded border border-ui-line2 bg-ui-page px-1.5 py-0.5 text-ui-t1 focus:border-ui-good2 focus:outline-none"
+                class="cursor-pointer rounded border border-ui-line2 bg-ui-page px-1.5 py-0.5 text-ui-t1 focus:border-ui-acc focus:outline-none"
               >
                 <option value={16}>Fast</option>
                 <option value={50}>Normal</option>
@@ -1805,7 +1805,7 @@ export default function SignalAnalysisPanel(props: Props): JSX.Element {
                 <select
                   value={sg3dSpeed()}
                   onChange={(e) => setSg3dSpeed(parseInt(e.currentTarget.value))}
-                  class="cursor-pointer rounded border border-ui-line2 bg-ui-page px-1.5 py-0.5 text-ui-t1 focus:border-ui-good2 focus:outline-none"
+                  class="cursor-pointer rounded border border-ui-line2 bg-ui-page px-1.5 py-0.5 text-ui-t1 focus:border-ui-acc focus:outline-none"
                 >
                   <option value={80}>Normal</option>
                   <option value={200}>Slow</option>
@@ -1822,7 +1822,7 @@ export default function SignalAnalysisPanel(props: Props): JSX.Element {
                   step={0.05}
                   value={sg3dSmooth()}
                   onInput={(e) => setSg3dSmooth(parseFloat(e.currentTarget.value))}
-                  class="w-14 accent-ui-good2"
+                  class="w-14 accent-ui-acc"
                 />
               </label>
             </>

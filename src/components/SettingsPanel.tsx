@@ -115,7 +115,7 @@ export default function SettingsPanel(props: SettingsPanelProps): JSX.Element {
         aria-label="settings"
         onClick={() => setIsOpen(true)}
         disabled={props.disabled ?? false}
-        class="fixed bottom-6 right-6 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-ui-good3 text-white shadow-lg transition-colors hover:bg-ui-good2 disabled:cursor-not-allowed disabled:bg-ui-card disabled:opacity-50"
+        class="fixed bottom-6 right-6 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-ui-acc text-ui-page shadow-lg transition-colors hover:bg-ui-acc-t disabled:cursor-not-allowed disabled:bg-ui-card disabled:opacity-50"
       >
         <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" viewBox="0 0 20 20" fill="currentColor">
           <path
@@ -217,7 +217,7 @@ export default function SettingsPanel(props: SettingsPanelProps): JSX.Element {
             <div class="flex justify-end border-t border-ui-line2 p-4 sm:p-6">
               <button
                 onClick={() => setIsOpen(false)}
-                class="rounded-md bg-ui-good3 px-4 py-2 font-semibold text-white transition-colors hover:bg-ui-good2"
+                class="rounded-md bg-ui-acc px-4 py-2 font-semibold text-ui-page transition-colors hover:bg-ui-acc-t"
               >
                 Close
               </button>

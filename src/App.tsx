@@ -27,6 +27,7 @@ import { audioRecorder, REC_DURATION_CHOICES_SEC } from '$decoder-lib/audio/ring
 import { debugMode, setDebugMode } from '$decoder-lib/debugMode'
 import type { CapturedImage } from '$decoder-lib/sstv/audioProcessor'
 import { trackEvent } from '$decoder-lib/analytics'
+import { APP_MODE_HUES } from '$decoder-lib/colors/tracks'
 import { loadObject, saveObject, loadString, saveString } from '$decoder-lib/storage'
 import { effectiveVfoForIQ } from '$decoder-lib/ft/iqFreq'
 import {
@@ -178,8 +179,8 @@ function MemDebugBar(props: { contacts: Map<string, Contact> }) {
 
   return (
     <Show when={snap()}>
-      <div class="shrink-0 border-t border-ui-line bg-ui-page/80 px-4 py-1 sm:px-6 lg:px-8">
-        <div class="flex flex-wrap items-center gap-x-4 gap-y-0.5 font-mono text-[10px] text-ui-t3">
+      <div class="shrink-0 border-t border-ui-line bg-ui-bar px-4 py-1">
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-0.5 font-mono text-[11px] text-ui-t3">
           <span class="text-ui-t4 select-none">⬡ mem</span>
           <Show
             when={snap()!.heapMB !== null}
@@ -246,6 +247,8 @@ type AudioSourceDisplay = 'microphone' | 'bridge' | 'bridge-iq'
 function TopBar(props: {
   controls: DecoderControls | null
   mode: DecoderMode
+  /** the mode's hue: the Start button and the FT sub-mode's segment */
+  hue: string
   ftMode: FTMode
   onFTModeChange: (m: FTMode) => void
   audioSource: AudioSourceDisplay | null
@@ -311,12 +314,12 @@ function TopBar(props: {
   const recHasAudio = createMemo(() => recStatus().inputSec > 0 || recStatus().outputSec > 0)
 
   return (
-    <div class="shrink-0 rounded-lg border border-ui-line2 bg-ui-card px-4 py-3">
-      <div class="flex flex-wrap items-center gap-3">
+    <div class="shrink-0 border-b border-ui-line bg-ui-bar px-4 py-2" style={{ '--c': props.hue }}>
+      <div class="flex flex-wrap items-center gap-2">
         <Show
           when={!isRecording()}
           fallback={
-            <button onClick={() => props.controls?.stop()} class="flex items-center gap-2 rounded-md bg-ui-bad2 px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-ui-bad">
+            <button onClick={() => props.controls?.stop()} class="ui-btn stop">
               <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
                 <path
                   fill-rule="evenodd"
@@ -331,7 +334,7 @@ function TopBar(props: {
           <button
             onClick={() => props.controls?.start()}
             disabled={!isSupported() || !props.controls}
-            class="flex items-center gap-2 rounded-md bg-ui-good3 px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-ui-good2 disabled:cursor-not-allowed disabled:opacity-50"
+            class="ui-btn go"
           >
             <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
               <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clip-rule="evenodd" />
@@ -355,7 +358,7 @@ function TopBar(props: {
         <button
           onClick={() => props.controls?.reset()}
           disabled={!props.controls}
-          class="flex items-center gap-1.5 rounded-md border border-ui-line2 bg-ui-raise px-4 py-2 text-sm font-semibold text-ui-t1 transition-colors hover:bg-ui-hover disabled:cursor-not-allowed disabled:opacity-40"
+          class="ui-btn"
         >
           <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
             <path
@@ -377,7 +380,7 @@ function TopBar(props: {
               ? `Download the last ${recDurationLabel(recStatus().durationSec)} of audio as WAV (input ${recStatus().inputSec}s buffered${recStatus().outputSec > 0 ? `, TX out ${recStatus().outputSec}s` : ''})`
               : 'Nothing buffered yet — audio is captured while decoding runs'
           }
-          class="flex items-center gap-1.5 rounded-md border border-ui-line2 bg-ui-raise px-4 py-2 text-sm font-semibold text-ui-t1 transition-colors hover:bg-ui-hover disabled:cursor-not-allowed disabled:opacity-40"
+          class="ui-btn"
         >
           <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
             <circle cx="10" cy="10" r="6" fill={isRecording() ? '#ef4444' : 'currentColor'} />
@@ -389,7 +392,7 @@ function TopBar(props: {
           onClick={() => setShowGlobals((v) => !v)}
           title="Global settings"
           aria-expanded={showGlobals()}
-          class={`flex items-center rounded-md border bg-ui-raise px-3 py-2 text-sm font-semibold text-ui-t1 transition-colors hover:bg-ui-hover ${showGlobals() ? 'border-ui-acc' : 'border-ui-line2'}`}
+          class={`ui-btn${showGlobals() ? ' on' : ''}`}
         >
           <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
             <path
@@ -402,7 +405,7 @@ function TopBar(props: {
 
         {/* FT sub-mode selector — inline in the bar when FT is active */}
         <Show when={props.mode === 'ft'}>
-          <div class="ml-2 border-l border-ui-line2 pl-3">
+          <div class="ml-1 border-l border-ui-line pl-3">
             <FTModeSelector mode={props.ftMode} onChange={props.onFTModeChange} />
           </div>
         </Show>
@@ -414,7 +417,7 @@ function TopBar(props: {
               value={props.rxIQSource}
               onChange={(e) => props.onRxSourcesChange(e.currentTarget.value as RxIQSource, props.rxAudioSource)}
               title="Where the I/Q (waterfall and I/Q demodulation) comes from. Auto uses the bridge when it's set to carry I/Q."
-              class="cursor-pointer rounded border border-ui-line2 bg-ui-page px-1.5 py-0.5 font-mono text-ui-t1 focus:border-ui-good2 focus:outline-none"
+              class="ui-field cursor-pointer font-mono"
             >
               <option value="auto">Auto</option>
               <option value="off">Off</option>
@@ -429,7 +432,7 @@ function TopBar(props: {
               value={props.rxAudioSource}
               onChange={(e) => props.onRxSourcesChange(props.rxIQSource, e.currentTarget.value as RxAudioSource)}
               title="What the decoders listen to. Auto: the demodulated I/Q when I/Q is running, else the bridge's audio, else the sound card."
-              class="cursor-pointer rounded border border-ui-line2 bg-ui-page px-1.5 py-0.5 font-mono text-ui-t1 focus:border-ui-good2 focus:outline-none"
+              class="ui-field cursor-pointer font-mono"
             >
               <option value="auto">Auto</option>
               <option value="iq">Demodulated I/Q</option>
@@ -457,7 +460,7 @@ function TopBar(props: {
       </div>
 
       <Show when={showGlobals()}>
-        <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-ui-line2 pt-3 text-xs text-ui-t2">
+        <div class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-ui-line pt-3 pb-1 text-xs text-ui-t2">
           <span class="font-semibold text-ui-t1">Audio ring buffer</span>
           <label class="flex items-center gap-1.5">
             keep last
@@ -1223,44 +1226,41 @@ function App(): JSX.Element {
   const bridgeReconnecting = createMemo(() => iqBridge.state().reconnecting || audioBridge.state().reconnecting)
 
   const meta = createMemo(() => MODE_META[mode()])
+  // a mode's hue (src/lib/colors/tracks.ts): FT takes FT8's or FT4's, as its sub-mode
+  const modeHueOf = (m: DecoderMode) => (m === 'ft' ? (ftMode() === 'FT4' ? APP_MODE_HUES.ft4 : APP_MODE_HUES.ft8) : APP_MODE_HUES[m])
 
   // The LCD is the S3 bridge's: only while CAT is connected through a bridge
   // (and that bridge reports client views, which the provider checks).
   return (
     <LcdFeedProvider bridgeWsUrl={cat.state().connected ? bridgeWsUrl() : undefined}>
     <main class="flex h-screen flex-col overflow-hidden">
-      {/* Header */}
-      <div class="shrink-0 px-4 pt-4 pb-3 sm:px-6 sm:pt-6 lg:px-8 lg:pt-8">
-        <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-          <div>
-            <h1 class="mb-1 text-2xl font-bold text-ui-t1 sm:text-3xl lg:text-4xl">Radio Signal Decoder</h1>
-            <p class="text-sm text-ui-t2 sm:text-base">{meta().description}</p>
-          </div>
-
-          <div class="flex shrink-0 items-start gap-2 self-start sm:self-auto">
+      {/* Header: the bridge's bar, the mode tabs in their hues */}
+      <header class="flex h-12 shrink-0 items-center gap-3 border-b border-ui-line bg-ui-bar px-4">
+        <h1 class="flex items-center gap-2 text-sm font-semibold whitespace-nowrap text-ui-t1">
+          <i class="ui-brand-mark" />
+          Radio Signal Decoder
+        </h1>
+        <span class="hidden min-w-0 truncate text-xs text-ui-t3 md:block">{meta().description}</span>
+        <div class="ml-auto flex shrink-0 items-center gap-2">
           <LcdMenu />
-          {/* Mode selector */}
-          <div class="flex shrink-0 items-center gap-1 self-start rounded-lg border border-ui-line2 bg-ui-page p-1 sm:self-auto">
+          <nav class="flex items-center gap-1" aria-label="Mode">
             <For each={VALID_MODES}>
               {(m) => (
-                <button
-                  onClick={() => handleModeChange(m)}
-                  class={`rounded-md px-4 py-1.5 text-sm font-semibold transition-colors ${mode() === m ? 'bg-ui-good3 text-white' : 'text-ui-t2 hover:text-ui-t1'}`}
-                >
+                <button onClick={() => handleModeChange(m)} class={`ui-modetab${mode() === m ? ' on' : ''}`} style={{ '--c': modeHueOf(m) }} aria-current={mode() === m ? 'page' : undefined}>
                   {MODE_META[m].label}
                 </button>
               )}
             </For>
-          </div>
-          </div>
+          </nav>
         </div>
-      </div>
+      </header>
 
       {/* Shared top bar — Start/Stop/Reset + FT sub-mode when active */}
-      <div class="shrink-0 px-4 pb-2 sm:px-6 lg:px-8">
+      <div class="shrink-0">
         <TopBar
           controls={globalControls()}
           mode={mode()}
+          hue={modeHueOf(mode())}
           ftMode={ftMode()}
           onFTModeChange={handleFTModeChange}
           audioSource={audioSourceDisplay()}
@@ -1291,7 +1291,7 @@ function App(): JSX.Element {
       <div
         ref={scrollBodyEl}
         onScroll={handleBodyScroll}
-        class="min-h-0 flex-1 overflow-y-auto px-4 pb-8 sm:px-6 lg:px-8 [overflow-anchor:none]"
+        class="min-h-0 flex-1 overflow-y-auto px-3 pt-3 pb-8 sm:px-4 [overflow-anchor:none]"
       >
         {/* CAT radio control panel — sticky: stays visible while scrolling,
             collapsing to just its main bar so it doesn't eat too much space.

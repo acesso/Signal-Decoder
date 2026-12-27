@@ -21,7 +21,7 @@ export default function UpdateAvailablePrompt(): JSX.Element {
         <span class="text-ui-t1">Update available</span>
         <button
           onClick={() => updateSW(true)}
-          class="px-2 py-1 rounded bg-ui-good3 hover:bg-ui-good2 text-white text-xs font-semibold transition-colors"
+          class="px-2 py-1 rounded bg-ui-acc hover:bg-ui-acc-t text-ui-page text-xs font-semibold transition-colors"
         >
           Reload
         </button>

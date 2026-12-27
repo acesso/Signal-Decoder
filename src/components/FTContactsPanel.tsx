@@ -1137,7 +1137,7 @@ export default function FTContactsPanel(props: Props): JSX.Element {
               title={showTerminator() ? 'Hide day/night shading' : 'Show day/night shading'}
               class={`text-[9px] font-mono px-1.5 py-0.5 rounded border transition-colors ${
                 showTerminator()
-                  ? 'border-ui-good2/50 text-ui-good2 bg-ui-good2/10'
+                  ? 'border-ui-acc/50 bg-ui-acc/15 text-ui-acc-t'
                   : 'border-ui-line2 text-ui-t2 hover:text-ui-t1'
               }`}
             >
@@ -1148,7 +1148,7 @@ export default function FTContactsPanel(props: Props): JSX.Element {
               title={mapStyle() === 'dark' ? 'Switch to light map' : 'Switch to dark map'}
               class={`text-[9px] font-mono px-1.5 py-0.5 rounded border transition-colors ${
                 mapStyle() === 'light'
-                  ? 'border-ui-good2/50 text-ui-good2 bg-ui-good2/10'
+                  ? 'border-ui-acc/50 bg-ui-acc/15 text-ui-acc-t'
                   : 'border-ui-line2 text-ui-t2 hover:text-ui-t1'
               }`}
             >
@@ -1177,7 +1177,7 @@ export default function FTContactsPanel(props: Props): JSX.Element {
                 }[opt.key]}
                 class={`px-1.5 py-0.5 rounded border transition-colors ${
                   mapColorMode() === opt.key
-                    ? 'border-ui-good2/50 text-ui-good2 bg-ui-good2/10'
+                    ? 'border-ui-acc/50 bg-ui-acc/15 text-ui-acc-t'
                     : 'border-ui-line2 text-ui-t2 hover:text-ui-t1'
                 }`}
               >
@@ -1231,7 +1231,7 @@ export default function FTContactsPanel(props: Props): JSX.Element {
             value={query()}
             onInput={e => setQuery(e.currentTarget.value)}
             placeholder="Search callsign, grid, city, country…"
-            class="w-full bg-ui-page border border-ui-line2 rounded px-2 py-1 text-xs font-mono text-ui-t1 placeholder-ui-t3 focus:outline-none focus:border-ui-good2 transition-colors"
+            class="w-full bg-ui-page border border-ui-line2 rounded px-2 py-1 text-xs font-mono text-ui-t1 placeholder-ui-t3 focus:outline-none focus:border-ui-acc transition-colors"
           />
           <Show when={query()}>
             <button
@@ -1279,7 +1279,7 @@ export default function FTContactsPanel(props: Props): JSX.Element {
               onClick={() => setQuickFilter(f => f === 'tx-only' ? null : 'tx-only')}
               class={`text-[9px] font-mono px-1.5 py-0.5 rounded border transition-colors ${
                 quickFilter() === 'tx-only'
-                  ? 'border-ui-good2/50 text-ui-good2 bg-ui-good2/10'
+                  ? 'border-ui-acc/50 bg-ui-acc/15 text-ui-acc-t'
                   : 'border-ui-line2 text-ui-t2 hover:text-ui-good2 hover:border-ui-good2/30'
               }`}
               title="Show stations that transmitted only (no messages addressed to them)"
@@ -1373,7 +1373,7 @@ export default function FTContactsPanel(props: Props): JSX.Element {
                 title={sortKey() === key ? `${title} — click to reverse` : title}
                 class={`text-[9px] font-mono px-1.5 py-0.5 rounded border transition-colors ${
                   sortKey() === key
-                    ? 'border-ui-good2/50 text-ui-good2 bg-ui-good2/10'
+                    ? 'border-ui-acc/50 bg-ui-acc/15 text-ui-acc-t'
                     : 'border-ui-line2 text-ui-t2 hover:text-ui-t1'
                 }`}
               >

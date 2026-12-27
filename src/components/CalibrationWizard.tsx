@@ -399,7 +399,7 @@ export default function CalibrationWizard(props: { cat: RadioCATControls; onClos
 
   // ── Rendering helpers ──
   const btn = 'text-xs font-semibold px-3 py-1.5 rounded-md transition-colors'
-  const btnPrimary = `${btn} bg-ui-good3 hover:bg-ui-good2 text-white`
+  const btnPrimary = `${btn} bg-ui-acc hover:bg-ui-acc-t text-ui-page`
   const btnGhost = `${btn} bg-ui-raise border border-ui-line2 text-ui-t2 hover:text-ui-t1 hover:border-ui-t3`
   const mono = 'font-mono tabular-nums text-ui-acc-t'
 

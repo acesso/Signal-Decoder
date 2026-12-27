@@ -23,7 +23,7 @@ function Toggle(props: { checked: boolean; onChange: () => void }) {
       aria-checked={props.checked}
       onClick={props.onChange}
       class={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors focus:outline-none ${
-        props.checked ? 'border-ui-good2 bg-ui-good3' : 'border-ui-line2 bg-ui-raise'
+        props.checked ? 'border-ui-acc bg-ui-acc2' : 'border-ui-line2 bg-ui-raise'
       }`}
     >
       <span
@@ -722,7 +722,7 @@ export default function CWDecoder(props: DecoderProps): JSX.Element {
                 min={30}
                 max={500}
                 onCommit={setFilterBandwidth}
-                class="w-20 rounded border border-ui-line2 bg-ui-page px-2 py-0.5 font-mono text-sm text-ui-t1 transition-colors focus:border-ui-good2 focus:outline-none"
+                class="w-20 rounded border border-ui-line2 bg-ui-page px-2 py-0.5 font-mono text-sm text-ui-t1 transition-colors focus:border-ui-acc focus:outline-none"
               />
               <span class="text-xs text-ui-t2">Hz</span>
             </div>

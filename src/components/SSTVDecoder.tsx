@@ -109,7 +109,7 @@ function ImageModal(props: { img: CapturedImage; onClose: () => void; onReply?: 
             </Show>
             <button
               onClick={handleDownload}
-              class="flex items-center gap-2 rounded-md bg-ui-good3 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-ui-good2"
+              class="flex items-center gap-2 rounded-md bg-ui-acc px-4 py-2 text-sm font-semibold text-ui-page transition-colors hover:bg-ui-acc-t"
             >
               <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
                 <path
@@ -349,7 +349,7 @@ export default function SSTVDecoder(props: DecoderProps & { onReply?: (img: Capt
               aria-checked={autoDetect()}
               onClick={() => setAutoDetect((v) => !v)}
               class={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors focus:outline-none ${
-                autoDetect() ? 'border-ui-good2 bg-ui-good3' : 'border-ui-line2 bg-ui-raise'
+                autoDetect() ? 'border-ui-acc bg-ui-acc2' : 'border-ui-line2 bg-ui-raise'
               }`}
             >
               <span
@@ -367,7 +367,7 @@ export default function SSTVDecoder(props: DecoderProps & { onReply?: (img: Capt
               aria-checked={autoSlant()}
               onClick={() => setAutoSlant((v) => !v)}
               class={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors focus:outline-none ${
-                autoSlant() ? 'border-ui-good2 bg-ui-good3' : 'border-ui-line2 bg-ui-raise'
+                autoSlant() ? 'border-ui-acc bg-ui-acc2' : 'border-ui-line2 bg-ui-raise'
               }`}
             >
               <span
@@ -385,7 +385,7 @@ export default function SSTVDecoder(props: DecoderProps & { onReply?: (img: Capt
               disabled={autoDetect()}
               value={manualMode()}
               onChange={(e) => setManualMode(e.currentTarget.value as SSTVMode)}
-              class="w-full rounded border border-ui-line2 bg-ui-page px-2 py-1.5 font-mono text-xs text-ui-t1 transition-colors focus:border-ui-good2 focus:outline-none disabled:cursor-not-allowed"
+              class="w-full rounded border border-ui-line2 bg-ui-page px-2 py-1.5 font-mono text-xs text-ui-t1 transition-colors focus:border-ui-acc focus:outline-none disabled:cursor-not-allowed"
             >
               <For each={Object.keys(SSTV_MODES) as SSTVMode[]}>{(k) => <option value={k}>{SSTV_MODES[k].name}</option>}</For>
             </select>

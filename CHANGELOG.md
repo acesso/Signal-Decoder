@@ -26,7 +26,11 @@ them into a version section when cutting a release.
 - Web app: the bridge's look, first step (`doc/plans/web-app-ui/PLAN.md`,
   phase 1): its dark surfaces, lines and text inks as Tailwind colours
   (`bg-ui-card`, `text-ui-t2`…) in every mode, and its fonts, Inter and
-  JetBrains Mono, served by the app (offline too).
+  JetBrains Mono, served by the app (offline too). The header is the bridge's
+  bar, with each mode's tab in its own hue (RTTY, SSTV and MFSK get their own
+  hues beside FT8's, FT4's and CW's), and Start Decoding takes the mode's
+  hue. Selected and primary controls use the bridge's blue accent; green is
+  kept for states (live, CQ, levels).
 - Bridge pages: callsign colours come from the station's place, so stations
   close together get similar colours (the atlas in
   `doc/plans/callsign-colour/PLAN.md`), the same on `/ft8`, `/band` and the

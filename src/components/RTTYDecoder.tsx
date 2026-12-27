@@ -392,7 +392,7 @@ export default function RTTYDecoder(props: RTTYDecoderProps): JSX.Element {
             <div ref={addPanelEl} class="relative">
               <button
                 onClick={() => setAddPanelOpen((v) => !v)}
-                class="flex items-center gap-1 rounded-md border border-ui-good3/40 bg-ui-good3/10 px-2.5 py-1 font-mono text-xs text-ui-good2 transition-colors hover:border-ui-good3/60 hover:bg-ui-good3/20"
+                class="flex items-center gap-1 rounded-md border border-ui-acc/40 bg-ui-acc/10 px-2.5 py-1 font-mono text-xs text-ui-acc-t transition-colors hover:border-ui-acc/60 hover:bg-ui-acc/20"
               >
                 <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor">
                   <path
@@ -413,7 +413,7 @@ export default function RTTYDecoder(props: RTTYDecoderProps): JSX.Element {
                           onClick={() => setAddShift(s)}
                           class={`rounded border py-0.5 text-xs transition-colors ${
                             addShift() === s
-                              ? 'border-ui-good2/60 bg-ui-good2/10 text-ui-good2'
+                              ? 'border-ui-acc/50 bg-ui-acc/15 text-ui-acc-t'
                               : 'border-ui-line2 text-ui-t2 hover:border-ui-t3/50'
                           }`}
                         >
@@ -430,7 +430,7 @@ export default function RTTYDecoder(props: RTTYDecoderProps): JSX.Element {
                           onClick={() => setAddBaud(b)}
                           class={`flex-1 rounded border py-0.5 text-xs transition-colors ${
                             addBaud() === b
-                              ? 'border-ui-good2/60 bg-ui-good2/10 text-ui-good2'
+                              ? 'border-ui-acc/50 bg-ui-acc/15 text-ui-acc-t'
                               : 'border-ui-line2 text-ui-t2 hover:border-ui-t3/50'
                           }`}
                         >
@@ -441,7 +441,7 @@ export default function RTTYDecoder(props: RTTYDecoderProps): JSX.Element {
                   </div>
                   <button
                     onClick={addNewSession}
-                    class="w-full rounded border border-ui-good3/50 bg-ui-good3/20 py-1 text-xs text-ui-good2 transition-colors hover:bg-ui-good3/30"
+                    class="w-full rounded border border-ui-acc/50 bg-ui-acc/15 py-1 text-xs text-ui-acc-t transition-colors hover:bg-ui-acc/25"
                   >
                     Create Session
                   </button>
