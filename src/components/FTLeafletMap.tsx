@@ -13,6 +13,7 @@ import { Contact, haversineKm, isConfirmedQSO, isPartialQSO } from '$decoder-lib
 import { DEFAULT_DECODER_PARAMS } from '$decoder-lib/ft/decoder'
 import { registerLcdView } from '$decoder-lib/lcd/elementSource'
 import { drawMap, type MapStation } from '$decoder-lib/lcd/views/map'
+import { QsoOverlay, type FlatHost } from '$decoder-lib/views/flatmap/QsoOverlay'
 
 // Map view (center/zoom) persistence. This is a plain client-side SPA (no
 // SSR), so reading localStorage synchronously on mount is always safe here.
@@ -238,6 +239,10 @@ function makeIcon(color: string, newAgeMs: number | null, isMe: boolean, isSelec
 
 export interface FTLeafletMapProps {
   contacts: Map<string, Contact>
+  /** The QSO lines over the map (views/flatmap/QsoOverlay.ts): the host's part of it, and the
+   *  overlay handed back once made, to redraw it. */
+  qsoOverlay?: Omit<FlatHost, 'projection' | 'marked'>
+  onOverlay?: (o: QsoOverlay, map: L.Map) => void
   onSelect?: (callsign: string) => void
   selected?: string | null
   /** Shade the night hemisphere with a live day/night terminator overlay. */
@@ -371,6 +376,32 @@ export default function FTLeafletMap(props: FTLeafletMapProps) {
     map.on('moveend', persistView)
     map.on('zoomend', persistView)
 
+    // The QSO lines: a canvas over the tiles and lines, under the markers (pane 600) and the
+    // controls; it follows every move of the map.
+    if (props.qsoOverlay) {
+      const cv = document.createElement('canvas')
+      Object.assign(cv.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', zIndex: '450', pointerEvents: 'none' })
+      containerEl.append(cv)
+      const host = props.qsoOverlay
+      const m = map
+      const overlay = new QsoOverlay(cv, {
+        ...host,
+        book: host.book,
+        marked: (call) => markerLayers.has(call),
+        projection: () => {
+          const b = m.getBounds()
+          return {
+            c: m.getCenter().lng,
+            at: (la, lo) => { const p = m.latLngToContainerPoint([la, lo]); return [p.x, p.y] },
+            bounds: { w: b.getWest(), e: b.getEast(), s: b.getSouth(), n: b.getNorth() },
+          }
+        },
+      })
+      m.on('move zoom zoomend moveend resize viewreset', overlay.dirty)
+      props.onOverlay?.(overlay, m)
+      onCleanup(() => { overlay.destroy(); cv.remove() })
+    }
+
     // The map's view made for the LCD ("ft-map", marked on the container): the
     // visible area redrawn as vectors (lib/lcd/views/map.ts); the coastline
     // data loads on first use.
@@ -448,7 +479,8 @@ export default function FTLeafletMap(props: FTLeafletMapProps) {
   createEffect(() => {
     const selContact = props.selected ? props.contacts.get(props.selected) : undefined
     const pos = selContact?.latLon ?? null
-    if (pos && map) {
+    // (not while hidden: the globe in its place; a zero-size map can't fly)
+    if (pos && map && map.getContainer().offsetWidth > 0) {
       map.flyTo(pos, Math.max(map.getZoom(), 3), { duration: 0.8 })
     }
   })

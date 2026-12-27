@@ -13,7 +13,7 @@ import { FT_WINDOW_SECONDS, type FTMode } from '$decoder-lib/ft/decoder'
 import { fmtAbsHz } from '$decoder-lib/formatFreq'
 import VirtualList from './VirtualList'
 import { loadNumber, saveNumber, loadBoolean, saveBoolean } from '$decoder-lib/storage'
-import FTLeafletMap from './FTLeafletMap'
+import FTQsoMap from './FTQsoMap'
 import { trackEvent } from '$decoder-lib/analytics'
 import { heardNoteFor } from '$decoder-lib/ft/pskreporter/useHeard'
 
@@ -803,7 +803,7 @@ export default function FTContactsPanel(props: Props): JSX.Element {
   const [quickFilter,    setQuickFilter]   = createSignal<QuickFilter | null>(null)
   const [countryFilter,  setCountryFilter] = createSignal<string>('') // country code or ''
   const [cqTagFilter,    setCqTagFilter]   = createSignal<string>('') // directed-CQ tag or ''
-  const [mapHeight,      setMapHeight]     = createSignal(loadNumber(LS_MAP_HEIGHT, 160))
+  const [mapHeight,      setMapHeight]     = createSignal(loadNumber(LS_MAP_HEIGHT, 300))
   createEffect(() => saveNumber(LS_MAP_HEIGHT, mapHeight()))
   const [showTerminator, setShowTerminator] = createSignal(loadShowTerminator())
   const [mapStyle, setMapStyle] = createSignal<MapTileStyle>(loadMapStyle())
@@ -1132,10 +1132,27 @@ export default function FTContactsPanel(props: Props): JSX.Element {
         </div>
       </div>
 
-      {/* Map */}
+      {/* Map: the globe or the flat map, with the QSO list (FTQsoMap) */}
       <div class="shrink-0 mb-0">
-        <div class="text-[10px] text-ui-t3 font-mono mb-1 flex items-center justify-end">
-          <div class="flex items-center gap-1.5">
+        <div class="text-[10px] text-ui-t4 font-mono mb-0.5 text-right">
+          {filterStats().withLocation > 0 ? `${filterStats().withLocation} located` : 'no positions yet'}
+        </div>
+        <FTQsoMap
+          contacts={props.contacts}
+          mode={props.mode}
+          myCall={props.myCall}
+          myGrid={props.myGrid}
+          selected={expanded()}
+          onSelect={select}
+          height={mapHeight()}
+          leaflet={{
+            showTerminator: showTerminator(),
+            tileStyle: mapStyle(),
+            newWindowMs: windowMs(),
+            colorMode: mapColorMode(),
+            vfoFilterHz: mapVfoFilter() ? (props.vfoHz ?? 0) : 0,
+          }}
+          mapControls={<>
             <button
               onClick={() => setShowTerminator(v => { saveShowTerminator(!v); return !v })}
               title={showTerminator() ? 'Hide day/night shading' : 'Show day/night shading'}
@@ -1158,12 +1175,6 @@ export default function FTContactsPanel(props: Props): JSX.Element {
             >
               {mapStyle() === 'dark' ? '☀️ light map' : '🌑 dark map'}
             </button>
-            <span class="text-ui-t4">
-              {filterStats().withLocation > 0 ? `${filterStats().withLocation} located` : 'no positions yet'}
-            </span>
-          </div>
-        </div>
-        <div class="text-[10px] font-mono mb-1 flex items-center gap-1.5 flex-wrap">
           <For each={[
             { key: 'default' as const,  label: 'colored' },
             { key: 'age' as const,      label: 'age' },
@@ -1201,20 +1212,8 @@ export default function FTContactsPanel(props: Props): JSX.Element {
             />
             VFO only
           </label>
-        </div>
-        <div class="rounded overflow-hidden border border-ui-line" style={{ height: `${mapHeight()}px` }}>
-          <FTLeafletMap
-            contacts={props.contacts}
-            onSelect={select}
-            selected={expanded()}
-            showTerminator={showTerminator()}
-            tileStyle={mapStyle()}
-            newWindowMs={windowMs()}
-            myCall={props.myCall}
-            colorMode={mapColorMode()}
-            vfoFilterHz={mapVfoFilter() ? (props.vfoHz ?? 0) : 0}
-          />
-        </div>
+          </>}
+        />
         {/* Drag handle to resize map */}
         <div
           class="h-2 flex items-center justify-center cursor-ns-resize group mb-1.5"

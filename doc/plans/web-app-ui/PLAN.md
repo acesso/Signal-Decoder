@@ -1,6 +1,8 @@
 # The web app on the bridge's look, views and models
 
-Status: phase 1 done (2026-12-27): tokens, fonts, shell, mode hues, controls, panels. Phases 2 and 3 not built.
+Status: phase 1 done (2026-12-27): tokens, fonts, shell, mode hues, controls, panels. Phase 2 in
+progress: the models, the atlas colours, the globe and the flat map's QSO lines are in the web app;
+the decode table, the cards and the bridge's switch to the bundle are not. Phase 3 not built.
 
 The bridge's pages (`/`, `/band`, `/ft8`; `doc/plans/bridge-web-ui/PLAN.md`) now have:
 
@@ -103,6 +105,11 @@ mode-hue markers. Both the web app and the bridge's `/band` use it.
 - **Decodes and cards.** The decode table gets the bridge's columns and the CQ and answer
   marks. The contact cards come from `cards.ts`. Callsigns everywhere use the atlas colours,
   and opening a card centres the globe on the station.
+- **As built so far:** `lib/views/globe/` (`GlobeView.ts` behind a `GlobeHost`: the book, the
+  places, the stations, the colours and labels come from the host; `geom.ts`, `maidenhead.ts`,
+  `styles.ts`, `shaders.ts`, `land.ts` with the coastline rings), `lib/views/flatmap/QsoOverlay.ts`
+  (a canvas over Leaflet, under its markers) and `src/components/FTQsoMap.tsx` (the toggle, the
+  controls and the QSO list, fed from the contacts' messages).
 - **The bridge follows.** `/ft8` switches from `globe.js`/`ftmap.js` to the bundle
   (`spiffs_data/views.js`, gzipped). It has to fit the storage partition (today ~380 KB of
   956 KB) and keep the S3's limits: no new polls or sockets.

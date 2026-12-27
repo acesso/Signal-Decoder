@@ -142,3 +142,10 @@ export class QsoBook {
     return !on;
   }
 }
+
+/** How much a QSO's line shows: a finished one fades out 10 to 15 minutes after its end (the
+ *  selected station's stay at 60 % at least). */
+export function qsoFade(q: Qso, sec: number, ofSel: boolean): number {
+  const age = sec - q.last;
+  return ofSel ? Math.max(0.6, q.done ? 1 - Math.max(0, age - 600) / 300 : 1) : q.done ? Math.max(0, 1 - Math.max(0, age - 600) / 300) : 1;
+}

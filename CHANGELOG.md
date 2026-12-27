@@ -37,6 +37,17 @@ them into a version section when cutting a release.
   per mode in the browser; Reset layout in the toolbar puts the mode's own
   back. Panel titles and the How to Use, Privacy and Transmit sections use
   the bridge's small-caps headings.
+- Web app FT Contacts: the map is now `[ Globe | Map ]`, as on the bridge's
+  `/ft8` (`doc/plans/web-app-ui/PLAN.md`, phase 2). The globe draws every QSO
+  heard as a glowing line from station to station, a light running from the
+  sender for each message and a new QSO's line drawing itself from the
+  caller; Satellite, Terrain, Streets (loaded from the internet) or Outline
+  (offline), with names, borders and roads on the ground, day/night, rings
+  round the selected station and the Maidenhead grid. The flat map gets the
+  same lines and the grid. A QSO list beside both picks the lines (Ours, All
+  live, None, or a row), and opening a card turns the globe to the station.
+  The drawing code is framework-free TypeScript in `src/lib/views/`, for the
+  bridge to share.
 - Bridge pages: callsign colours come from the station's place, so stations
   close together get similar colours (the atlas in
   `doc/plans/callsign-colour/PLAN.md`), the same on `/ft8`, `/band` and the

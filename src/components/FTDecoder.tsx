@@ -1238,6 +1238,11 @@ export default function FTDecoder(props: Props): JSX.Element {
         <div class="space-y-1.5 px-4 pb-4 text-sm text-ui-t1 sm:px-5 sm:pb-5">
           <p>All decoding runs entirely in your browser. No audio or decoded messages are transmitted to any server.</p>
           <p class="text-xs text-ui-t2">
+            The map and the globe's Satellite, Terrain and Streets styles load their pictures from map servers
+            (CARTO, OpenStreetMap, NASA GIBS, Esri), which see your address and the area in view. The globe's
+            Outline style is drawn offline.
+          </p>
+          <p class="text-xs text-ui-t2">
             FT8/FT4 decoding powered by{' '}
             <a href="https://github.com/e04/ft8ts" target="_blank" rel="noopener noreferrer" class="underline hover:text-ui-t1">
               ft8ts

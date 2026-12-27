@@ -185,3 +185,12 @@ body {
 }
 button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--color-ui-acc); outline-offset: 1px; }
 body.ui-pdragging { cursor: grabbing; user-select: none; }
+
+/* The QSO globe (lib/views/globe): floating callsign labels and the map credit */
+.g-l { font: 600 11px "JetBrains Mono", ui-monospace, monospace; text-shadow: 0 0 3px #07090f, 0 0 2px #07090f, 0 0 1px #07090f; will-change: transform; }
+.g-l.me { color: #fde68a; font-weight: 700; }
+.g-l.sel { font-size: 12px; text-decoration: underline; text-underline-offset: 2px; }
+.g-att { position: absolute; right: 4px; bottom: 3px; max-width: calc(100% - 8px); padding: 1px 5px; border-radius: 3px;
+  background: rgba(7, 9, 15, 0.6); color: var(--color-ui-t3); font: 9px Inter, system-ui, sans-serif; pointer-events: none;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.g-att.bad { color: var(--color-ui-warn); }
