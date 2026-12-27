@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en" class="ui">
+<head>
+<meta charset="utf-8">
+<title>Callsign colours from place: samples</title>
+<style>
+  :root { --bg: #0d1117; --panel: #161b22; --line: #30363d; --t1: #e6edf3; --t2: #9da7b3; --t3: #6e7681; }
+  body { margin: 0; padding: 24px 32px 60px; background: var(--bg); color: var(--t1); font: 14px/1.5 Inter, system-ui, sans-serif; }
+  h1 { font-size: 20px; margin: 0 0 4px; } h2 { font-size: 15px; margin: 28px 0 8px; }
+  p.note { color: var(--t2); margin: 0 0 12px; max-width: 980px; }
+  .mono, td.msg, .call { font-family: "JetBrains Mono", ui-monospace, monospace; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; display: inline-block; vertical-align: top; }
+  canvas { display: block; border-radius: 6px; }
+  table { border-collapse: collapse; } td, th { padding: 3px 12px 3px 0; text-align: left; white-space: nowrap; }
+  th { color: var(--t3); font-weight: 600; font-size: 12px; } td.where { color: var(--t3); font-size: 12px; }
+  .sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px; margin-right: 6px; }
+  .cols { display: flex; gap: 18px; flex-wrap: wrap; } .light { background: #ffffff; color: #1f2328; border-color: #d0d7de; }
+  .light td.where { color: #6e7781; } .arrow { color: var(--t3); padding: 0 10px; }
+  .legend span { margin-right: 14px; font-size: 12px; color: var(--t2); }
+  a { color: #58a6ff; }
+</style>
+</head>
+<body>
+<h1>Callsign colours from the station's place: samples</h1>
+<p class="note"><b>Model:</b> <a href="#atlas" id="m-atlas">atlas (anchor colours per region)</a> · <a href="#lon" id="m-lon">longitude (hue round the world)</a></p>
+<p class="note">Two prototypes. <b>Atlas</b>: hand-placed anchor colours over the busy regions (countries in Europe, US/VE/JA/VK/PY call areas…), blended smoothly by distance, plus a nudge from the callsign (hue ±12°, lightness ±0.045). <b>Longitude</b> (the first idea in <code>PLAN.md</code>): hue round the world, more hue where FT8 is busy, lightness from latitude, nudge ±6°. Placeholders (grid not known yet) come from the call area or the country, muted. "Today" is the current text hash (<code>callcolor.js</code>), for comparison.</p>
+
+<h2>1 · The colour of every place</h2>
+<p class="note">Each pixel shows the colour a station there would get, before the per-call nudge. Dots are the sample stations below.</p>
+<div class="card"><canvas id="world" width="1080" height="540"></canvas>
+  <div class="legend" id="lonlegend" style="margin-top:8px"></div></div>
+
+<h2>2 · Decodes: today vs from place</h2>
+<div class="cols">
+  <div class="card"><b style="font-size:12px;color:var(--t3)">TODAY (text hash)</b><table id="dec-old"></table></div>
+  <div class="card"><b style="font-size:12px;color:var(--t3)">FROM PLACE</b><table id="dec-new"></table></div>
+</div>
+
+<h2>3 · Neighbours: one grid square, the nudge keeps them apart</h2>
+<div class="cols">
+  <div class="card"><table id="nb"></table></div>
+  <div class="card"><table id="nb2"></table></div>
+</div>
+
+<h2>4 · Grid not known yet: placeholders, then the grid arrives</h2>
+<div class="card"><table id="ph"></table></div>
+
+<h2>5 · The web app's light theme</h2>
+<div class="card light"><table id="lt"></table></div>
+
+<script src="../../../firmware/esp32-cat-bridge/spiffs_data/geo.js"></script>
+<script src="../../../firmware/esp32-cat-bridge/spiffs_data/callcolor.js"></script>
+<script>
+'use strict';
+// country centres: the first circle of each country in src/lib/ft/geo.ts (REGIONS)
+const CENTRE = {"AC":[-7.95,-14.36],"AD":[42.5,1.5],"AE":[24,54],"AF":[34,66],"AG":[17.08,-61.8],"AI":[18.2,-63.05],"AL":[41,20],"AM":[40.3,45],"AO":[-12.5,17.5],"AR":[-35,-65],"AT":[47.5,14],"AU":[-25,134],"AW":[12.5,-70],"AZ":[40.3,47.5],"BA":[44,18],"BB":[13.2,-59.5],"BD":[23.7,90.3],"BE":[50.6,4.5],"BF":[12.5,-1.5],"BG":[42.7,25.3],"BH":[26,50.5],"BI":[-3.4,29.9],"BJ":[9.5,2.3],"BL":[17.9,-62.8],"BM":[32.3,-64.75],"BN":[4.5,114.7],"BO":[-17,-64.5],"BR":[-10,-53],"BS":[24,-76],"BT":[27.5,90.5],"BW":[-22,24],"BY":[53.5,28],"BZ":[17.2,-88.5],"CA":[51,-110],"CD":[-3,23],"CF":[6.5,20.5],"CG":[-1,15.5],"CH":[46.8,8.2],"CI":[7.5,-5.5],"CK":[-16,-160],"CL":[-30,-71],"CM":[5.5,12.5],"CN":[36,104],"CO":[4,-73],"CR":[10,-84],"CU":[21.5,-79.5],"CV":[16,-24],"CW":[12.2,-69],"CY":[35,33],"CZ":[49.8,15.5],"DE":[51,10],"DJ":[11.7,42.7],"DK":[56,10],"DM":[15.4,-61.35],"DO":[19,-70.5],"DZ":[28,3],"EC":[-1.5,-78.5],"EE":[58.7,25.5],"EG":[26.5,30],"ER":[15.5,39],"ES":[40,-3.5],"ET":[9,39.5],"FI":[64.5,26],"FJ":[-17.8,178],"FK":[-51.7,-59],"FM":[6.5,150.5],"FO":[62,-6.8],"FR":[46.5,2.5],"GA":[-0.8,11.6],"GB":[54,-2.5],"GD":[12.1,-61.7],"GE":[42,43.5],"GF":[4,-53],"GH":[8,-1],"GI":[36.1,-5.35],"GM":[13.4,-15.5],"GN":[10.5,-11],"GP":[16.2,-61.5],"GQ":[1.6,10.3],"GR":[38.5,23.5],"GT":[15.5,-90.3],"GW":[12,-15],"GY":[5,-59],"HK":[22.3,114.2],"HN":[14.8,-86.5],"HR":[45,16],"HT":[19,-72.7],"HU":[47,19.5],"ID":[-3,112],"IE":[53.2,-8],"IL":[31.5,35],"IN":[22,79],"IQ":[33,44],"IR":[32.5,54],"IS":[65,-18.5],"IT":[42.5,12.5],"JM":[18.1,-77.3],"JO":[31.3,36.5],"JP":[33,135],"KE":[0.5,38],"KG":[41.5,74.5],"KH":[12.5,105],"KI":[1.4,173],"KM":[-11.7,43.3],"KN":[17.3,-62.7],"KP":[40,127],"KR":[36.5,127.8],"KW":[29.3,47.7],"KY":[19.3,-81.3],"KZ":[48,67],"LA":[18,104],"LB":[33.9,35.9],"LC":[13.9,-61],"LI":[47.15,9.55],"LK":[7.7,80.7],"LR":[6.5,-9.5],"LS":[-29.5,28.3],"LT":[55.2,24],"LU":[49.8,6.1],"LV":[56.9,24.9],"LY":[27,17.5],"MA":[31.8,-6.5],"MC":[43.73,7.42],"MD":[47.2,28.5],"ME":[42.7,19.3],"MF":[18.07,-63.05],"MG":[-19.5,46.5],"MH":[8,168.5],"MK":[41.6,21.7],"ML":[17.5,-3.5],"MM":[20,96.5],"MN":[46.8,103],"MO":[22.16,113.55],"MQ":[14.65,-61],"MR":[20.5,-10.5],"MT":[35.9,14.4],"MU":[-20,60],"MV":[3.2,73.2],"MW":[-13.5,34],"MX":[23.5,-102],"MY":[4,102],"MZ":[-18,35],"NA":[-22.5,17],"NC":[-21.3,165.5],"NE":[17.5,9],"NG":[9.5,8],"NI":[12.8,-85],"NL":[52.2,5.5],"NO":[61,9],"NP":[28.2,84],"NR":[-0.5,166.9],"NU":[-19.05,-169.9],"NZ":[-41,173],"OM":[21,57],"PA":[8.5,-80],"PE":[-9.5,-75],"PF":[-17.5,-149.5],"PG":[-6.5,146],"PH":[12,122.5],"PK":[29.5,68.5],"PL":[52,19.5],"PM":[46.9,-56.3],"PS":[31.9,35.2],"PT":[39.5,-8],"PW":[7.4,134.5],"PY":[-23.5,-58],"QA":[25.3,51.2],"RE":[-21.1,55.5],"RO":[46,25],"RS":[44,20.8],"RU":[57,40],"RW":[-2,30],"SA":[24,45],"SB":[-9,160],"SC":[-6,51],"SD":[15.5,30],"SE":[62,15],"SG":[1.35,103.8],"SH":[-15.95,-5.7],"SI":[46.1,14.8],"SK":[48.7,19.5],"SL":[8.5,-11.8],"SM":[43.94,12.45],"SN":[14.5,-14.5],"SO":[5.5,46],"SR":[4,-56],"SS":[7.5,30],"ST":[0.25,6.6],"SV":[13.7,-88.9],"SY":[35,38.5],"SZ":[-26.5,31.5],"TA":[-37.1,-12.3],"TC":[21.8,-71.8],"TD":[15.5,18.5],"TG":[8.6,1],"TH":[15,101],"TJ":[38.9,71],"TL":[-8.8,125.9],"TM":[39,59],"TN":[34,9.5],"TO":[-20,-175],"TR":[39,35.5],"TT":[10.7,-61.2],"TV":[-8,178.5],"TW":[23.7,121],"TZ":[-6.5,35],"UA":[49,32],"UG":[1.3,32.4],"US":[39,-97],"UY":[-32.8,-56],"UZ":[41.5,64],"VA":[41.9,12.45],"VC":[13.2,-61.2],"VE":[7.5,-66],"VN":[16,107],"VU":[-16.5,168],"WF":[-13.8,-177.5],"WS":[-13.7,-172.2],"YE":[15.5,47.5],"YT":[-12.8,45.15],"ZA":[-29,25],"ZM":[-14.5,27.5],"ZW":[-19,29.8]};
+// call areas of big countries: [country, area digit] -> [lat, lon] (a first cut for the samples)
+const AREA = {
+  US: { 1: [42.5, -71.8], 2: [41.5, -74.5], 3: [40.3, -77], 4: [33.5, -84], 5: [32, -97], 6: [36.5, -119.5], 7: [43.5, -115], 8: [40.5, -83], 9: [42, -88.5], 0: [41, -98] },
+  BR: { 1: [-21.5, -42.5], 2: [-22.5, -48.5], 3: [-30, -53], 4: [-19, -44.5], 5: [-26.5, -50.5], 6: [-12.5, -41], 7: [-7.5, -37.5], 8: [-3, -55], 9: [-16, -52] },
+  JP: { 1: [35.8, 139.6], 2: [35.2, 137], 3: [34.7, 135.5], 4: [34.5, 133], 5: [33.8, 133.5], 6: [32.5, 130.8], 7: [39.5, 140.5], 8: [43.2, 142.8], 9: [36.6, 136.6], 0: [37, 138.5] },
+  AU: { 1: [-35.3, 149.1], 2: [-33, 147], 3: [-37, 144.5], 4: [-22, 145], 5: [-32, 136.5], 6: [-28, 121], 7: [-42, 146.5], 8: [-19, 133] },
+  CA: { 1: [45.5, -63.5], 2: [47, -71.5], 3: [45, -79.5], 4: [50, -97.5], 5: [52, -106], 6: [53.5, -114], 7: [50, -122.5], 8: [62.5, -114.5], 9: [46.5, -66.5] },
+  RU: { 1: [59.9, 31], 3: [55.7, 38], 4: [53, 47], 6: [45, 40], 9: [56, 61], 0: [53, 105] },
+};
+const CALLS_DIGIT = (call) => { const m = /^[A-Z0-9]{1,3}?([0-9])/.exec(call.split('/')[0]); return m ? +m[1] : null; };
+
+// ── the model ──
+// longitude → hue: busy longitudes get more of the wheel (weights per 10°, from the seam at −170°)
+const SEAM = -170;
+const W10 = [0.3, 0.5, 0.5, 1.0, 1.2, 1.6, 2.0, 0.9, 0.7, 0.6, 0.4, 0.7, 1.8, 2.2, 1.6, 1.0, 0.6, 0.5, 0.5, 0.5, 0.5, 0.5, 0.6, 0.6, 0.7, 0.8, 1.0, 1.4, 1.2, 0.7, 0.6, 0.5, 0.4, 0.3, 0.3, 0.3];
+const CDF = (() => { const c = [0]; for (const w of W10) c.push(c[c.length - 1] + w); return c.map((v) => v / c[c.length - 1]); })();
+const ARC0 = 115, ARC = 320;              // OKLCH hue 115° up round to 75°: the muddy yellows (75°–115°) left out
+function hueOf(lon) {
+  let x = ((lon - SEAM) % 360 + 360) % 360 / 10;
+  const i = Math.min(35, Math.floor(x)), u = x - i;
+  return (ARC0 + ARC * (CDF[i] + (CDF[i + 1] - CDF[i]) * u)) % 360;
+}
+const lightOf = (lat, dark) => { const t = Math.max(0, Math.min(1, (lat + 60) / 130)); return dark ? 0.66 + 0.18 * t : 0.44 + 0.16 * t; };
+function hash(s) { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+  h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16; return h >>> 0; }
+// OKLCH → sRGB hex, chroma reduced until it fits the gamut
+function oklch(L, C, H) {
+  const conv = (c) => {
+    const a = c * Math.cos(H * Math.PI / 180), b = c * Math.sin(H * Math.PI / 180);
+    const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3, m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3, s = (L - 0.0894841775 * a - 1.2914855480 * b) ** 3;
+    return [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s];
+  };
+  let lo = 0, hi = C, rgb = conv(C);
+  if (rgb.some((v) => v < 0 || v > 1)) { for (let k = 0; k < 14; k++) { const mid = (lo + hi) / 2; if (conv(mid).some((v) => v < 0 || v > 1)) hi = mid; else lo = mid; } rgb = conv(lo); }
+  return '#' + rgb.map((v) => { v = Math.max(0, Math.min(1, v)); v = v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055; return Math.round(v * 255).toString(16).padStart(2, '0'); }).join('');
+}
+// the atlas: anchor colours over the busy regions (OKLCH hue, lightness), blended smoothly between
+// them by distance (a Gaussian of 700 km, and a faint 3000 km one so the empty places get a colour too)
+const ANCHORS = [
+  // Europe
+  [54, -3, 250, 0.76, 'UK, IE'], [46.5, 2.5, 300, 0.74, 'France'], [40, -4, 55, 0.76, 'Iberia'], [51.5, 9, 145, 0.78, 'DE, NL, BE'],
+  [42.5, 12.5, 25, 0.72, 'Italy'], [51, 18, 210, 0.78, 'PL, CZ, SK'], [61, 15, 185, 0.82, 'Scandinavia'], [42, 22, 355, 0.76, 'Balkans, GR'],
+  [50, 33, 330, 0.76, 'Ukraine'], [57, 42, 275, 0.8, 'Russia (Eu.)'], [64, 27, 150, 0.84, 'Finland'], [47.5, 19, 165, 0.8, 'HU, AT, HR'],
+  // North America
+  [42, -73, 250, 0.78, 'US 1, 2'], [39.5, -77, 215, 0.76, 'US 3'], [33, -84, 185, 0.74, 'US 4'], [41.5, -86, 145, 0.78, 'US 8, 9'],
+  [31, -97, 55, 0.74, 'US 5'], [37, -120, 300, 0.76, 'US 6'], [44, -114, 330, 0.8, 'US 7'], [41, -98, 25, 0.76, 'US 0'],
+  [46.5, -72, 275, 0.82, 'VE 2, VO'], [44, -79.5, 175, 0.82, 'VE 3'], [52, -112, 355, 0.82, 'VE 4–7'], [64, -152, 25, 0.84, 'Alaska'],
+  [18, -70, 145, 0.72, 'Caribbean'], [20, -100, 300, 0.7, 'Mexico'],
+  // South America
+  [-7, -37, 145, 0.7, 'Brazil NE (PY7)'], [-21.5, -45, 185, 0.72, 'Brazil SE (PY1, 2, 4)'], [-28, -51.5, 230, 0.72, 'Brazil S (PY3, 5)'], [-12, -50, 55, 0.7, 'Brazil centre, N'],
+  [-34, -60, 260, 0.7, 'Argentina'], [-33, -71, 300, 0.68, 'Chile'], [0, -76, 25, 0.68, 'Peru, Ec., Col.'], [8, -66, 355, 0.7, 'Venezuela'],
+  // Africa, Middle East
+  [32, 5, 330, 0.74, 'N. Africa'], [10, -5, 55, 0.7, 'W. Africa'], [-29, 25, 185, 0.7, 'S. Africa'], [-2, 37, 300, 0.7, 'E. Africa'],
+  [28, -16, 145, 0.74, 'Canaries'], [31, 38, 25, 0.76, 'Middle East'], [38.5, 35, 55, 0.78, 'Turkey'],
+  // Asia
+  [22, 78, 145, 0.74, 'India'], [12, 103, 210, 0.72, 'SE Asia'], [34, 110, 25, 0.76, 'China'], [37, 127.5, 185, 0.78, 'Korea'],
+  [35.8, 139.6, 355, 0.8, 'JA1'], [34.7, 135.5, 55, 0.78, 'JA2, 3'], [32.8, 131, 25, 0.76, 'JA4–6'], [39.5, 140.5, 250, 0.82, 'JA7, 0'], [43.2, 142.8, 300, 0.84, 'JA8'],
+  [13, 122, 145, 0.72, 'Philippines'], [-3, 113, 55, 0.7, 'Indonesia'], [56, 61, 145, 0.82, 'Urals'], [55, 85, 210, 0.82, 'Siberia'], [50, 135, 55, 0.82, 'Russia far east'],
+  [43, 70, 300, 0.78, 'Central Asia'],
+  // Oceania, Pacific
+  [-33.5, 150, 250, 0.72, 'VK2'], [-37.5, 144.5, 210, 0.72, 'VK3, 7'], [-22, 147, 55, 0.72, 'VK4'], [-32.5, 137, 300, 0.7, 'VK5, 8'], [-30, 117, 25, 0.7, 'VK6'],
+  [-41, 174, 145, 0.72, 'New Zealand'], [-15, -170, 185, 0.72, 'Pacific islands'], [20.5, -157, 330, 0.76, 'Hawaii'],
+].map(([la, lo, h, L, name]) => ({ la, lo, h, L, name, v: [Math.cos(la * Math.PI / 180) * Math.cos(lo * Math.PI / 180), Math.cos(la * Math.PI / 180) * Math.sin(lo * Math.PI / 180), Math.sin(la * Math.PI / 180)] }));
+function atlas(lat, lon) {
+  const v = [Math.cos(lat * Math.PI / 180) * Math.cos(lon * Math.PI / 180), Math.cos(lat * Math.PI / 180) * Math.sin(lon * Math.PI / 180), Math.sin(lat * Math.PI / 180)];
+  let x = 0, y = 0, L = 0, W = 0;
+  for (const a of ANCHORS) {
+    const d = 6371 * Math.acos(Math.max(-1, Math.min(1, v[0] * a.v[0] + v[1] * a.v[1] + v[2] * a.v[2])));
+    const w = Math.exp(-((d / 700) ** 2)) + 0.01 * Math.exp(-((d / 3000) ** 2)) + 1e-9;
+    x += w * Math.cos(a.h * Math.PI / 180); y += w * Math.sin(a.h * Math.PI / 180); L += w * a.L; W += w;
+  }
+  let h = (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+  if (h > 75 && h < 115) h = h < 95 ? 75 : 115;                 // a blend never lands on the muddy yellows
+  return { h, L: L / W };
+}
+let MODEL = location.hash === '#lon' ? 'lon' : 'atlas';
+const base = (lat, lon, dark) => MODEL === 'lon' ? { h: hueOf(lon), L: lightOf(lat, dark) } : (() => { const a = atlas(lat, lon); return { h: a.h, L: dark ? a.L : a.L - 0.26 }; })();
+// a place for a call: its grid's square centre, else its call area, else its country
+function placeOf(call, grid) {
+  const g = grid && geoGrid(grid.slice(0, 4));
+  if (g) return { p: g, how: 'grid ' + grid.slice(0, 4) };
+  const co = geoCountry(call);
+  if (!co) return null;
+  const b = call.split('/')[0];
+  if (co.cc === 'US' && /^[AKNW]?[HLP]\d/.test(b.slice(0, 3)) && /^(A[HLP]|K[HLP]|N[HLP]|W[HLP])/.test(b)) {   // Hawaii, Alaska, Puerto Rico: their own places
+    const k = b[1] === 'H' ? [20.5, -157] : b[1] === 'L' ? [64, -152] : [18.2, -66.5];
+    return { p: k, how: `${co.flag} ${b[1] === 'H' ? 'Hawaii' : b[1] === 'L' ? 'Alaska' : 'Puerto Rico'}`, guess: true };
+  }
+  const d = CALLS_DIGIT(call), A = AREA[co.cc];
+  if (A && d !== null && A[d]) return { p: A[d], how: `${co.flag} call area ${d}`, guess: true };
+  const c = CENTRE[co.cc];
+  return c ? { p: [c[0], c[1]], how: `${co.flag} ${co.name}`, guess: true } : null;
+}
+function colorOf(call, grid, dark = true) {
+  const pl = placeOf(call, grid), h = hash(call.toUpperCase());
+  if (!pl) return { c: oklch(dark ? 0.72 : 0.5, 0.05, (h >>> 16) % 360), how: 'unknown' };
+  const n = MODEL === 'lon' ? [6, 0.03] : [12, 0.045];      // the per-call nudge: hue ± n[0]°, lightness ± n[1]
+  const dh = [-1, -0.5, 0, 0.5, 1][(h >>> 16) % 5] * n[0], dl = [-1, 0, 1][h % 3] * n[1], b = base(pl.p[0], pl.p[1], dark);
+  let hh = (b.h + dh + 360) % 360; if (hh > 75 && hh < 115) hh = hh < 95 ? 75 : 115;   // nor does the nudge
+  return { c: oklch(b.L + dl, pl.guess ? 0.07 : 0.15, hh), how: pl.how, guess: pl.guess, p: pl.p };
+}
+
+// ── the samples ──
+const DEC = [
+  ['CQ K1ABC FN42', 'K1ABC', 'FN42'], ['K1ABC W1AW -12', 'W1AW', 'FN31'], ['CQ N1QQQ FN42', 'N1QQQ', 'FN42'], ['CQ VE3XYZ FN03', 'VE3XYZ', 'FN03'],
+  ['CQ W6ABC CM87', 'W6ABC', 'CM87'], ['CQ W5XYZ EM12', 'W5XYZ', 'EM12'], ['CQ KH6ABC BL01', 'KH6ABC', 'BL01'],
+  ['CQ G4XYZ IO91', 'G4XYZ', 'IO91'], ['G4XYZ DL1ABC JO62', 'DL1ABC', 'JO62'], ['CQ F5ABC JN18', 'F5ABC', 'JN18'], ['CQ I2ABC JN45', 'I2ABC', 'JN45'],
+  ['CQ OK1ABC JO70', 'OK1ABC', 'JO70'], ['CQ SP9XYZ KN09', 'SP9XYZ', 'KN09'], ['CQ EA8ZZ IL18', 'EA8ZZ', 'IL18'], ['CQ 4X1ABC KM72', '4X1ABC', 'KM72'],
+  ['CQ UA9ABC MO06', 'UA9ABC', 'MO06'], ['CQ JA1ABC PM95', 'JA1ABC', 'PM95'], ['JA1ABC JA3XYZ PM74', 'JA3XYZ', 'PM74'], ['CQ VK2ABC QF56', 'VK2ABC', 'QF56'],
+  ['CQ ZL2ABC RE78', 'ZL2ABC', 'RE78'], ['CQ ZS6ABC KG33', 'ZS6ABC', 'KG33'], ['CQ LU1ABC GF05', 'LU1ABC', 'GF05'], ['CQ PU7FTW HI22', 'PU7FTW', 'HI22'],
+  ['PU7FTW PY2XYZ GG66', 'PY2XYZ', 'GG66'],
+];
+const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+const GRIDS = Object.fromEntries(DEC.map(([, c, g]) => [c, g]));
+const colorMsg = (text, fn) => text.split(' ').map((w) => GRIDS[w] || /^[A-Z0-9]+$/.test(w) && /\d/.test(w) && /[A-Z]/.test(w) && w.length > 3 && !geoGrid(w) ? `<span style="color:${fn(w)}">${w}</span>` : `<span style="color:var(--t2)">${w}</span>`).join(' ');
+document.getElementById('dec-old').innerHTML = DEC.map(([t]) => `<tr><td class="msg">${colorMsg(t, (w) => callColor(w))}</td></tr>`).join('');
+document.getElementById('dec-new').innerHTML = DEC.map(([t, c]) => `<tr><td class="msg">${colorMsg(t, (w) => colorOf(w, GRIDS[w]).c)}</td><td class="where">${esc(colorOf(c, GRIDS[c]).how)}</td></tr>`).join('');
+
+const row = (call, grid, dark = true) => { const k = colorOf(call, grid, dark); return `<td><span class="sw" style="background:${k.c}"></span><span class="call" style="color:${k.c}">${call}</span></td><td class="where">${esc(k.how)}${k.guess ? ' (muted: a guess)' : ''}</td><td class="where mono">${k.c}</td>`; };
+document.getElementById('nb').innerHTML = '<tr><th>FN42 (Boston)</th><th></th><th></th></tr>' + ['K1ABC', 'K1ABD', 'W1XYZ', 'N1QQQ', 'KB1ZZZ', 'AA1BB'].map((c) => `<tr>${row(c, 'FN42')}</tr>`).join('');
+document.getElementById('nb2').innerHTML = '<tr><th>JO62 (Berlin)</th><th></th><th></th></tr>' + ['DL1ABC', 'DL1ABD', 'DK2XYZ', 'DJ5QQ', 'DO1ZZZ', 'DM3BB'].map((c) => `<tr>${row(c, 'JO62')}</tr>`).join('');
+const PH = [['K4QQQ', 'EM73'], ['PY5ABC', 'GG54'], ['JA8XYZ', 'QN02'], ['VK6XYZ', 'OF78'], ['R3ABC', 'KO85'], ['UA0ABC', 'OO33'], ['DL9ZZZ', 'JN58'], ['HB9XYZ', 'JN47'], ['9A1ABC', 'JN75']];
+document.getElementById('ph').innerHTML = '<tr><th>grid not known yet</th><th></th><th></th><th></th><th>its grid arrives</th><th></th><th></th></tr>' +
+  PH.map(([c, g]) => `<tr>${row(c)}<td class="arrow">→</td>${row(c, g)}</tr>`).join('');
+document.getElementById('lt').innerHTML = DEC.slice(0, 12).map(([, c]) => `<tr>${row(c, GRIDS[c], false)}</tr>`).join('');
+
+// the world: every place's colour, the coastlines over it, the sample stations
+(() => {
+  const cv = document.getElementById('world'), g = cv.getContext('2d'), W = cv.width, H = cv.height;
+  const X = (lon) => (lon + 180) / 360 * W, Y = (lat) => (90 - lat) / 180 * H;
+  const step = 4;
+  for (let y = 0; y < H; y += step) for (let x = 0; x < W; x += step) {
+    const lon = x / W * 360 - 180, lat = 90 - y / H * 180;
+    const b = base(lat, lon, true); g.fillStyle = oklch(b.L, 0.15, b.h); g.fillRect(x, y, step, step);
+  }
+  g.fillStyle = 'rgba(13, 17, 23, 0.55)'; g.fillRect(0, 0, W, H);        // the sea dimmed, the land lit:
+  g.save(); g.beginPath();
+  for (const r of GEO_LAND) { for (let i = 0; i < r.length; i += 2) { const x = X(r[i] / 10), y = Y(r[i + 1] / 10); i ? g.lineTo(x, y) : g.moveTo(x, y); } g.closePath(); }
+  g.clip('evenodd');
+  for (let y = 0; y < H; y += step) for (let x = 0; x < W; x += step) { const lon = x / W * 360 - 180, lat = 90 - y / H * 180, b = base(lat, lon, true); g.fillStyle = oklch(b.L, 0.15, b.h); g.fillRect(x, y, step, step); }
+  g.restore();
+  g.strokeStyle = 'rgba(13, 17, 23, 0.8)'; g.lineWidth = 1; g.beginPath();
+  for (const r of GEO_LAND) { for (let i = 0; i < r.length; i += 2) { const x = X(r[i] / 10), y = Y(r[i + 1] / 10); i ? g.lineTo(x, y) : g.moveTo(x, y); } g.closePath(); }
+  g.stroke();
+  g.font = '600 11px "JetBrains Mono", monospace';
+  for (const [, c, gr] of DEC) {
+    const k = colorOf(c, gr), [la, lo] = k.p, x = X(lo), y = Y(la);
+    g.beginPath(); g.arc(x, y, 4, 0, 7); g.fillStyle = k.c; g.fill(); g.lineWidth = 1.5; g.strokeStyle = '#0d1117'; g.stroke();
+    g.lineWidth = 3; g.strokeStyle = 'rgba(13,17,23,.85)'; g.strokeText(c, x + 7, y + 4); g.fillStyle = k.c; g.fillText(c, x + 7, y + 4);
+  }
+  if (MODEL === 'lon') { g.strokeStyle = 'rgba(255,255,255,.25)'; g.setLineDash([4, 4]); g.beginPath(); g.moveTo(X(SEAM), 0); g.lineTo(X(SEAM), H); g.stroke(); g.setLineDash([]); }
+  document.getElementById('lonlegend').innerHTML = MODEL === 'lon' ? '<span>dashed line: the hue wheel\'s seam (−170°)</span>'
+    : `<span>${ANCHORS.length} anchor colours, blended by distance (700 km).</span>`;
+})();
+addEventListener('hashchange', () => location.reload());
+document.getElementById(MODEL === 'lon' ? 'm-lon' : 'm-atlas').style.fontWeight = '700';
+</script>
+</body>
+</html>
