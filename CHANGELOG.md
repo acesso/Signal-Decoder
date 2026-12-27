@@ -14,6 +14,12 @@ them into a version section when cutting a release.
 
 ### Changed
 
+- Bridge `/ft8` contact cards and map dots: coloured by country by default
+  (a new "by country" setting beside track, SNR and age). Each country keeps one
+  colour everywhere; the busiest FT8 countries get hues spread far apart, with
+  Brazil's neighbours set apart from it, and the map key lists the countries
+  heard with their flags. A browser that had chosen another mode starts on
+  country once.
 - Bridge `/ft8` globe: place names, borders and roads now lie flat on the
   ground as on a regular map, sharper as you zoom in, down to street level;
   only the stations' callsigns float. A new Map style (a dark street map)

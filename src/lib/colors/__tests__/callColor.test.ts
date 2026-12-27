@@ -1,4 +1,4 @@
-import { callColor, colorAt, placeOf, gridSquareCentre, oklchHex, atlas } from '../callColor';
+import { callColor, colorAt, placeOf, gridSquareCentre, oklchHex, atlas, countryColor } from '../callColor';
 
 // OKLab distance (×100) of two #rrggbb colours: how different they look
 function lab(hex: string): [number, number, number] {
@@ -88,5 +88,20 @@ describe('callColor', () => {
     expect(oklchHex(1, 0, 0)).toBe('#ffffff');
     expect(oklchHex(0, 0, 0)).toBe('#000000');
     expect(oklchHex(0.7, 0.4, 145)).toMatch(/^#[0-9a-f]{6}$/);
+  });
+});
+
+describe('countryColor', () => {
+  it('gives every call of one country the same colour', () => {
+    expect(countryColor('JA1ABC')).toBe(countryColor('JH4HMG'));
+    expect(countryColor('JA1ABC')).toBe(countryColor('JA0HXV'));
+    expect(countryColor('K3QM')).toBe(countryColor('AK6XK'));
+  });
+  it('tells far countries apart', () => {
+    expect(countryColor('JA1ABC')).not.toBe(countryColor('PY2ABC'));
+    expect(countryColor('K3QM')).not.toBe(countryColor('DL1ABC'));
+  });
+  it('is null for an unknown prefix', () => {
+    expect(countryColor('')).toBeNull();
   });
 });

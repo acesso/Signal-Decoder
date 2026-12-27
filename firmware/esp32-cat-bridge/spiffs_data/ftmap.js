@@ -21,7 +21,7 @@ let ctDirty = false;
 let home = null;             // [lat, lon] of the station's locator
 const mapState = {
   span: Number(store.get('map_span', '3600')),
-  color: store.get('map_color', 'track'),
+  color: store.get('map_colour', 'country'),   // was map_color: a new key, so the country grouping shows once
   paths: store.get('map_paths', 'sel'),
   labels: store.get('map_labels', '1') === '1',
   night: store.get('map_night', '1') === '1',
@@ -107,6 +107,7 @@ function placeTip(call) {
 function ctColor(c, now) {
   if (c.mine) return 'var(--mark)';
   if (!Object.keys(c.srcs).length) return '#8a909c';
+  if (mapState.color === 'country') return callCountryColor(c.call) || '#8a909c';   // one colour per country (the atlas at its centre)
   if (mapState.color === 'snr') {
     const v = c.snr ?? -30;
     return v >= -5 ? '#1b7837' : v >= -12 ? '#5aae61' : v >= -18 ? '#d9a03f' : '#c2410c';
@@ -333,6 +334,17 @@ function tipHtml(c) {
 }
 function showLegend() {
   const L = {
+    country: () => {          // the countries heard, most stations first
+      const n = new Map();
+      for (const c of visibleContacts()) {
+        const co = geoCountry(c.call), k = co ? co.name : 'Unknown prefix';
+        const e = n.get(k) || { n: 0, c: callCountryColor(c.call) || '#8a909c', flag: co ? co.flag : '' };
+        e.n++; n.set(k, e);
+      }
+      const all = [...n].sort((a, b) => b[1].n - a[1].n), top = all.slice(0, 10);
+      return top.map(([k, e]) => `<span class="dot" style="--c:${e.c}" title="${e.n} station${e.n === 1 ? '' : 's'}">${e.flag} ${esc(k)}</span>`)
+        .concat(all.length > top.length ? [`<span>+${all.length - top.length} more</span>`] : []);
+    },
     track: () => [...new Set([...contacts.values()].filter((c) => Object.keys(c.srcs).length).map(lastSrc))].map((s) => `<span class="dot" style="--c:${srcColor(s)}">${esc(srcName(s))}</span>`),
     snr: () => [['#1b7837', '≥ −5 dB'], ['#5aae61', '−6 … −12'], ['#d9a03f', '−13 … −18'], ['#c2410c', '< −18']].map(([c, t]) => `<span class="dot" style="--c:${c}">${t}</span>`),
     age: () => [['#1d4ed8', '< 2 min'], ['#4f7fe0', '< 10 min'], ['#8aa8e6', '< 1 h'], ['#a7b0bf', 'older']].map(([c, t]) => `<span class="dot" style="--c:${c}">${t}</span>`),
@@ -576,7 +588,7 @@ $('map-night').checked = mapState.night;
 $('map-src').value = mapState.src;
 $('ct-sort').value = store.get('ct_sort', 'last');
 $('map-span').addEventListener('change', () => { mapState.span = Number($('map-span').value); store.set('map_span', mapState.span); ftContactsShow(); });
-$('map-color').addEventListener('change', () => { mapState.color = $('map-color').value; store.set('map_color', mapState.color); ftContactsShow(); });
+$('map-color').addEventListener('change', () => { mapState.color = $('map-color').value; store.set('map_colour', mapState.color); ftContactsShow(); });
 $('map-paths').addEventListener('change', () => { mapState.paths = $('map-paths').value; store.set('map_paths', mapState.paths); ftContactsShow(); });
 $('map-labels').addEventListener('change', () => { mapState.labels = $('map-labels').checked; store.set('map_labels', mapState.labels ? '1' : '0'); ftContactsShow(); });
 $('map-night').addEventListener('change', () => { mapState.night = $('map-night').checked; store.set('map_night', mapState.night ? '1' : '0'); ftContactsShow(); });

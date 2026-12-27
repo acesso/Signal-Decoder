@@ -1,12 +1,12 @@
 // Callsign colours for the bridge's pages (doc/plans/callsign-colour/PLAN.md): the web app's
 // src/lib/colors/callColor.ts with the grid memory, built into spiffs_data/callcolor.js by
 // `npm run build:bridge-callcolor`. Globals, as before: callColor(call), callHtml(call, shown),
-// colorMessage(text); new: callGridLearn(call, grid), callPlace(call).
+// colorMessage(text); new: callGridLearn(call, grid), callPlace(call), callCountryColor(call).
 //
 // colorMessage learns the grid a message carries before it colours it. When a call's grid changes
 // (a better colour), the spans already shown for it (.callk[data-call]) are recoloured in place and
 // a `callcolor` event goes out (detail: the call) for pages that draw calls on a canvas.
-import { callColor as colorOf, placeOf } from '../../../src/lib/colors/callColor';
+import { callColor as colorOf, countryColor, placeOf } from '../../../src/lib/colors/callColor';
 import { GridMemory, isCallWord } from '../../../src/lib/models/gridMemory';
 
 let store: Storage | null = null;
@@ -61,4 +61,7 @@ const callGridLearn = (call: string, grid: string) => mem.learn(String(call || '
 /** Where a call's colour comes from: {lat, lon, how, label} or null. */
 const callPlace = (call: string) => { const k = String(call || '').trim().toUpperCase(); return placeOf(k, mem.get(k)); };
 
-Object.assign(self, { callColor, callHtml, colorMessage, callGridLearn, callPlace });
+/** The colour of a call's country (one per country, for grouping): null when the prefix is unknown. */
+const callCountryColor = (call: string) => countryColor(String(call || ''), isDark());
+
+Object.assign(self, { callColor, callHtml, colorMessage, callGridLearn, callPlace, callCountryColor });

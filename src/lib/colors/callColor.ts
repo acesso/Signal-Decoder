@@ -169,3 +169,26 @@ export function callColor(call: string, grid?: string | null, dark = true): stri
   if (!key) return '#a3adbf';
   return colorAt(key, placeOf(key, grid), dark);
 }
+
+// ── a country's colour, for grouping (the card edges and map dots of /ft8 and FT Contacts) ──
+// Not the atlas: its hue drifts slowly over the map, so the countries most heard together (JA, the US,
+// EA…) came out nearly one colour. Instead a fixed order of the busiest FT8 countries, each one the
+// golden angle (137.5°) round from the one before, so the first ones stay far apart; any other country
+// gets a slot from its code. Fixed per country: no list or filter repaints it.
+export const COUNTRY_ORDER = ['US', 'JP', 'DE', 'ES', 'IT', 'GB', 'BR', 'RU', 'FR', 'CL', 'AR', 'PL', 'UY', 'UA', 'CA', 'NL',
+  'CZ', 'PY', 'SE', 'AU', 'BE',            // the first 21: the golden angle spreads them evenly (South America's neighbours set apart)
+  'CN', 'KR', 'FI', 'AT', 'HU', 'CH', 'PT', 'GR', 'RO', 'ID', 'TH', 'ZA', 'MX', 'NZ', 'IN', 'TR', 'DK', 'NO', 'SK', 'HR', 'BG'];
+/** A country's colour from its code ("JP"): the same in every list. */
+export function countryCodeColor(cc: string, dark = true): string {
+  const code = (cc || '').toUpperCase();
+  let i = COUNTRY_ORDER.indexOf(code);
+  if (i < 0) i = COUNTRY_ORDER.length + (hash(code) % 97);
+  const h = clearOfYellow((i * 137.508 + 250) % 360);                     // the station's own yellow stays its own
+  const L = [0.74, 0.64, 0.82][i % 3] + (dark ? 0 : LIGHT_SHIFT);        // three lightnesses: a second cue
+  return oklchHex(L, 0.15, h);
+}
+/** The colour of a call's country (from its prefix); null when the prefix is unknown. */
+export function countryColor(call: string, dark = true): string | null {
+  const co = callsignCountry((call || '').trim().toUpperCase());
+  return co ? countryCodeColor(co.countryCode, dark) : null;
+}
