@@ -609,6 +609,8 @@ export interface AudioMarker {
 interface GLBand {
   freq: number
   color: string
+  /** the band's width (default 80 Hz: MFSK's tones) */
+  widthHz?: number
 }
 
 // Config for the I/Q-mode passband marker — a SEPARATE concept from
@@ -1418,7 +1420,7 @@ export default function SignalAnalysisPanel(props: Props): JSX.Element {
     // positions, meaningless on the raw wideband I/Q spectrum.
     props.glBands && !onRawTap()
       ? props.glBands.map((ch) => {
-          const halfBw = 40
+          const halfBw = (ch.widthHz ?? 80) / 2
           return { fromHz: ch.freq - halfBw, toHz: ch.freq + halfBw, color: ch.color }
         })
       : effectiveMarkers().map((m) => {

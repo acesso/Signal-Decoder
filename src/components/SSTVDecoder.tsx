@@ -9,6 +9,14 @@ import { SSTV_MODES } from '$decoder-lib/sstv/constants'
 import { DecoderState } from '$decoder-lib/sstv/decoder'
 import { loadNumberArray } from '$decoder-lib/storage'
 import { formatSignalReport } from '$decoder-lib/sstv/signalReport'
+import { appMarkerShade } from '$decoder-lib/colors/tracks'
+
+// the waterfall's SSTV marks, in SSTV's hue (lib/colors/tracks.ts): the 1200 Hz sync and the
+// 1500–2300 Hz image band
+const SSTV_BANDS = [
+  { freq: 1200, widthHz: 60, color: appMarkerShade('sstv') },
+  { freq: 1900, widthHz: 800, color: appMarkerShade('sstv', 1) },
+]
 
 const DEFAULT_PANEL_WEIGHTS = [1.5, 1, 0.75]
 const LS_PANEL_WEIGHTS = 'sstv_panel_weights'
@@ -269,6 +277,7 @@ export default function SSTVDecoder(props: DecoderProps & { onReply?: (img: Capt
               isRecording={processor.state().isRecording}
               vfoFrequency={props.vfoFrequency}
               storageKeyPrefix="sstv"
+              glBands={SSTV_BANDS}
               bare
               class="min-w-0 flex-1"
             />
@@ -285,6 +294,7 @@ export default function SSTVDecoder(props: DecoderProps & { onReply?: (img: Capt
             isRecording={processor.state().isRecording}
             vfoFrequency={props.vfoFrequency}
             storageKeyPrefix="sstv_iq"
+            glBands={SSTV_BANDS}
             defaultMaxHz={props.iqBridge!.state().sampleRateHz / 2}
             passband={{ centerHz: props.iqBridge!.state().passbandCenterHz, bandwidthHz: props.iqBridge!.state().passbandBandwidthHz }}
             onPassbandChange={(p) => props.iqBridge!.setPassband(p.centerHz, p.bandwidthHz)}

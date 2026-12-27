@@ -12,6 +12,7 @@ import type { DecoderControls, DecoderProps } from '../lib/decoderControls'
 import SignalAnalysisPanel from './SignalAnalysisPanel'
 import { SessionCard } from './SessionCard'
 import PanelRow, { type PanelDef } from './PanelRow'
+import { appMarkerShade } from '$decoder-lib/colors/tracks'
 
 const DISPLAY_MAX_HZ = 1500
 const DEFAULT_PANEL_WEIGHTS = [1, 1, 1]
@@ -57,6 +58,7 @@ export default function RTTYDecoder(props: RTTYDecoderProps): JSX.Element {
     () => sessions.state().sessions.find((s) => s.id === sessions.state().activeSessionId) ?? sessions.state().sessions[0],
   )
   const activeConfig = createMemo(() => activeSession().config)
+  const sessionIndex = createMemo(() => Math.max(0, sessions.state().sessions.findIndex((s) => s.id === activeSession().id)))
 
   // The spectrum's draggable squelch line edits the ACTIVE session, since
   // the spectrum shows that session's markers — each session carries its own
@@ -163,10 +165,10 @@ export default function RTTYDecoder(props: RTTYDecoderProps): JSX.Element {
   )
   const halfBW = createMemo(() => activeConfig().baudRate / 2)
   const spectrumMarkers = createMemo(() => [
-    // Red, not blue — a blue marker disappears into the waterfall's dark-blue
-    // quiet floor.
-    { freq: markFreq(), color: '#ef4444', label: 'M', bandwidthHz: halfBW() * 2 },
-    { freq: spaceFreq(), color: '#fb923c', label: 'S', bandwidthHz: halfBW() * 2 },
+    // RTTY's hue in this session's shade (lib/colors/tracks.ts): mark, and space lighter. Lifted
+    // toward white, so they stay clear of the waterfall's dark-blue quiet floor.
+    { freq: markFreq(), color: appMarkerShade('rtty', sessionIndex()), label: 'M', bandwidthHz: halfBW() * 2 },
+    { freq: spaceFreq(), color: appMarkerShade('rtty', sessionIndex(), true), label: 'S', bandwidthHz: halfBW() * 2 },
   ])
 
   let textareaEl: HTMLTextAreaElement | undefined

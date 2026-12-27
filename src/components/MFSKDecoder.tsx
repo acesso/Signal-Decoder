@@ -15,6 +15,7 @@ import { decodeCCIR476FromBits } from '$decoder-lib/mfsk/ccir476'
 import { decodeMFSKVaricode } from '$decoder-lib/mfsk/varicode'
 import { decodeMFSKWithFECIncremental, makeFECCursor, type FECCursor } from '$decoder-lib/mfsk/fec'
 import { loadNumberArray, saveNumberArray, loadNumber, saveNumber, loadBoolean, saveBoolean } from '$decoder-lib/storage'
+import { appMarkerShade } from '$decoder-lib/colors/tracks'
 
 type Encoding = 'ascii' | 'baudot' | 'varicode' | 'ccir476'
 
@@ -31,8 +32,9 @@ const AXIS_H = 25
 const PLOT_H = CANVAS_H - AXIS_H
 const MAX_TXT = 20_000 // max chars kept in the decoded text box
 
-// Single default tone color — user can change per-tone
-const DEFAULT_TONE_COLOR = '#93c5fd'
+// Single default tone color — user can change per-tone: MFSK's hue (lib/colors/tracks.ts), lifted
+// toward white to stay clear of the waterfall's dark floor
+const DEFAULT_TONE_COLOR = appMarkerShade('mfsk')
 
 function makeId() {
   return Math.random().toString(36).slice(2, 9)

@@ -8,6 +8,7 @@ import NumberField from './NumberField'
 import { createCWProcessor, type TextToken } from '../lib/cw/processor'
 import { resolveAudioSource, type AudioSourceKind } from '../lib/audio/audioSource'
 import { loadNumberArray } from '$decoder-lib/storage'
+import { appMarkerShade } from '$decoder-lib/colors/tracks'
 
 const DEFAULT_PANEL_WEIGHTS = [1, 1, 0.75]
 const LS_PANEL_WEIGHTS = 'cw_panel_weights'
@@ -514,8 +515,8 @@ export default function CWDecoder(props: DecoderProps): JSX.Element {
               isRecording={processor.state().isRecording}
               storageKeyPrefix="cw"
               markers={[
-                { freq: toneFreq(), color: '#ef4444', label: 'T', bandwidthHz: filterBandwidth() },
-                ...(dualMode() ? [{ freq: toneFreq2(), color: '#fdba74', label: 'T2', bandwidthHz: filterBandwidth() }] : []),
+                { freq: toneFreq(), color: appMarkerShade('cw'), label: 'T', bandwidthHz: filterBandwidth() },
+                ...(dualMode() ? [{ freq: toneFreq2(), color: appMarkerShade('cw', 0, true), label: 'T2', bandwidthHz: filterBandwidth() }] : []),
               ]}
               onMarkerDrag={(idx, newHz) => {
                 const f = Math.max(50, newHz)
@@ -553,8 +554,8 @@ export default function CWDecoder(props: DecoderProps): JSX.Element {
                effectiveMarkers/handleMarkerDrag in SignalAnalysisPanel
                already only surface these on the processed tap. */
             markers={[
-              { freq: toneFreq(), color: '#ef4444', label: 'T', bandwidthHz: filterBandwidth() },
-              ...(dualMode() ? [{ freq: toneFreq2(), color: '#fdba74', label: 'T2', bandwidthHz: filterBandwidth() }] : []),
+              { freq: toneFreq(), color: appMarkerShade('cw'), label: 'T', bandwidthHz: filterBandwidth() },
+              ...(dualMode() ? [{ freq: toneFreq2(), color: appMarkerShade('cw', 0, true), label: 'T2', bandwidthHz: filterBandwidth() }] : []),
             ]}
             onMarkerDrag={(idx, newHz) => {
               const f = Math.max(50, newHz)

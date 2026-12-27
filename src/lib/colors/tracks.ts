@@ -45,3 +45,18 @@ export const APP_MODE_HUES = {
   ft8: MODE_HUES.ft8, ft4: MODE_HUES.ft4, cw: MODE_HUES.cw,
   rtty: '#818cf8', sstv: '#f472b6', mfsk: '#ea580c',
 } as const;
+
+const mixRgb = (a: string, b: string, t: number) => {
+  const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16);
+  return '#' + [16, 8, 0].map((s) => Math.round(((pa >> s) & 255) + (((pb >> s) & 255) - ((pa >> s) & 255)) * t).toString(16).padStart(2, '0')).join('');
+};
+/**
+ * A web app mode's marker shade on the waterfall: k counts its sessions or channels (0, 1, 2… then
+ * round again), `light` the second marker of a pair (RTTY's space, CW's second tone). Lifted toward
+ * white, so a marker stays clear of the waterfall's dark blue floor; still the mode's hue.
+ */
+export function appMarkerShade(mode: keyof typeof APP_MODE_HUES, k = 0, light = false): string {
+  const hue = APP_MODE_HUES[mode];
+  const lift = [0.35, 0.15, 0.55][((k % 3) + 3) % 3] + (light ? 0.3 : 0);
+  return mixRgb(hue, '#ffffff', Math.min(0.85, lift));
+}
