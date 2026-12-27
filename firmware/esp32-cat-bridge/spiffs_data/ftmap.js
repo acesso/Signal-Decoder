@@ -48,7 +48,7 @@ function ftContactsAdd(list) {
     if (r.snr !== undefined && (c.best === null || r.snr > c.best)) c.best = r.snr;
     c.srcs[r.src] = Math.max(c.srcs[r.src] || 0, r.utc);
     const g = gridOf(r.text);
-    if (g) c.grid = g;
+    if (g) { c.grid = g; callGridLearn(call, g); }
     if (r.text.trim().startsWith('CQ ')) { c.cq = true; if (r.utc >= (c.cqAt || 0)) { c.cqAt = r.utc; c.cqSrc = r.src; } }
     changed = true;
   }
@@ -69,7 +69,7 @@ function ftMyTx(call, m) {
   c.last = Math.max(c.last, m.utc);
   c.first = Math.min(c.first, m.utc);
   const g = gridOf(m.text);
-  if (g) c.grid = g;
+  if (g) { c.grid = g; callGridLearn(call, g); }
   if (m.text.trim().startsWith('CQ ')) c.cq = true;
   ctDirty = true;
   ctSave();
@@ -92,13 +92,18 @@ function ctSave() {
 }
 function ctLoad() {
   try {
-    for (const c of JSON.parse(store.get('ft8_contacts', '[]'))) if (c && c.call && c.msgs) contacts.set(c.call, c);
+    for (const c of JSON.parse(store.get('ft8_contacts', '[]'))) if (c && c.call && c.msgs) { contacts.set(c.call, c); if (c.grid) callGridLearn(c.call, c.grid); }
   } catch { /* none */ }
   ctPrune();
 }
 
 const lastSrc = (c) => Object.entries(c.srcs).sort((a, b) => b[1] - a[1])[0][0];
 const where = (c) => geoGrid(c.grid);
+// where a call's colour comes from, for its card's tooltip
+function placeTip(call) {
+  const p = callPlace(call);
+  return !p ? 'Colour: no known prefix' : p.how === 'grid' ? `Colour from its locator ${p.label}` : `Colour from ${p.label} (muted: no locator heard yet)`;
+}
 function ctColor(c, now) {
   if (c.mine) return 'var(--mark)';
   if (!Object.keys(c.srcs).length) return '#8a909c';
@@ -183,7 +188,7 @@ function renderCards() {
         `<a href="https://pskreporter.info/pskmap.html?preset&callsign=${encodeURIComponent(c.call)}&timerange=3600" target="_blank" rel="noopener">PSK Reporter ↗</a></div>`;
     }
     return `<div class="cc${c.call === ctSel ? ' sel' : ''}${c.mine ? ' mine' : ''}" data-call="${esc(c.call)}" style="--c:${col}">` +
-      `<div class="cc-h"><span class="cc-call" style="color:${callColor(c.call)}">${esc(c.call)}</span>${co ? `<span title="${esc(co.name)}">${co.flag}</span>` : ''}${marks}<span class="cc-age" title="${c.last ? `Last ${c.mine ? 'sent' : 'heard'} ${hms(c.last * 1000)}; first ${hms(c.first * 1000)}` : 'Not heard in this browser'}">${c.last ? ctAgo(now - c.last) : '–'}</span></div>` +
+      `<div class="cc-h"><span class="cc-call callk" data-call="${esc(c.call)}" style="color:${callColor(c.call)}" title="${esc(placeTip(c.call))}">${esc(c.call)}</span>${co ? `<span title="${esc(co.name)}">${co.flag}</span>` : ''}${marks}<span class="cc-age" title="${c.last ? `Last ${c.mine ? 'sent' : 'heard'} ${hms(c.last * 1000)}; first ${hms(c.first * 1000)}` : 'Not heard in this browser'}">${c.last ? ctAgo(now - c.last) : '–'}</span></div>` +
       `<div class="cc-l">${co ? esc(co.name) : 'Unknown prefix'}${c.grid ? ` · <b>${esc(c.grid)}</b>` : c.mine ? '' : ' · no locator heard'}</div>` +
       (c.mine ? `<div class="cc-l">${c.n} message${c.n === 1 ? '' : 's'} sent while a page was open</div>`
         : c.stub ? '<div class="cc-l">Not heard in this browser</div>'
@@ -599,6 +604,7 @@ $('srcs').addEventListener('click', () => ftContactsShow());
 async function pollHome() {
   try {
     const d = await (await fetch('/ft8/station', { cache: 'no-store' })).json();
+    if (d.call && d.grid) callGridLearn(d.call, d.grid);   // my own colour from my own grid
     const p = geoGrid(d.grid);
     if (p && (!home || p[0] !== home[0] || p[1] !== home[1])) { home = p; ftContactsShow(); }
   } catch { /* next time */ }

@@ -415,6 +415,7 @@ function showPsk() {
   pskCalls.clear();
   for (const r of d.recent || []) if (!pskCalls.has(r.call)) pskCalls.set(r.call, r);
   const list = d.recent || [];
+  for (const r of list) if (r.grid) callGridLearn(r.call, r.grid);
   $('psk-spots').innerHTML = list.length ? list.map((r) => {
     const src = r.track ? `t${r.track}` : `c${r.ch}`;
     const snrCls = r.snr >= -10 ? ' strong' : r.snr < -18 ? ' weak' : '';
@@ -838,6 +839,7 @@ async function pollLog() {
     $('log-count').textContent = `${d.count} QSOs in the bridge's log (room for ${d.capacity}).`;
     showExport(d);
     workedCalls = new Set(d.records.map((r) => adif(r, 'CALL')).filter(Boolean));
+    for (const r of d.records) if (adif(r, 'CALL') && adif(r, 'GRIDSQUARE')) callGridLearn(adif(r, 'CALL'), adif(r, 'GRIDSQUARE'));
     const rows = [...d.records].reverse().map((r) => {
       const date = adif(r, 'QSO_DATE'), time = adif(r, 'TIME_OFF');
       return `<tr><td class="num">${esc(`${date.slice(6, 8)}/${date.slice(4, 6)} ${time.slice(0, 2)}:${time.slice(2, 4)}`)}</td>` +

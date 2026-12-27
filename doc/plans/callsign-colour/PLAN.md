@@ -109,21 +109,19 @@ A call's colour can now change once: when its grid is first learned.
   becomes derived from the contact's current place instead: computed on render, memoised by
   call and place, so a learned grid recolours that contact.
 
-## One algorithm, two copies
+## One algorithm, one source
 
-The web app's TypeScript is the source. `scripts/bridge-geo.mjs` (which already generates the
-bridge's `geo.js` from `prefixes.ts` and the coastlines) also generates a small
-`spiffs_data/callplace.js`. It holds:
+The web app's TypeScript is the only copy:
 
-- the prefix → country table (moved out of `geo.js`, which keeps the outlines);
-- the country centres and the call-area table;
-- the atlas anchors, the lightness band and the nudge sizes.
+- `src/lib/colors/callColor.ts`: the atlas, the call areas, the placeholders, the colour;
+- `src/lib/models/gridMemory.ts`: the grid memory;
+- `firmware/esp32-cat-bridge/web/callcolor.ts`: the bridge's globals (`callColor`, `callHtml`,
+  `colorMessage`, `callGridLearn`, `callPlace`) and the in-place recolouring.
 
-`callcolor.js` uses `callplace.js` and the grid memory. `band.html` and `ft8.html` load both
-(gzipped, a few KB).
-
-A test runs the bridge's `callcolor.js` in Node on a fixture of calls and grids. It checks the
-colours are byte-identical to the TypeScript's, so the two can't drift apart.
+`npm run build:bridge-callcolor` bundles them with esbuild into `spiffs_data/callcolor.js`
+(about 18 KB, 9 KB gzipped, the prefix table and the country centres included), as
+`build:bridge-decoders` does for the decoders. The two can't drift apart, so there is no
+cross-copy test: rebuild after a change to the TypeScript.
 
 ## Tests
 
@@ -136,16 +134,22 @@ colours are byte-identical to the TypeScript's, so the two can't drift apart.
   within a set ΔE of the exact colour (the shift when the grid arrives stays small).
 - **The memory:** the plausibility gate rejects a wrong-country grid; the memory expires after
   30 days and keeps at most 3000 calls.
-- **The two copies agree** (above). The existing `callsignColor.test.ts` cases are rewritten
-  for the new model.
+- **Legible:** every colour keeps 4.5:1 contrast on the dark surfaces, and no hue lands in the
+  muddy yellows.
+- `src/lib/colors/__tests__/callColor.test.ts`, `src/lib/models/__tests__/gridMemory.test.ts`.
+  The web app's `callsignColor.test.ts` is rewritten in phase 3.
 
 ## Phases
+
+Phases 1 and 2 are done; the web app's phase 3 comes with its backport
+(`doc/plans/web-app-ui/PLAN.md`, phase 2).
 
 1. **The model in TypeScript.** `callsignColor(call, place)`, the atlas anchors, the call-area
    table, the placeholder resolution, the tests, the palette validation. Old callers keep
    working through `callsignColor(call)` (the placeholder path).
-2. **The bridge.** Generate `callplace.js`, rewrite `callcolor.js` on it, add the grid memory
-   and the in-place recolouring on `/band` and `/ft8`, plus the cross-copy test.
+2. **The bridge.** `callcolor.js` built from the TypeScript, the grid memory seeded from the
+   decodes, the contacts, the log, the PSK spots and the station's own grid, and the in-place
+   recolouring on `/band` and `/ft8`.
 3. **The web app's contacts.** Seed the memory from `Contact.grids`, derive the colour from the
    place, and recolour when a grid arrives.
 4. **Docs.** CHANGELOG, plus the "golden rule" note: callsign colours mean place now, the same

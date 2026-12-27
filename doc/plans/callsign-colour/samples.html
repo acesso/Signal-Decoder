@@ -23,7 +23,7 @@
 <body>
 <h1>Callsign colours from the station's place: samples</h1>
 <p class="note"><b>Model:</b> <a href="#atlas" id="m-atlas">atlas (anchor colours per region)</a> · <a href="#lon" id="m-lon">longitude (hue round the world)</a></p>
-<p class="note">Two prototypes. <b>Atlas</b>: hand-placed anchor colours over the busy regions (countries in Europe, US/VE/JA/VK/PY call areas…), blended smoothly by distance, plus a nudge from the callsign (hue ±12°, lightness ±0.045). <b>Longitude</b> (the first idea in <code>PLAN.md</code>): hue round the world, more hue where FT8 is busy, lightness from latitude, nudge ±6°. Placeholders (grid not known yet) come from the call area or the country, muted. "Today" is the current text hash (<code>callcolor.js</code>), for comparison.</p>
+<p class="note">Two prototypes. <b>Atlas</b>: hand-placed anchor colours over the busy regions (countries in Europe, US/VE/JA/VK/PY call areas…), blended smoothly by distance, plus a nudge from the callsign (hue ±12°, lightness ±0.045). <b>Longitude</b> (the first idea in <code>PLAN.md</code>): hue round the world, more hue where FT8 is busy, lightness from latitude, nudge ±6°. Placeholders (grid not known yet) come from the call area or the country, muted. "Today" is the text hash used before the atlas, for comparison.</p>
 
 <h2>1 · The colour of every place</h2>
 <p class="note">Each pixel shows the colour a station there would get, before the per-call nudge. Dots are the sample stations below.</p>
@@ -49,7 +49,17 @@
 <div class="card light"><table id="lt"></table></div>
 
 <script src="../../../firmware/esp32-cat-bridge/spiffs_data/geo.js"></script>
-<script src="../../../firmware/esp32-cat-bridge/spiffs_data/callcolor.js"></script>
+<script>
+// the text hash the bridge and the web app used before the atlas (callcolor.js up to 0.34), for comparison
+function callColor(call) {
+  const HUES = [...Array(40).keys()].map((i) => Math.round(i * 9)).filter((h) => h < 50 || h > 92);
+  const key = call.trim().toUpperCase();
+  let h = 0x811c9dc5;
+  for (let i = 0; i < key.length; i++) { h ^= key.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+  h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16; h >>>= 0;
+  return `hsl(${HUES[(h >>> 16) % HUES.length]} ${68 + ((h >>> 8) % 3) * 15}% ${60 + (h % 3) * 9}%)`;
+}
+</script>
 <script>
 'use strict';
 // country centres: the first circle of each country in src/lib/ft/geo.ts (REGIONS)

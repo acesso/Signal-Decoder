@@ -23,6 +23,14 @@ them into a version section when cutting a release.
 - Bridge `/ft8` globe: a new Streets style uses the flat map's own
   OpenStreetMap tiles, darkened the same way, so its detail builds up as you
   zoom just as on the flat map. It replaces the dark gray map.
+- Bridge pages: callsign colours come from the station's place, so stations
+  close together get similar colours (the atlas in
+  `doc/plans/callsign-colour/PLAN.md`), the same on `/ft8`, `/band` and the
+  globe. A station whose locator isn't known yet takes its call area's or
+  country's colour, muted, and gets its own colour as soon as a locator is
+  heard; the spans already shown are recoloured in place. The locators heard
+  are kept in the browser for 30 days. A contact card's callsign tells where
+  its colour comes from.
 
 ### Added
 

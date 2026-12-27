@@ -603,6 +603,7 @@ void main() { float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard;
   // ── drawing ──
   let queued = false, lastT = 0, items = [], listDirty = true;
   function dirty() { if (mode === 'map') { req2(); return; } if (!queued && mode === 'globe') { queued = true; requestAnimationFrame(frame); } }
+  document.addEventListener('callcolor', dirty);   // a call's grid learned: its colour on the canvas
   function frame(t) {
     queued = false;
     if (mode !== 'globe' || document.hidden || !gl) return;

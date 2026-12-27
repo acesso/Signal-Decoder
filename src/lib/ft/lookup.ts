@@ -3,6 +3,9 @@
 // cached and surfaced to the UI whenever they arrive, never blocking decode.
 
 import { baseCallsign } from './parser';
+import { flagEmoji } from './flag';
+
+export { flagEmoji };
 
 export interface GeoInfo {
   country?: string;     // full country name in English
@@ -13,12 +16,6 @@ export interface GeoInfo {
 export interface OperatorInfo {
   name?: string;
   email?: string;
-}
-
-export function flagEmoji(countryCode: string): string {
-  const cc = countryCode.toUpperCase();
-  if (!/^[A-Z]{2}$/.test(cc)) return '';
-  return String.fromCodePoint(...[...cc].map(c => 0x1f1e6 + c.charCodeAt(0) - 65));
 }
 
 // ── Grid → City/Country (Nominatim reverse geocoding) ─────────────────────────

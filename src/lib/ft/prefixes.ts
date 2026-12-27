@@ -1,7 +1,7 @@
 // Country inference from callsign prefix (ITU allocations / DXCC practice).
 // Used as a location fallback when a station's grid was never heard — it can
 // give a country + flag, but never a map position.
-import { flagEmoji } from './lookup';
+import { flagEmoji } from './flag';
 
 // [prefix or A-Z/0-9 range, ISO-3166 alpha-2]. Ranges share their stem and
 // vary only the last character ("PP-PY" → PP…PY). Longest match wins — list

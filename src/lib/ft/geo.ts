@@ -274,3 +274,10 @@ export function latLonPlausibleForCountry(cc: string, latLon: [number, number]):
 export function geoTableCountries(): string[] {
   return Object.keys(REGIONS);
 }
+
+/** A country's centre (its first, main circle), or null if the table has no such country. The
+ *  callsign colours place a station there while its grid is unknown. */
+export function countryCentre(cc: string): [number, number] | null {
+  const c = REGIONS[cc.toUpperCase()];
+  return c ? [c[0][0], c[0][1]] : null;
+}
