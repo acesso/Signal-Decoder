@@ -132,7 +132,7 @@ function FrequencyInput(props: { frequency: number | null; onCommit: (hz: number
   const unitToggle = (
     <button
       onMouseDown={(e) => { e.preventDefault(); toggleUnit() }}
-      class="text-[10px] font-bold px-1.5 py-1 rounded bg-[#21262d] border border-[#30363d] text-[#8b949e] hover:text-[#c9d1d9] hover:border-[#8b949e] transition-colors select-none shrink-0"
+      class="text-[10px] font-bold px-1.5 py-1 rounded bg-ui-raise border border-ui-line2 text-ui-t2 hover:text-ui-t1 hover:border-ui-t3 transition-colors select-none shrink-0"
       title="Switch between MHz and kHz"
     >
       {unit()}
@@ -159,11 +159,11 @@ function FrequencyInput(props: { frequency: number | null; onCommit: (hz: number
               }
               return (
                 <>
-                  <span class="text-[#c9d1d9]">{mhzPart}</span>
-                  <span class="text-[#484f58]">.</span>
-                  <span class="text-[#79c0ff]">{khzPart}</span>
-                  <span class="text-[#484f58]">.</span>
-                  <span class="text-[#6e7681]">{hzPart}</span>
+                  <span class="text-ui-t1">{mhzPart}</span>
+                  <span class="text-ui-t3">.</span>
+                  <span class="text-ui-acc-t">{khzPart}</span>
+                  <span class="text-ui-t3">.</span>
+                  <span class="text-ui-t3">{hzPart}</span>
                 </>
               )
             })()}
@@ -184,7 +184,7 @@ function FrequencyInput(props: { frequency: number | null; onCommit: (hz: number
           }}
           onWheel={onWheel}
           placeholder={unit() === 'MHz' ? '14.225000' : '14225.000'}
-          class="w-32 bg-[#0d1117] border border-[#388bfd] text-[#79c0ff] font-mono text-sm px-2 py-1 rounded focus:outline-none"
+          class="w-32 bg-ui-page border border-ui-acc2 text-ui-acc-t font-mono text-sm px-2 py-1 rounded focus:outline-none"
         />
         {unitToggle}
       </div>
@@ -202,7 +202,7 @@ function ModeSelector(props: { mode: CATMode | null; onChange: (m: CATMode) => v
           <button
             onClick={() => props.onChange(m)}
             class={`text-[10px] font-semibold px-1.5 py-1 rounded transition-colors
-              ${props.mode === m ? 'bg-[#388bfd] text-white' : 'text-[#8b949e] hover:text-[#c9d1d9]'}`}
+              ${props.mode === m ? 'bg-ui-acc2 text-white' : 'text-ui-t2 hover:text-ui-t1'}`}
           >
             {m}
           </button>
@@ -219,7 +219,7 @@ function ModeSelector(props: { mode: CATMode | null; onChange: (m: CATMode) => v
 // alarm stays red regardless — it's about the CAT link, not RF.
 const DIAG_TITLE = ' Radio is in diagnostic mode — no RF reaches the antenna.'
 
-const TX_REPORT_COLORS = { ok: '#3fb950', warn: '#d29922', bad: '#f85149' } as const
+const TX_REPORT_COLORS = { ok: '#22c55e', warn: '#ca8a04', bad: '#ef4444' } as const
 
 // The radio's report on the last transmission (TA): a dot and a few words,
 // details and what to change on hover. Live while keyed in diagnostic mode.
@@ -240,12 +240,12 @@ function TxReportChip(props: { report: TxReport & { at: number; live: boolean };
   return (
     <span
       title={title()}
-      class="flex shrink-0 cursor-pointer items-center gap-1.5 rounded border border-[#30363d] px-2 py-1 font-mono text-[10px] text-[#c9d1d9]"
+      class="flex shrink-0 cursor-pointer items-center gap-1.5 rounded border border-ui-line2 px-2 py-1 font-mono text-[10px] text-ui-t1"
     >
       <span class={`h-2 w-2 rounded-full ${props.report.live ? 'animate-pulse' : ''}`} style={{ background: TX_REPORT_COLORS[a().level] }} />
-      <span class="text-[#8b949e]">{props.report.live ? 'TX live' : 'Last TX'}</span>
+      <span class="text-ui-t2">{props.report.live ? 'TX live' : 'Last TX'}</span>
       <span style={{ color: TX_REPORT_COLORS[a().level] }}>{a().summary}</span>
-      <span class="text-[#8b949e]">· mic {a().micPct}%</span>
+      <span class="text-ui-t2">· mic {a().micPct}%</span>
     </span>
   )
 }
@@ -269,15 +269,15 @@ function TxControlChip(props: { owner: TxOwner }) {
       <button
         onClick={toggle}
         class={`px-2 py-1 rounded text-[11px] font-semibold border transition-colors ${props.owner === 'bridge'
-          ? 'border-[#d29922] text-[#d29922] hover:bg-[#d2992222]'
-          : 'border-[#3fb950] text-[#3fb950] hover:bg-[#3fb95022]'}`}
+          ? 'border-ui-warn2 text-ui-warn2 hover:bg-ui-warn2/13'
+          : 'border-ui-good text-ui-good hover:bg-ui-good/13'}`}
         title={props.owner === 'bridge'
           ? "TX control is with the bridge's FT8 station: PTT, TUNE and FT8 TX from this app are refused. Click to take it."
           : 'TX control is with this app: the bridge\'s FT8 station cannot transmit. Click to give it to the bridge.'}
       >
         TX: {props.owner === 'bridge' ? 'bridge' : 'this app'}
       </button>
-      <Show when={error()}><span class="max-w-[16rem] text-[10px] text-[#f85149]">{error()}</span></Show>
+      <Show when={error()}><span class="max-w-[16rem] text-[10px] text-ui-bad">{error()}</span></Show>
     </div>
   )
 }
@@ -294,12 +294,12 @@ function PTTButton(props: { ptt: boolean; onToggle: () => void; confirmAlarm?: b
         }
         class={`flex items-center justify-center gap-1.5 text-xs font-bold w-16 py-1.5 rounded-md transition-colors border
           ${props.confirmAlarm
-            ? 'bg-[#f85149] border-[#f85149] text-white animate-pulse ring-2 ring-[#f85149] ring-offset-2 ring-offset-[#0d1117]'
+            ? 'bg-ui-bad border-ui-bad text-white animate-pulse ring-2 ring-ui-bad ring-offset-2 ring-offset-ui-page'
             : props.ptt
-              ? (props.diag ? 'bg-[#388bfd] border-[#388bfd] text-white' : 'bg-[#f85149] border-[#f85149] text-white')
+              ? (props.diag ? 'bg-ui-acc2 border-ui-acc2 text-white' : 'bg-ui-bad border-ui-bad text-white')
               : props.diag
-                ? 'bg-[#21262d] border-[#388bfd] text-[#388bfd] hover:text-[#58a6ff] hover:border-[#58a6ff]'
-                : 'bg-[#21262d] border-[#30363d] text-[#8b949e] hover:text-[#c9d1d9] hover:border-[#8b949e]'
+                ? 'bg-ui-raise border-ui-acc2 text-ui-acc2 hover:text-ui-acc hover:border-ui-acc'
+                : 'bg-ui-raise border-ui-line2 text-ui-t2 hover:text-ui-t1 hover:border-ui-t3'
           }`}
       >
         <Show
@@ -319,7 +319,7 @@ function PTTButton(props: { ptt: boolean; onToggle: () => void; confirmAlarm?: b
         </Show>
       </button>
       <Show when={props.confirmAlarm}>
-        <span class="text-[9px] font-bold text-[#f85149] whitespace-nowrap animate-pulse">⚠ TX NOT CONFIRMED OFF</span>
+        <span class="text-[9px] font-bold text-ui-bad whitespace-nowrap animate-pulse">⚠ TX NOT CONFIRMED OFF</span>
       </Show>
     </div>
   )
@@ -376,20 +376,20 @@ function TuneButton(props: {
         title={title()}
         class={`flex items-center justify-center gap-1.5 text-xs font-bold w-16 py-1.5 rounded-md transition-colors border disabled:opacity-50
           ${props.tune === 'keyed'
-            ? (props.diag ? 'bg-[#388bfd] border-[#388bfd] text-white animate-pulse' : 'bg-[#f85149] border-[#f85149] text-white animate-pulse')
+            ? (props.diag ? 'bg-ui-acc2 border-ui-acc2 text-white animate-pulse' : 'bg-ui-bad border-ui-bad text-white animate-pulse')
             : busy()
-              ? 'bg-[#21262d] border-[#d29922] text-[#d29922]'
+              ? 'bg-ui-raise border-ui-warn2 text-ui-warn2'
               : props.diag
-                ? 'bg-[#21262d] border-[#388bfd] text-[#388bfd] hover:text-[#58a6ff] hover:border-[#58a6ff]'
+                ? 'bg-ui-raise border-ui-acc2 text-ui-acc2 hover:text-ui-acc hover:border-ui-acc'
               : hint()
-                ? 'bg-[#21262d] border-[#d29922] text-[#d29922] hover:text-[#e3b341]'
-                : 'bg-[#21262d] border-[#30363d] text-[#8b949e] hover:text-[#c9d1d9] hover:border-[#8b949e]'
+                ? 'bg-ui-raise border-ui-warn2 text-ui-warn2 hover:text-ui-warn'
+                : 'bg-ui-raise border-ui-line2 text-ui-t2 hover:text-ui-t1 hover:border-ui-t3'
           }`}
       >
         TUNE<Show when={secondsLeft() !== null}> {secondsLeft()}</Show>
       </button>
       <Show when={hint()}>
-        <span class="text-[9px] font-bold text-[#d29922] whitespace-nowrap">↻ retune?</span>
+        <span class="text-[9px] font-bold text-ui-warn2 whitespace-nowrap">↻ retune?</span>
       </Show>
     </div>
   )
@@ -476,18 +476,18 @@ function SettingsPanel(props: {
   }
 
   return (
-    <div class="mt-2 bg-[#161b22] border border-[#30363d] rounded-lg p-4 flex flex-col gap-4">
+    <div class="mt-2 bg-ui-card border border-ui-line2 rounded-lg p-4 flex flex-col gap-4">
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div class="sm:col-span-2 flex flex-col gap-1.5">
-          <label class="text-[10px] font-semibold uppercase tracking-widest text-[#8b949e]">Connection</label>
+          <label class="text-[10px] font-semibold uppercase tracking-widest text-ui-t2">Connection</label>
           <div class="flex gap-1.5">
             <button
               type="button"
               onClick={() => props.onConfigChange({ ...props.config, transport: 'serial' })}
               class={`flex-1 text-xs font-semibold px-3 py-1.5 rounded-md border transition-colors
                 ${!isWebSocket()
-                  ? 'bg-[#21262d] border-[#388bfd] text-[#79c0ff]'
-                  : 'bg-[#0d1117] border-[#30363d] text-[#8b949e] hover:text-[#c9d1d9] hover:border-[#8b949e]'
+                  ? 'bg-ui-raise border-ui-acc2 text-ui-acc-t'
+                  : 'bg-ui-page border-ui-line2 text-ui-t2 hover:text-ui-t1 hover:border-ui-t3'
                 }`}
             >
               USB / Serial cable
@@ -497,8 +497,8 @@ function SettingsPanel(props: {
               onClick={() => props.onConfigChange({ ...props.config, transport: 'websocket' })}
               class={`flex-1 text-xs font-semibold px-3 py-1.5 rounded-md border transition-colors
                 ${isWebSocket()
-                  ? 'bg-[#21262d] border-[#388bfd] text-[#79c0ff]'
-                  : 'bg-[#0d1117] border-[#30363d] text-[#8b949e] hover:text-[#c9d1d9] hover:border-[#8b949e]'
+                  ? 'bg-ui-raise border-ui-acc2 text-ui-acc-t'
+                  : 'bg-ui-page border-ui-line2 text-ui-t2 hover:text-ui-t1 hover:border-ui-t3'
                 }`}
             >
               Wi-Fi CAT bridge
@@ -507,18 +507,18 @@ function SettingsPanel(props: {
         </div>
 
         <div class="sm:col-span-2 flex flex-col gap-1.5">
-          <label class="text-[10px] font-semibold uppercase tracking-widest text-[#8b949e]">Radio Model</label>
+          <label class="text-[10px] font-semibold uppercase tracking-widest text-ui-t2">Radio Model</label>
           <select
             value={props.config.presetIdx}
             onChange={(e) => applyPreset(Number(e.currentTarget.value))}
-            class="bg-[#0d1117] border border-[#30363d] text-[#c9d1d9] text-xs rounded px-2 py-1.5 focus:outline-none focus:border-[#388bfd]"
+            class="bg-ui-page border border-ui-line2 text-ui-t1 text-xs rounded px-2 py-1.5 focus:outline-none focus:border-ui-acc2"
           >
             <For each={RADIO_PRESETS}>
               {(p, i) => <option value={i()}>{p.label}</option>}
             </For>
           </select>
           <Show when={preset().notes}>
-            <p class="text-[10px] text-[#8b949e]">{preset().notes}</p>
+            <p class="text-[10px] text-ui-t2">{preset().notes}</p>
           </Show>
         </div>
 
@@ -527,44 +527,44 @@ function SettingsPanel(props: {
           fallback={
             <>
               <div class="flex flex-col gap-1.5">
-                <label class="text-[10px] font-semibold uppercase tracking-widest text-[#8b949e]">Baud Rate</label>
+                <label class="text-[10px] font-semibold uppercase tracking-widest text-ui-t2">Baud Rate</label>
                 <select
                   value={props.config.baudRate}
                   onChange={(e) => props.onConfigChange({ ...props.config, baudRate: Number(e.currentTarget.value) })}
-                  class="bg-[#0d1117] border border-[#30363d] text-[#c9d1d9] text-xs rounded px-2 py-1.5 focus:outline-none focus:border-[#388bfd]"
+                  class="bg-ui-page border border-ui-line2 text-ui-t1 text-xs rounded px-2 py-1.5 focus:outline-none focus:border-ui-acc2"
                 >
                   <For each={BAUD_RATES}>{(b) => <option value={b}>{b}</option>}</For>
                 </select>
               </div>
 
               <div class="flex flex-col gap-1.5">
-                <label class="text-[10px] font-semibold uppercase tracking-widest text-[#8b949e]">Data Bits</label>
+                <label class="text-[10px] font-semibold uppercase tracking-widest text-ui-t2">Data Bits</label>
                 <select
                   value={props.config.dataBits}
                   onChange={(e) => props.onConfigChange({ ...props.config, dataBits: Number(e.currentTarget.value) })}
-                  class="bg-[#0d1117] border border-[#30363d] text-[#c9d1d9] text-xs rounded px-2 py-1.5 focus:outline-none focus:border-[#388bfd]"
+                  class="bg-ui-page border border-ui-line2 text-ui-t1 text-xs rounded px-2 py-1.5 focus:outline-none focus:border-ui-acc2"
                 >
                   <For each={[7, 8]}>{(n) => <option value={n}>{n}</option>}</For>
                 </select>
               </div>
 
               <div class="flex flex-col gap-1.5">
-                <label class="text-[10px] font-semibold uppercase tracking-widest text-[#8b949e]">Stop Bits</label>
+                <label class="text-[10px] font-semibold uppercase tracking-widest text-ui-t2">Stop Bits</label>
                 <select
                   value={props.config.stopBits}
                   onChange={(e) => props.onConfigChange({ ...props.config, stopBits: Number(e.currentTarget.value) })}
-                  class="bg-[#0d1117] border border-[#30363d] text-[#c9d1d9] text-xs rounded px-2 py-1.5 focus:outline-none focus:border-[#388bfd]"
+                  class="bg-ui-page border border-ui-line2 text-ui-t1 text-xs rounded px-2 py-1.5 focus:outline-none focus:border-ui-acc2"
                 >
                   <For each={[1, 2]}>{(n) => <option value={n}>{n}</option>}</For>
                 </select>
               </div>
 
               <div class="flex flex-col gap-1.5">
-                <label class="text-[10px] font-semibold uppercase tracking-widest text-[#8b949e]">Parity</label>
+                <label class="text-[10px] font-semibold uppercase tracking-widest text-ui-t2">Parity</label>
                 <select
                   value={props.config.parity}
                   onChange={(e) => props.onConfigChange({ ...props.config, parity: e.currentTarget.value as 'none' | 'even' | 'odd' })}
-                  class="bg-[#0d1117] border border-[#30363d] text-[#c9d1d9] text-xs rounded px-2 py-1.5 focus:outline-none focus:border-[#388bfd]"
+                  class="bg-ui-page border border-ui-line2 text-ui-t1 text-xs rounded px-2 py-1.5 focus:outline-none focus:border-ui-acc2"
                 >
                   <For each={['none', 'even', 'odd'] as const}>
                     {(p) => <option value={p}>{p.charAt(0).toUpperCase() + p.slice(1)}</option>}
@@ -575,28 +575,28 @@ function SettingsPanel(props: {
           }
         >
           <div class="sm:col-span-2 flex flex-col gap-1.5">
-            <label class="text-[10px] font-semibold uppercase tracking-widest text-[#8b949e]">CAT Bridge Address</label>
+            <label class="text-[10px] font-semibold uppercase tracking-widest text-ui-t2">CAT Bridge Address</label>
             <input
               type="text"
               value={props.config.wsUrl ?? ''}
               onChange={(e) => props.onConfigChange({ ...props.config, wsUrl: normalizeBridgeAddress(e.currentTarget.value) })}
               placeholder="usdx-bridge.local or 192.168.0.13"
-              class={`bg-[#0d1117] border text-[#c9d1d9] text-xs rounded px-2 py-1.5 focus:outline-none font-mono
-                ${isValidBridgeWsUrl(props.config.wsUrl ?? '') ? 'border-[#30363d] focus:border-[#388bfd]' : 'border-[#f85149] focus:border-[#f85149]'}`}
+              class={`bg-ui-page border text-ui-t1 text-xs rounded px-2 py-1.5 focus:outline-none font-mono
+                ${isValidBridgeWsUrl(props.config.wsUrl ?? '') ? 'border-ui-line2 focus:border-ui-acc2' : 'border-ui-bad focus:border-ui-bad'}`}
             />
             <Show
               when={isValidBridgeWsUrl(props.config.wsUrl ?? '')}
               fallback={
-                <p class="text-[10px] text-[#f85149]">
+                <p class="text-[10px] text-ui-bad">
                   Must start with <code class="font-mono">ws://</code> or <code class="font-mono">wss://</code> —
                   a bridge address using <code class="font-mono">http(s)://</code> or missing a scheme will
                   connect CAT but silently fail to bridge audio.
                 </p>
               }
             >
-              <p class="text-[10px] text-[#8b949e]">
+              <p class="text-[10px] text-ui-t2">
                 The bridge's address: its mDNS name (e.g.{' '}
-                <code class="text-[#79c0ff]">usdx-bridge.local</code>) or IP address;{' '}
+                <code class="text-ui-acc-t">usdx-bridge.local</code>) or IP address;{' '}
                 <code class="font-mono">ws://</code> is filled in.
               </p>
             </Show>
@@ -604,22 +604,22 @@ function SettingsPanel(props: {
         </Show>
 
         <div class="flex flex-col gap-1.5">
-          <label class="text-[10px] font-semibold uppercase tracking-widest text-[#8b949e]">Cmd Timeout (ms)</label>
+          <label class="text-[10px] font-semibold uppercase tracking-widest text-ui-t2">Cmd Timeout (ms)</label>
           <NumberField
             min={50} max={5000}
             value={props.config.timeoutMs}
             onCommit={(n) => props.onConfigChange({ ...props.config, timeoutMs: n })}
-            class="bg-[#0d1117] border border-[#30363d] text-[#c9d1d9] text-xs rounded px-2 py-1.5 focus:outline-none focus:border-[#388bfd] font-mono"
+            class="bg-ui-page border border-ui-line2 text-ui-t1 text-xs rounded px-2 py-1.5 focus:outline-none focus:border-ui-acc2 font-mono"
           />
         </div>
 
         <div class="flex flex-col gap-1.5">
-          <label class="text-[10px] font-semibold uppercase tracking-widest text-[#8b949e]">Query Interval (ms)</label>
+          <label class="text-[10px] font-semibold uppercase tracking-widest text-ui-t2">Query Interval (ms)</label>
           <NumberField
             min={200} max={10000}
             value={props.config.pollIntervalMs}
             onCommit={(n) => props.onConfigChange({ ...props.config, pollIntervalMs: n })}
-            class="bg-[#0d1117] border border-[#30363d] text-[#c9d1d9] text-xs rounded px-2 py-1.5 focus:outline-none focus:border-[#388bfd] font-mono"
+            class="bg-ui-page border border-ui-line2 text-ui-t1 text-xs rounded px-2 py-1.5 focus:outline-none focus:border-ui-acc2 font-mono"
           />
         </div>
 
@@ -629,9 +629,9 @@ function SettingsPanel(props: {
             id="cat-debug"
             checked={props.config.debug}
             onChange={(e) => props.onConfigChange({ ...props.config, debug: e.currentTarget.checked })}
-            class="accent-[#388bfd]"
+            class="accent-ui-acc2"
           />
-          <label for="cat-debug" class="text-[10px] font-semibold uppercase tracking-widest text-[#8b949e] cursor-pointer select-none">
+          <label for="cat-debug" class="text-[10px] font-semibold uppercase tracking-widest text-ui-t2 cursor-pointer select-none">
             Debug logging (browser console)
           </label>
         </div>
@@ -640,16 +640,16 @@ function SettingsPanel(props: {
       <Show
         when={isWebSocket()}
         fallback={
-          <p class="text-[10px] text-[#484f58] border-t border-[#21262d] pt-3">
-            <span class="text-[#8b949e] font-semibold">Linux / macOS:</span>{' '}
-            ensure your user is in the <code class="text-[#79c0ff]">dialout</code> group:{' '}
-            <code class="text-[#c9d1d9]">sudo usermod -a -G dialout $USER</code> then log out and back in.
-            The browser will present a port picker (<code class="text-[#79c0ff]">/dev/ttyUSB*</code> or{' '}
-            <code class="text-[#79c0ff]">/dev/ttyACM*</code>) when you click Connect.
+          <p class="text-[10px] text-ui-t3 border-t border-ui-line pt-3">
+            <span class="text-ui-t2 font-semibold">Linux / macOS:</span>{' '}
+            ensure your user is in the <code class="text-ui-acc-t">dialout</code> group:{' '}
+            <code class="text-ui-t1">sudo usermod -a -G dialout $USER</code> then log out and back in.
+            The browser will present a port picker (<code class="text-ui-acc-t">/dev/ttyUSB*</code> or{' '}
+            <code class="text-ui-acc-t">/dev/ttyACM*</code>) when you click Connect.
           </p>
         }
       >
-        <p class="text-[10px] text-[#484f58] border-t border-[#21262d] pt-3">
+        <p class="text-[10px] text-ui-t3 border-t border-ui-line pt-3">
           Connects through the ESP32 CAT bridge over Wi-Fi instead of a USB cable — the radio's baud
           rate is fixed on the bridge itself (set via its own firmware config) and isn't controlled from here.
         </p>
@@ -660,7 +660,7 @@ function SettingsPanel(props: {
           type="button"
           onClick={() => void runProbe()}
           disabled={probe().busy || (props.config.transport === 'websocket' && !(props.config.wsUrl ?? '').trim())}
-          class="self-start rounded-md border border-[#30363d] bg-[#21262d] px-3 py-1.5 text-xs font-semibold text-[#c9d1d9] hover:bg-[#30363d] disabled:opacity-40"
+          class="self-start rounded-md border border-ui-line2 bg-ui-raise px-3 py-1.5 text-xs font-semibold text-ui-t1 hover:bg-ui-hover disabled:opacity-40"
           title={props.config.transport === 'websocket'
             ? 'Test the bridge and the radio behind it, and read what they can do, without connecting'
             : 'Pick the USB port and ask the radio what it is and what it supports, without connecting'}
@@ -672,7 +672,7 @@ function SettingsPanel(props: {
 
       <button
         onClick={props.onConnect}
-        class="self-start flex items-center gap-2 bg-[#238636] hover:bg-[#2ea043] text-white text-xs font-semibold px-4 py-2 rounded-md transition-colors"
+        class="self-start flex items-center gap-2 bg-ui-good3 hover:bg-ui-good2 text-white text-xs font-semibold px-4 py-2 rounded-md transition-colors"
       >
         <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor">
           <path fill-rule="evenodd" d="M12.586 4.586a2 2 0 112.828 2.828l-3 3a2 2 0 01-2.828 0 1 1 0 00-1.414 1.414 4 4 0 005.656 0l3-3a4 4 0 00-5.656-5.656l-1.5 1.5a1 1 0 101.414 1.414l1.5-1.5zm-5 5a2 2 0 012.828 0 1 1 0 101.414-1.414 4 4 0 00-5.656 0l-3 3a4 4 0 105.656 5.656l1.5-1.5a1 1 0 10-1.414-1.414l-1.5 1.5a2 2 0 11-2.828-2.828l3-3z" clip-rule="evenodd" />
@@ -710,19 +710,19 @@ function NumberStepper(props: {
   const display = () => props.value === null ? '—' : (props.valueLabels?.[props.value - props.min] ?? String(props.value))
   return (
     <div class="flex items-center gap-1.5" title={props.label}>
-      <span class="text-[10px] font-semibold text-[#8b949e] whitespace-nowrap">{props.label}</span>
+      <span class="text-[10px] font-semibold text-ui-t2 whitespace-nowrap">{props.label}</span>
       <button
         onClick={() => step(-1)}
         disabled={props.disabled || props.value === null || v() <= props.min}
-        class="w-5 h-5 flex items-center justify-center text-xs rounded bg-[#21262d] border border-[#30363d] text-[#8b949e] hover:text-[#c9d1d9] hover:border-[#8b949e] disabled:opacity-30 disabled:hover:border-[#30363d]"
+        class="w-5 h-5 flex items-center justify-center text-xs rounded bg-ui-raise border border-ui-line2 text-ui-t2 hover:text-ui-t1 hover:border-ui-t3 disabled:opacity-30 disabled:hover:border-ui-line2"
       >
         −
       </button>
-      <span class="text-xs font-mono tabular-nums w-12 text-center text-[#c9d1d9]">{display()}</span>
+      <span class="text-xs font-mono tabular-nums w-12 text-center text-ui-t1">{display()}</span>
       <button
         onClick={() => step(1)}
         disabled={props.disabled || props.value === null || v() >= props.max}
-        class="w-5 h-5 flex items-center justify-center text-xs rounded bg-[#21262d] border border-[#30363d] text-[#8b949e] hover:text-[#c9d1d9] hover:border-[#8b949e] disabled:opacity-30 disabled:hover:border-[#30363d]"
+        class="w-5 h-5 flex items-center justify-center text-xs rounded bg-ui-raise border border-ui-line2 text-ui-t2 hover:text-ui-t1 hover:border-ui-t3 disabled:opacity-30 disabled:hover:border-ui-line2"
       >
         +
       </button>
@@ -769,8 +769,8 @@ const AGC_LEVEL_MAX = 14
 function SMeterDisplay(props: { dbm: number | null }) {
   return (
     <div class="flex items-center gap-1.5" title="S-Meter (signal strength) — radio's own reading, across its full RX passband, not specific to the tuned I/Q passband">
-      <span class="text-[10px] font-semibold text-[#8b949e] whitespace-nowrap">S-Meter</span>
-      <span class="text-xs font-mono tabular-nums w-20 whitespace-nowrap text-center text-[#79c0ff] bg-[#0d1117] border border-[#30363d] rounded px-1.5 py-0.5">
+      <span class="text-[10px] font-semibold text-ui-t2 whitespace-nowrap">S-Meter</span>
+      <span class="text-xs font-mono tabular-nums w-20 whitespace-nowrap text-center text-ui-acc-t bg-ui-page border border-ui-line2 rounded px-1.5 py-0.5">
         {props.dbm === null ? '—' : `${props.dbm} dBm`}
       </span>
     </div>
@@ -797,8 +797,8 @@ function dbfsToSUnitLabel(dbfs: number): string {
 function IQSignalMeterDisplay(props: { dbfs: number | null }) {
   return (
     <div class="flex items-center gap-1.5" title="Signal strength measured from the I/Q passband actually tuned here — unlike the radio's own S-Meter, this reflects only the selected signal, not the whole RX band">
-      <span class="text-[10px] font-semibold text-[#8b949e] whitespace-nowrap">I/Q Signal</span>
-      <span class="text-xs font-mono tabular-nums w-32 whitespace-nowrap text-center text-[#79c0ff] bg-[#0d1117] border border-[#30363d] rounded px-1.5 py-0.5">
+      <span class="text-[10px] font-semibold text-ui-t2 whitespace-nowrap">I/Q Signal</span>
+      <span class="text-xs font-mono tabular-nums w-32 whitespace-nowrap text-center text-ui-acc-t bg-ui-page border border-ui-line2 rounded px-1.5 py-0.5">
         {props.dbfs === null ? '—' : `${dbfsToSUnitLabel(props.dbfs)} ${Math.round(props.dbfs)}dB`}
       </span>
     </div>
@@ -817,8 +817,8 @@ function BacklightToggle(props: { backlight: number | null; onToggle: (n: number
       title={props.backlight === null ? 'LCD backlight (state unknown)' : `LCD backlight ${on() ? 'on — click to switch off' : 'off — click to switch on'}`}
       class={`w-7 h-7 flex items-center justify-center rounded border transition-colors disabled:opacity-30
         ${on()
-          ? 'bg-[#3a2d12] border-[#d29922] text-[#e3b341]'
-          : 'bg-[#21262d] border-[#30363d] text-[#8b949e] hover:text-[#c9d1d9] hover:border-[#8b949e]'
+          ? 'bg-ui-warn/10 border-ui-warn2 text-ui-warn'
+          : 'bg-ui-raise border-ui-line2 text-ui-t2 hover:text-ui-t1 hover:border-ui-t3'
         }`}
     >
       {/* light-bulb icon (heroicons v1 solid) */}
@@ -839,7 +839,7 @@ function RestartRadioButton(props: { onReset: () => void }) {
     <button
       onClick={props.onReset}
       title="Restart radio (soft power cycle) — drops off CAT for a few seconds"
-      class="w-7 h-7 flex items-center justify-center rounded border transition-colors bg-[#da3633] border-[#da3633] text-white hover:bg-[#f85149] hover:border-[#f85149]"
+      class="w-7 h-7 flex items-center justify-center rounded border transition-colors bg-ui-bad2 border-ui-bad2 text-white hover:bg-ui-bad hover:border-ui-bad"
     >
       {/* refresh/restart icon (heroicons v1 solid) */}
       <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5 shrink-0" viewBox="0 0 20 20" fill="currentColor">
@@ -871,8 +871,8 @@ function FactoryResetButton(props: { onConfirm: () => void }) {
         : 'Factory reset — restores the defaults shown here, wiping band memories and calibration'}
       class={`text-[10px] font-semibold px-2.5 py-1.5 rounded border transition-colors whitespace-nowrap
         ${armed()
-          ? 'bg-[#da3633] border-[#f85149] text-white'
-          : 'bg-[#21262d] border-[#f85149] text-[#f85149] hover:bg-[#da3633] hover:text-white'
+          ? 'bg-ui-bad2 border-ui-bad text-white'
+          : 'bg-ui-raise border-ui-bad text-ui-bad hover:bg-ui-bad2 hover:text-white'
         }`}
     >
       {armed() ? 'Wipe everything?' : 'Factory Reset'}
@@ -953,7 +953,7 @@ function BlackBrickControls(props: {
   const noEffectInAudioTitle = (label: string) =>
     props.iqModeActive ? undefined : `${label} — no effect in Audio mode (still applies to the ADC itself, takes effect once I/Q mode is selected)`
   return (
-    <div class="basis-full flex items-center gap-3 flex-wrap pt-2 mt-1 border-t border-[#21262d]">
+    <div class="basis-full flex items-center gap-3 flex-wrap pt-2 mt-1 border-t border-ui-line">
       <div class={noEffectInIQMode()} title={noEffectTitle('Volume')}>
         <NumberStepper label="Volume" value={props.volume} min={-1} max={16} onChange={props.onVolume} disabled={props.iqModeActive} />
       </div>
@@ -972,14 +972,14 @@ function BlackBrickControls(props: {
       <NumberStepper label="TX Driver" value={props.drive} min={0} max={8} onChange={props.onDrive} />
 
       <div class={`flex items-center gap-1.5 ${noEffectInIQMode()}`} title={noEffectTitle('Auto Gain Control')}>
-        <span class="text-[10px] font-semibold text-[#8b949e] whitespace-nowrap">Auto Gain Control</span>
+        <span class="text-[10px] font-semibold text-ui-t2 whitespace-nowrap">Auto Gain Control</span>
         <button
           onClick={() => props.onAGC(agcOn() ? AGC_OFF : AGC_ON)}
           disabled={props.agc === null || props.iqModeActive}
           class={`text-[10px] font-semibold px-2 py-1 rounded transition-colors border disabled:opacity-30
             ${agcOn()
-              ? 'bg-[#238636] border-[#238636] text-white'
-              : 'bg-[#21262d] border-[#30363d] text-[#8b949e] hover:text-[#c9d1d9] hover:border-[#8b949e]'
+              ? 'bg-ui-good3 border-ui-good3 text-white'
+              : 'bg-ui-raise border-ui-line2 text-ui-t2 hover:text-ui-t1 hover:border-ui-t3'
             }`}
         >
           {props.agc === null ? '—' : agcOn() ? 'ON' : 'OFF'}
@@ -996,7 +996,7 @@ function BlackBrickControls(props: {
       <BacklightToggle backlight={props.backlight} onToggle={props.onBacklight} />
 
       <Show when={props.firmwareVersion}>
-        <span class="text-[10px] text-[#8b949e] whitespace-nowrap" title="Firmware version reported by the radio (FV command)">
+        <span class="text-[10px] text-ui-t2 whitespace-nowrap" title="Firmware version reported by the radio (FV command)">
           FW {props.firmwareVersion}
         </span>
       </Show>
@@ -1010,8 +1010,8 @@ function BlackBrickControls(props: {
           title="Advanced settings"
           class={`w-7 h-7 flex items-center justify-center rounded border transition-colors
             ${props.paOpen
-              ? 'bg-[#21262d] border-[#388bfd] text-[#79c0ff]'
-              : 'bg-[#21262d] border-[#30363d] text-[#8b949e] hover:text-[#c9d1d9] hover:border-[#8b949e]'
+              ? 'bg-ui-raise border-ui-acc2 text-ui-acc-t'
+              : 'bg-ui-raise border-ui-line2 text-ui-t2 hover:text-ui-t1 hover:border-ui-t3'
             }`}
         >
           {/* wrench icon (heroicons v1 solid, adjustments) */}
@@ -1026,7 +1026,7 @@ function BlackBrickControls(props: {
           buried in the Bridge status sub-panel, so an operator switching
           between Audio and I/Q mode finds "how loud" (Volume/PGA) and
           "how leveled" (radio AGC/I/Q AGC) in the same place either way. */}
-      <div class="basis-full flex items-center gap-3 flex-wrap pt-2 mt-1 border-t border-[#21262d]">
+      <div class="basis-full flex items-center gap-3 flex-wrap pt-2 mt-1 border-t border-ui-line">
         <Show when={props.micGainDb !== null}>
           <div class={noEffectInAudioMode()} title={noEffectInAudioTitle('MIC Preamp (PGA)')}>
             <NumberStepper label="MIC Preamp (PGA)" value={Math.round((props.micGainDb ?? 0) / 3)} min={0} max={11}
@@ -1146,7 +1146,7 @@ function PABiasPanel(props: {
     ;(which === 'min' ? setMinDraft : setMaxDraft)(String(effective))
   }
 
-  const inputCls = 'w-16 bg-[#0d1117] border border-[#30363d] text-[#c9d1d9] text-xs rounded px-2 py-1.5 focus:outline-none focus:border-[#388bfd] font-mono disabled:opacity-40'
+  const inputCls = 'w-16 bg-ui-page border border-ui-line2 text-ui-t1 text-xs rounded px-2 py-1.5 focus:outline-none focus:border-ui-acc2 font-mono disabled:opacity-40'
   const keyHandler = (which: 'min' | 'max'): JSX.EventHandler<HTMLInputElement, KeyboardEvent> => (e) => {
     if (e.key === 'Enter') { e.preventDefault(); commit(which) }
     if (e.key === 'Escape') { setMinDraft(String(bias()?.min ?? '')); setMaxDraft(String(bias()?.max ?? '')) }
@@ -1170,8 +1170,8 @@ function PABiasPanel(props: {
   }
 
   return (
-    <div class="mt-2 bg-[#161b22] border border-[#30363d] rounded-lg p-4 flex flex-col gap-3">
-      <span class="text-[10px] font-bold uppercase tracking-widest text-[#8b949e] select-none">
+    <div class="mt-2 bg-ui-card border border-ui-line2 rounded-lg p-4 flex flex-col gap-3">
+      <span class="text-[10px] font-bold uppercase tracking-widest text-ui-t2 select-none">
         Advanced Settings
       </span>
 
@@ -1179,10 +1179,10 @@ function PABiasPanel(props: {
         when={!failed()}
         fallback={
           <div class="flex items-center gap-3">
-            <span class="text-xs text-[#f85149]">Could not read PA bias from the radio.</span>
+            <span class="text-xs text-ui-bad">Could not read PA bias from the radio.</span>
             <button
               onClick={load}
-              class="text-[10px] font-semibold px-2 py-1 rounded bg-[#21262d] border border-[#30363d] text-[#8b949e] hover:text-[#c9d1d9] hover:border-[#8b949e] transition-colors"
+              class="text-[10px] font-semibold px-2 py-1 rounded bg-ui-raise border border-ui-line2 text-ui-t2 hover:text-ui-t1 hover:border-ui-t3 transition-colors"
             >
               Retry
             </button>
@@ -1191,12 +1191,12 @@ function PABiasPanel(props: {
       >
         <Show
           when={bias()}
-          fallback={<span class="text-xs text-[#8b949e]">Reading current values from the radio…</span>}
+          fallback={<span class="text-xs text-ui-t2">Reading current values from the radio…</span>}
         >
           {(b) => (
             <div class="flex items-center gap-6 flex-wrap">
               <div class="flex items-center gap-2" title={`PA bias min — PWM at zero drive (idle bias). Valid: 0 to ${b().max - 1}.`}>
-                <span class="text-[10px] font-semibold text-[#8b949e] whitespace-nowrap">Bias Min</span>
+                <span class="text-[10px] font-semibold text-ui-t2 whitespace-nowrap">Bias Min</span>
                 <input
                   type="number" min={0} max={b().max - 1} step={1}
                   value={minDraft()} disabled={busy()}
@@ -1207,7 +1207,7 @@ function PABiasPanel(props: {
                 />
               </div>
               <div class="flex items-center gap-2" title={`PA max — PWM at full drive. Valid: ${b().min + 1} to 255.`}>
-                <span class="text-[10px] font-semibold text-[#8b949e] whitespace-nowrap">PA Max</span>
+                <span class="text-[10px] font-semibold text-ui-t2 whitespace-nowrap">PA Max</span>
                 <input
                   type="number" min={b().min + 1} max={255} step={1}
                   value={maxDraft()} disabled={busy()}
@@ -1217,50 +1217,50 @@ function PABiasPanel(props: {
                   class={inputCls}
                 />
               </div>
-              <Show when={busy()}><span class="text-[10px] text-[#8b949e]">writing…</span></Show>
+              <Show when={busy()}><span class="text-[10px] text-ui-t2">writing…</span></Show>
             </div>
           )}
         </Show>
       </Show>
 
-      <p class="text-[10px] text-[#f0883e]">
+      <p class="text-[10px] text-ui-hot">
         Sets the PA MOSFET bias PWM endpoints (0–255) and rebuilds the TX lookup table immediately.
         Too-high values can overheat the finals — change with care.
       </p>
 
       {/* ── TX time-out guard ── */}
-      <div class="border-t border-[#21262d] pt-3 flex items-center gap-3 flex-wrap">
+      <div class="border-t border-ui-line pt-3 flex items-center gap-3 flex-wrap">
         <NumberStepper label="TX Timeout (s)" value={txTimeout()} min={0} max={255} onChange={commitTxTimeout} />
-        <Show when={ttBusy()}><span class="text-[10px] text-[#8b949e]">writing…</span></Show>
-        <p class="text-[10px] text-[#8b949e] flex-1 min-w-[16rem]">
+        <Show when={ttBusy()}><span class="text-[10px] text-ui-t2">writing…</span></Show>
+        <p class="text-[10px] text-ui-t2 flex-1 min-w-[16rem]">
           Firmware force-unkeys the PA if TX stays keyed past this many seconds. 0 disables the guard.
         </p>
       </div>
 
       {/* ── Frequency calibration ── */}
-      <div class="border-t border-[#21262d] pt-3 flex items-center gap-3 flex-wrap">
+      <div class="border-t border-ui-line pt-3 flex items-center gap-3 flex-wrap">
         <button
           onClick={props.onOpenCalibration}
-          class="text-[10px] font-semibold px-2.5 py-1.5 rounded border transition-colors whitespace-nowrap bg-[#21262d] border-[#30363d] text-[#8b949e] hover:text-[#c9d1d9] hover:border-[#8b949e]"
+          class="text-[10px] font-semibold px-2.5 py-1.5 rounded border transition-colors whitespace-nowrap bg-ui-raise border-ui-line2 text-ui-t2 hover:text-ui-t1 hover:border-ui-t3"
           title="Calibrate the reference oscillator against an off-air standard station (receive-only)"
         >
           Calibrate Frequency…
         </button>
-        <p class="text-[10px] text-[#8b949e] flex-1 min-w-[16rem]">
+        <p class="text-[10px] text-ui-t2 flex-1 min-w-[16rem]">
           Guided, receive-only calibration of the dial frequency against WWV/CHU. No transmission — no dummy load needed.
         </p>
       </div>
 
       {/* ── Factory reset ── */}
-      <div class="border-t border-[#21262d] pt-3 flex items-center gap-3 flex-wrap">
+      <div class="border-t border-ui-line pt-3 flex items-center gap-3 flex-wrap">
         <FactoryResetButton onConfirm={props.onFactoryReset} />
-        <p class="text-[10px] text-[#8b949e] flex-1 min-w-[16rem]">
+        <p class="text-[10px] text-ui-t2 flex-1 min-w-[16rem]">
           Restores all settings to firmware defaults and reboots — band memories and frequency calibration are wiped too.
           <Show
             when={defaultsSummary()}
-            fallback={<span class="text-[#f0883e]"> Could not read the default values from the radio.</span>}
+            fallback={<span class="text-ui-hot"> Could not read the default values from the radio.</span>}
           >
-            {' '}Defaults (reported by the radio): <span class="text-[#c9d1d9]">{defaultsSummary()}</span>.
+            {' '}Defaults (reported by the radio): <span class="text-ui-t1">{defaultsSummary()}</span>.
           </Show>
         </p>
       </div>
@@ -1301,8 +1301,8 @@ function BridgeResetButton(props: { onConfirm: () => void; busy: boolean }) {
       title={armed() ? 'Click again to confirm — reboots the bridge, briefly dropping Wi-Fi' : 'Restart the ESP32 CAT bridge'}
       class={`text-[10px] font-semibold px-2.5 py-1.5 rounded border transition-colors whitespace-nowrap disabled:opacity-50
         ${armed()
-          ? 'bg-[#da3633] border-[#f85149] text-white'
-          : 'bg-[#21262d] border-[#f0883e] text-[#f0883e] hover:bg-[#bd561d] hover:text-white'
+          ? 'bg-ui-bad2 border-ui-bad text-white'
+          : 'bg-ui-raise border-ui-hot text-ui-hot hover:bg-ui-hot3 hover:text-white'
         }`}
     >
       {props.busy ? 'Restarting…' : armed() ? 'Restart bridge?' : 'Restart Bridge'}
@@ -1340,7 +1340,7 @@ function BridgeWifiConfigForm(props: {
         <button
           onClick={handleOpen}
           disabled={props.busy}
-          class="text-[10px] font-semibold px-2.5 py-1.5 rounded border transition-colors whitespace-nowrap disabled:opacity-50 bg-[#21262d] border-[#30363d] text-[#8b949e] hover:text-[#c9d1d9] hover:border-[#8b949e]"
+          class="text-[10px] font-semibold px-2.5 py-1.5 rounded border transition-colors whitespace-nowrap disabled:opacity-50 bg-ui-raise border-ui-line2 text-ui-t2 hover:text-ui-t1 hover:border-ui-t3"
         >
           Change Wi-Fi Network…
         </button>
@@ -1351,30 +1351,30 @@ function BridgeWifiConfigForm(props: {
           <input
             type="text" placeholder="SSID" value={ssid()}
             onInput={(e) => setSsid(e.currentTarget.value)}
-            class="bg-[#0d1117] border border-[#30363d] text-[#c9d1d9] text-xs rounded px-2 py-1.5 focus:outline-none focus:border-[#388bfd] flex-1 min-w-[8rem]"
+            class="bg-ui-page border border-ui-line2 text-ui-t1 text-xs rounded px-2 py-1.5 focus:outline-none focus:border-ui-acc2 flex-1 min-w-[8rem]"
           />
           <input
             type="password" placeholder="Password" value={password()}
             onInput={(e) => setPassword(e.currentTarget.value)}
-            class="bg-[#0d1117] border border-[#30363d] text-[#c9d1d9] text-xs rounded px-2 py-1.5 focus:outline-none focus:border-[#388bfd] flex-1 min-w-[8rem]"
+            class="bg-ui-page border border-ui-line2 text-ui-t1 text-xs rounded px-2 py-1.5 focus:outline-none focus:border-ui-acc2 flex-1 min-w-[8rem]"
           />
         </div>
         <div class="flex items-center gap-2">
           <button
             type="submit"
             disabled={props.busy || !ssid().trim()}
-            class="text-[10px] font-semibold px-2.5 py-1.5 rounded bg-[#238636] hover:bg-[#2ea043] text-white disabled:opacity-50"
+            class="text-[10px] font-semibold px-2.5 py-1.5 rounded bg-ui-good3 hover:bg-ui-good2 text-white disabled:opacity-50"
           >
             {props.busy ? 'Saving…' : 'Save & Restart'}
           </button>
           <button
             type="button" onClick={() => setOpen(false)} disabled={props.busy}
-            class="text-[10px] text-[#8b949e] hover:text-[#c9d1d9] disabled:opacity-50"
+            class="text-[10px] text-ui-t2 hover:text-ui-t1 disabled:opacity-50"
           >
             Cancel
           </button>
         </div>
-        <p class="text-[10px] text-[#f0883e]">
+        <p class="text-[10px] text-ui-hot">
           The bridge will restart onto the new network — this page won't be able to reach it until you know its new address.
         </p>
       </form>
@@ -1446,14 +1446,14 @@ function BridgeInputModeControl(props: {
     <div class="flex flex-col gap-2">
       <Show when={props.modeSwitch}>
       <div class="flex items-center gap-2 flex-wrap">
-        <span class="text-[10px] text-[#8b949e] whitespace-nowrap">Input mode</span>
+        <span class="text-[10px] text-ui-t2 whitespace-nowrap">Input mode</span>
         <button
           onClick={() => void handleToggle('audio')}
           disabled={busy() || iq.state().inputMode === 'audio'}
           class={`text-[10px] font-semibold px-2.5 py-1.5 rounded border transition-colors whitespace-nowrap disabled:opacity-50
             ${iq.state().inputMode === 'audio'
-              ? 'bg-[#1f6feb] border-[#1f6feb] text-white'
-              : 'bg-[#21262d] border-[#30363d] text-[#8b949e] hover:text-[#c9d1d9] hover:border-[#8b949e]'
+              ? 'bg-ui-acc3 border-ui-acc3 text-white'
+              : 'bg-ui-raise border-ui-line2 text-ui-t2 hover:text-ui-t1 hover:border-ui-t3'
             }`}
         >
           Audio
@@ -1463,8 +1463,8 @@ function BridgeInputModeControl(props: {
           disabled={busy() || iq.state().inputMode === 'iq'}
           class={`text-[10px] font-semibold px-2.5 py-1.5 rounded border transition-colors whitespace-nowrap disabled:opacity-50
             ${iq.state().inputMode === 'iq'
-              ? 'bg-[#1f6feb] border-[#1f6feb] text-white'
-              : 'bg-[#21262d] border-[#30363d] text-[#8b949e] hover:text-[#c9d1d9] hover:border-[#8b949e]'
+              ? 'bg-ui-acc3 border-ui-acc3 text-white'
+              : 'bg-ui-raise border-ui-line2 text-ui-t2 hover:text-ui-t1 hover:border-ui-t3'
             }`}
         >
           I/Q
@@ -1472,13 +1472,13 @@ function BridgeInputModeControl(props: {
       </div>
       </Show>
       <Show when={props.modeSwitch && audioBlockedBy96k()}>
-        <p class="text-[10px] text-[#f0883e]">
+        <p class="text-[10px] text-ui-hot">
           Switching to Audio is blocked while the sample rate is 96kHz (I/Q-only) — lower it first in the bridge's
           own control page.
         </p>
       </Show>
       <Show when={iq.state().inputMode === 'iq'}>
-        <label class="flex items-center gap-2 text-[10px] text-[#8b949e]">
+        <label class="flex items-center gap-2 text-[10px] text-ui-t2">
           <input
             type="checkbox"
             checked={iq.state().playThroughSpeakers}
@@ -1486,12 +1486,12 @@ function BridgeInputModeControl(props: {
           />
           Play demodulated audio through browser speakers
         </label>
-        <p class="text-[10px] text-[#8b949e]">
+        <p class="text-[10px] text-ui-t2">
           Lets you hear the incoming radio audio (demodulated client-side from the raw I/Q stream) before it ever
           reaches a decoder — off by default so opening the I/Q view doesn't unexpectedly start playing audio.
         </p>
         <div class="flex items-center gap-2 flex-wrap">
-          <span class="text-[10px] text-[#8b949e] whitespace-nowrap">I/Q correction</span>
+          <span class="text-[10px] text-ui-t2 whitespace-nowrap">I/Q correction</span>
           <For each={[
             { value: 'none' as const, label: 'None' },
             { value: 'swap' as const, label: 'Swap I/Q' },
@@ -1503,8 +1503,8 @@ function BridgeInputModeControl(props: {
                 onClick={() => iq.setIQCorrection(opt.value)}
                 class={`text-[10px] font-semibold px-2.5 py-1.5 rounded border transition-colors whitespace-nowrap
                   ${iq.state().iqCorrection === opt.value
-                    ? 'bg-[#1f6feb] border-[#1f6feb] text-white'
-                    : 'bg-[#21262d] border-[#30363d] text-[#8b949e] hover:text-[#c9d1d9] hover:border-[#8b949e]'
+                    ? 'bg-ui-acc3 border-ui-acc3 text-white'
+                    : 'bg-ui-raise border-ui-line2 text-ui-t2 hover:text-ui-t1 hover:border-ui-t3'
                   }`}
               >
                 {opt.label}
@@ -1512,14 +1512,14 @@ function BridgeInputModeControl(props: {
             )}
           </For>
         </div>
-        <p class="text-[10px] text-[#8b949e]">
+        <p class="text-[10px] text-ui-t2">
           If the I/Q spectrum or decoded signal looks mirrored around the tuned frequency, try each of these — a
           swapped ADC left/right wiring needs "Swap I/Q", but a single inverted channel (mixer or
           single-ended-to-differential stage) needs "Negate I" or "Negate Q" instead; swapping wouldn't fix that
           case. All three undo the same mirroring symptom but only one matches the real cause — try them against a
           real signal to see which one actually clears it. "None" by default; persisted across reloads once changed.
         </p>
-        <label class="flex items-center gap-2 text-[10px] text-[#8b949e]">
+        <label class="flex items-center gap-2 text-[10px] text-ui-t2">
           <input
             type="checkbox"
             checked={iq.state().dcRemovalEnabled}
@@ -1527,17 +1527,17 @@ function BridgeInputModeControl(props: {
           />
           Remove DC offset / LO leakage
         </label>
-        <p class="text-[10px] text-[#8b949e]">
+        <p class="text-[10px] text-ui-t2">
           If there's a spike exactly at 0Hz that stays put regardless of the correction above, this is a different
           issue (mixer self-mixing or ADC/analog DC offset, not a wiring swap) — this subtracts each channel's own
           running mean before anything else sees the signal.
         </p>
         <Show when={inputsFor(iq.state().capabilities, 'iq').length > 1 || inputsFor(iq.state().capabilities, 'audio').length > 1}>
-          <div class="flex flex-wrap items-center gap-2 text-[10px] text-[#8b949e]">
+          <div class="flex flex-wrap items-center gap-2 text-[10px] text-ui-t2">
             <Show when={inputsFor(iq.state().capabilities, 'iq').length > 1}>
               <span>I/Q from</span>
               <select
-                class="bg-[#0d1117] border border-[#30363d] rounded px-1 py-0.5 text-[#c9d1d9]"
+                class="bg-ui-page border border-ui-line2 rounded px-1 py-0.5 text-ui-t1"
                 value={iq.state().routing?.iq.input ?? ''}
                 onChange={(e) => void iq.updateRouting({ iq: { input: e.currentTarget.value } })}
               >
@@ -1549,7 +1549,7 @@ function BridgeInputModeControl(props: {
             <Show when={inputsFor(iq.state().capabilities, 'audio').length > 1 && iq.state().capabilities?.concurrentInputs}>
               <span>Audio from</span>
               <select
-                class="bg-[#0d1117] border border-[#30363d] rounded px-1 py-0.5 text-[#c9d1d9]"
+                class="bg-ui-page border border-ui-line2 rounded px-1 py-0.5 text-ui-t1"
                 value={iq.state().routing?.audio.input ?? ''}
                 onChange={(e) => void iq.updateRouting({ audio: { input: e.currentTarget.value } })}
               >
@@ -1561,7 +1561,7 @@ function BridgeInputModeControl(props: {
             <Show when={audioInputChannels().length > 1}>
               <span>channel</span>
               <select
-                class="bg-[#0d1117] border border-[#30363d] rounded px-1 py-0.5 text-[#c9d1d9]"
+                class="bg-ui-page border border-ui-line2 rounded px-1 py-0.5 text-ui-t1"
                 value={iq.state().routing?.audio.channel ?? 'left'}
                 onChange={(e) => void iq.updateRouting({ audio: { channel: e.currentTarget.value } })}
               >
@@ -1569,13 +1569,13 @@ function BridgeInputModeControl(props: {
               </select>
             </Show>
           </div>
-          <p class="text-[10px] text-[#8b949e]">
+          <p class="text-[10px] text-ui-t2">
             Which of this bridge's inputs feeds the I/Q waterfall and which the audio. The bridge saves the choice
             and its own control page shows the same thing. Running both inputs at once lets you compare them on
             the same signal (a Y-splitter into both jacks).
           </p>
         </Show>
-        <label class="flex items-center gap-2 text-[10px] text-[#8b949e]">
+        <label class="flex items-center gap-2 text-[10px] text-ui-t2">
           <input
             type="checkbox"
             checked={iq.state().imbalanceCorrectionEnabled}
@@ -1584,21 +1584,21 @@ function BridgeInputModeControl(props: {
           />
           Correct I/Q gain &amp; phase imbalance
           <Show when={iq.state().bridgeDsp}>
-            <span class="text-[#d29922]">(not available: this bridge shifts and narrows the I/Q itself)</span>
+            <span class="text-ui-warn2">(not available: this bridge shifts and narrows the I/Q itself)</span>
           </Show>
         </label>
-        <p class="text-[10px] text-[#8b949e]">
+        <p class="text-[10px] text-ui-t2">
           If a real signal shows a fainter PARTIAL mirror of itself on the opposite side (not a full, equal-strength
           mirror — that's what the correction above fixes), the two channels likely aren't exactly equal-amplitude
           and exactly 90° apart. This continuously estimates and corrects that from the live signal itself; works
           best combined with DC removal above.
         </p>
-        <p class="text-[10px] text-[#8b949e]">
+        <p class="text-[10px] text-ui-t2">
           Automatic gain control (levels the demodulated audio so a strong signal doesn't clip and a weak one isn't
           too quiet) moved to the main toolbar's third row, next to the radio's own AGC control it mirrors — see
           "AGC Level (I/Q)" there (0 = off).
         </p>
-        <label class="flex items-center gap-2 text-[10px] text-[#8b949e]">
+        <label class="flex items-center gap-2 text-[10px] text-ui-t2">
           <input
             type="checkbox"
             checked={iq.state().highpassEnabled}
@@ -1606,11 +1606,11 @@ function BridgeInputModeControl(props: {
           />
           300Hz highpass on decoded audio
         </label>
-        <p class="text-[10px] text-[#8b949e]">
+        <p class="text-[10px] text-ui-t2">
           Same fixed 300Hz corner the radio's own firmware uses for voice/CW — but FT8/MFSK tones are often tuned
           close to the passband's low edge, so this can cut real signal, not just DC/hum. Off by default.
         </p>
-        <label class="flex items-center gap-2 text-[10px] text-[#8b949e]">
+        <label class="flex items-center gap-2 text-[10px] text-ui-t2">
           <input
             type="checkbox"
             checked={iq.state().noiseReducerEnabled}
@@ -1618,7 +1618,7 @@ function BridgeInputModeControl(props: {
           />
           Spectral noise reduction (experimental)
         </label>
-        <p class="text-[10px] text-[#8b949e]">
+        <p class="text-[10px] text-ui-t2">
           Estimates the noise floor per frequency bin (from that instant's own spectrum, not a running history) and
           suppresses it — unlike the radio's own "NR" (which just narrows the audio bandwidth), this targets noise
           directly. New, not a port of anything proven on real HF traffic yet — adds a small amount of latency
@@ -1627,9 +1627,9 @@ function BridgeInputModeControl(props: {
         </p>
       </Show>
       <Show when={iq.state().error}>
-        <p class="text-[10px] text-[#f0883e]">{iq.state().error}</p>
+        <p class="text-[10px] text-ui-hot">{iq.state().error}</p>
       </Show>
-      <p class="text-[10px] text-[#8b949e]">
+      <p class="text-[10px] text-ui-t2">
         <strong>Audio</strong> is the original mode: demodulated SSB/audio, mono. <strong>I/Q</strong> is for a radio
         putting raw in-phase/quadrature on the same line-in jack instead — streamed over its own separate WebSocket
         ({'/iq-data'}). Switching saves and reboots the bridge.
@@ -1678,8 +1678,8 @@ function BridgeAudioControl(props: { wsUrl: string; audioBridge: AudioBridge }) 
           disabled={busy()}
           class={`text-[10px] font-semibold px-2.5 py-1.5 rounded border transition-colors whitespace-nowrap disabled:opacity-50
             ${audio.state().connected
-              ? 'bg-[#21262d] border-[#f0883e] text-[#f0883e] hover:bg-[#bd561d] hover:text-white'
-              : 'bg-[#238636] border-[#238636] text-white hover:bg-[#2ea043]'
+              ? 'bg-ui-raise border-ui-hot text-ui-hot hover:bg-ui-hot3 hover:text-white'
+              : 'bg-ui-good3 border-ui-good3 text-white hover:bg-ui-good2'
             }`}
         >
           {audio.state().connected ? 'Stop Listening' : 'Listen to Radio'}
@@ -1690,17 +1690,17 @@ function BridgeAudioControl(props: { wsUrl: string; audioBridge: AudioBridge }) 
           title={micHeldByOther() ? 'In use by FT8 TX — stop that first' : undefined}
           class={`text-[10px] font-semibold px-2.5 py-1.5 rounded border transition-colors whitespace-nowrap disabled:opacity-50
             ${audio.state().micActive
-              ? 'bg-[#21262d] border-[#f0883e] text-[#f0883e] hover:bg-[#bd561d] hover:text-white'
-              : 'bg-[#21262d] border-[#30363d] text-[#8b949e] hover:text-[#c9d1d9] hover:border-[#8b949e]'
+              ? 'bg-ui-raise border-ui-hot text-ui-hot hover:bg-ui-hot3 hover:text-white'
+              : 'bg-ui-raise border-ui-line2 text-ui-t2 hover:text-ui-t1 hover:border-ui-t3'
             }`}
         >
           {audio.state().micActive ? 'Stop Mic' : 'Send Mic to Radio'}
         </button>
       </div>
       <Show when={audio.state().error}>
-        <p class="text-[10px] text-[#f0883e]">{audio.state().error}</p>
+        <p class="text-[10px] text-ui-hot">{audio.state().error}</p>
       </Show>
-      <p class="text-[10px] text-[#8b949e]">
+      <p class="text-[10px] text-ui-t2">
         Streams raw audio over a second WebSocket ({'/audio'}), not the CAT connection — independent of the radio's own PTT state.
       </p>
     </div>
@@ -1832,33 +1832,33 @@ function BridgeStatusPanel(props: {
     rssi >= -55 ? 'Excellent' : rssi >= -67 ? 'Good' : rssi >= -78 ? 'Weak' : 'Very weak'
 
   return (
-    <div class="mt-2 bg-[#161b22] border border-[#30363d] rounded-lg p-4 flex flex-col gap-3">
+    <div class="mt-2 bg-ui-card border border-ui-line2 rounded-lg p-4 flex flex-col gap-3">
       <div class="flex items-center justify-between">
-        <span class="text-[10px] font-bold uppercase tracking-widest text-[#8b949e]">
+        <span class="text-[10px] font-bold uppercase tracking-widest text-ui-t2">
           ESP32 CAT Bridge
-          <Show when={info()}>{(i) => <span class="text-[#484f58] font-normal normal-case ml-1.5">v{i().firmwareVersion}</span>}</Show>
+          <Show when={info()}>{(i) => <span class="text-ui-t3 font-normal normal-case ml-1.5">v{i().firmwareVersion}</span>}</Show>
         </span>
         <button
           onClick={handleRefresh}
           disabled={loading()}
-          class="text-[10px] text-[#8b949e] hover:text-[#c9d1d9] disabled:opacity-50"
+          class="text-[10px] text-ui-t2 hover:text-ui-t1 disabled:opacity-50"
         >
           {loading() ? 'Loading…' : 'Refresh'}
         </button>
       </div>
 
       <Show when={status()?.paEmergencyTripped}>
-        <div class="bg-[#3d1214] border border-[#f85149] rounded-md p-3 flex flex-col gap-2">
-          <p class="text-[11px] font-bold text-[#f85149]">
+        <div class="bg-ui-bad/12 border border-ui-bad rounded-md p-3 flex flex-col gap-2">
+          <p class="text-[11px] font-bold text-ui-bad">
             PA EMERGENCY CUTOFF TRIPPED — amplifier forced off, will not re-enable until cleared.
           </p>
-          <p class="text-[10px] text-[#f0883e]">
+          <p class="text-[10px] text-ui-hot">
             Confirm by eye/ear that the amplifier is actually safe before clearing — this does not re-check anything itself.
           </p>
           <button
             onClick={() => void handlePaEmergencyClear()}
             disabled={paClearBusy()}
-            class="self-start text-[10px] font-semibold px-2.5 py-1.5 rounded bg-[#da3633] hover:bg-[#f85149] text-white disabled:opacity-50"
+            class="self-start text-[10px] font-semibold px-2.5 py-1.5 rounded bg-ui-bad2 hover:bg-ui-bad text-white disabled:opacity-50"
           >
             {paClearBusy() ? 'Clearing…' : 'Clear emergency cutoff'}
           </button>
@@ -1868,49 +1868,49 @@ function BridgeStatusPanel(props: {
       <Show
         when={status()}
         fallback={
-          <p class="text-[10px] text-[#f0883e]">
+          <p class="text-[10px] text-ui-hot">
             {loading() ? 'Querying bridge…' : failed() ? 'Could not reach the bridge at ' + props.wsUrl + '.' : ''}
           </p>
         }
       >
         {(s) => (
           <div class="grid grid-cols-2 gap-x-4 gap-y-1.5 text-[11px]">
-            <span class="text-[#8b949e]">Wi-Fi</span>
-            <span class="text-[#c9d1d9]">{s().ssid} ({s().wifiState})</span>
-            <span class="text-[#8b949e]">Signal</span>
-            <span class="text-[#c9d1d9]">{s().rssi} dBm — {rssiQuality(s().rssi)}</span>
-            <span class="text-[#8b949e]">IP address</span>
-            <span class="text-[#c9d1d9] font-mono">{s().ip || '—'}</span>
-            <span class="text-[#8b949e]">Radio link</span>
-            <span class={s().radioLinked ? 'text-[#3fb950]' : 'text-[#f0883e]'}>
+            <span class="text-ui-t2">Wi-Fi</span>
+            <span class="text-ui-t1">{s().ssid} ({s().wifiState})</span>
+            <span class="text-ui-t2">Signal</span>
+            <span class="text-ui-t1">{s().rssi} dBm — {rssiQuality(s().rssi)}</span>
+            <span class="text-ui-t2">IP address</span>
+            <span class="text-ui-t1 font-mono">{s().ip || '—'}</span>
+            <span class="text-ui-t2">Radio link</span>
+            <span class={s().radioLinked ? 'text-ui-good' : 'text-ui-hot'}>
               {s().radioLinked ? 'linked' : 'silent'}
-              {s().radioLastRxSeconds >= 0 && <span class="text-[#8b949e]"> · heard {fmtAgo(s().radioLastRxSeconds)} ago</span>}
+              {s().radioLastRxSeconds >= 0 && <span class="text-ui-t2"> · heard {fmtAgo(s().radioLastRxSeconds)} ago</span>}
             </span>
-            <span class="text-[#8b949e]">Connected clients</span>
-            <span class="text-[#c9d1d9]">{s().wsClients} / {s().wsMaxClients}</span>
-            <span class="text-[#8b949e]">CAT baud</span>
-            <span class="text-[#c9d1d9]">{s().catBaud || '—'}</span>
+            <span class="text-ui-t2">Connected clients</span>
+            <span class="text-ui-t1">{s().wsClients} / {s().wsMaxClients}</span>
+            <span class="text-ui-t2">CAT baud</span>
+            <span class="text-ui-t1">{s().catBaud || '—'}</span>
             <Show when={hasFeature('pa_watchdog')}>
-              <span class="text-[#8b949e]">PA sense</span>
-              <span class={s().paSense ? 'text-[#3fb950]' : 'text-[#8b949e]'}>
+              <span class="text-ui-t2">PA sense</span>
+              <span class={s().paSense ? 'text-ui-good' : 'text-ui-t2'}>
                 {s().paSense ? 'energized' : 'off'}
               </span>
             </Show>
-            <span class="text-[#8b949e]">Uptime</span>
-            <span class="text-[#c9d1d9]">{Math.floor(s().uptimeSeconds / 60)}m {s().uptimeSeconds % 60}s</span>
+            <span class="text-ui-t2">Uptime</span>
+            <span class="text-ui-t1">{Math.floor(s().uptimeSeconds / 60)}m {s().uptimeSeconds % 60}s</span>
           </div>
         )}
       </Show>
 
       <Show when={hasFeature('cat_baud')}>
-        <div class="border-t border-[#21262d] pt-3 flex flex-col gap-1.5">
+        <div class="border-t border-ui-line pt-3 flex flex-col gap-1.5">
           <div class="flex items-center gap-2">
-            <span class="text-[10px] font-semibold text-[#8b949e] whitespace-nowrap">CAT baud</span>
+            <span class="text-[10px] font-semibold text-ui-t2 whitespace-nowrap">CAT baud</span>
             <select
               value={catBaudDraft()}
               disabled={catBaudBusy()}
               onChange={(e) => setCatBaudDraft(Number(e.currentTarget.value))}
-              class="bg-[#0d1117] border border-[#30363d] text-[#c9d1d9] text-[11px] rounded px-2 py-1 disabled:opacity-50"
+              class="bg-ui-page border border-ui-line2 text-ui-t1 text-[11px] rounded px-2 py-1 disabled:opacity-50"
             >
               <option value={9600}>9600</option>
               <option value={19200}>19200</option>
@@ -1920,19 +1920,19 @@ function BridgeStatusPanel(props: {
             <button
               onClick={() => void handleCatBaudApply()}
               disabled={catBaudBusy()}
-              class="text-[10px] font-semibold px-2.5 py-1.5 rounded bg-[#21262d] border border-[#30363d] text-[#8b949e] hover:text-[#c9d1d9] hover:border-[#8b949e] disabled:opacity-50"
+              class="text-[10px] font-semibold px-2.5 py-1.5 rounded bg-ui-raise border border-ui-line2 text-ui-t2 hover:text-ui-t1 hover:border-ui-t3 disabled:opacity-50"
             >
               {catBaudBusy() ? 'Applying…' : 'Apply'}
             </button>
           </div>
-          <p class="text-[10px] text-[#8b949e]">
+          <p class="text-[10px] text-ui-t2">
             There's no CAT command that reports or changes the radio's own baud — if you change it in the radio's menu, set it here too, or the CAT link will desync.
           </p>
         </div>
       </Show>
 
       <Show when={hasFeature('wifi_config')}>
-        <div class="border-t border-[#21262d] pt-3">
+        <div class="border-t border-ui-line pt-3">
           <BridgeWifiConfigForm
             currentSsid={status()?.ssid ?? ''}
             onSubmit={(ssid, password) => void handleWifiConfigSubmit(ssid, password)}
@@ -1942,9 +1942,9 @@ function BridgeStatusPanel(props: {
       </Show>
 
       <Show when={hasFeature('reset')}>
-        <div class="border-t border-[#21262d] pt-3 flex items-center gap-3 flex-wrap">
+        <div class="border-t border-ui-line pt-3 flex items-center gap-3 flex-wrap">
           <BridgeResetButton onConfirm={() => void handleRestart()} busy={resetBusy()} />
-          <p class="text-[10px] text-[#8b949e] flex-1 min-w-[16rem]">
+          <p class="text-[10px] text-ui-t2 flex-1 min-w-[16rem]">
             Reboots the ESP32 bridge itself — not the radio. CAT will briefly drop while it restarts and reconnects to Wi-Fi.
           </p>
         </div>
@@ -1953,7 +1953,7 @@ function BridgeStatusPanel(props: {
       {/* The I/Q settings: any bridge that can carry I/Q. The Audio / I/Q
           mode switch only on single-codec bridges (input_mode_select). */}
       <Show when={hasFeature('input_mode_select') || hasFeature('iq_spectrum') || hasFeature('routing')}>
-        <div class="border-t border-[#21262d] pt-3">
+        <div class="border-t border-ui-line pt-3">
           <BridgeInputModeControl
             wsUrl={props.wsUrl}
             iqBridge={props.iqBridge}
@@ -1965,7 +1965,7 @@ function BridgeStatusPanel(props: {
       </Show>
 
       <Show when={hasFeature('audio')}>
-        <div class="border-t border-[#21262d] pt-3">
+        <div class="border-t border-ui-line pt-3">
           <BridgeAudioControl wsUrl={props.wsUrl} audioBridge={props.audioBridge} />
         </div>
       </Show>
@@ -1979,9 +1979,9 @@ function BridgeStatusPanel(props: {
           showed — a real, confusing bug, not a hypothetical one. Always
           showing it here, clearly labeled as a diagnostic override, means
           it can never get stuck invisible again. */}
-      <div class="border-t border-[#21262d] pt-3 flex flex-col gap-2">
-        <span class="text-[10px] font-bold uppercase tracking-widest text-[#8b949e]">Diagnostic override</span>
-        <label class="flex items-center gap-2 text-[10px] text-[#8b949e]">
+      <div class="border-t border-ui-line pt-3 flex flex-col gap-2">
+        <span class="text-[10px] font-bold uppercase tracking-widest text-ui-t2">Diagnostic override</span>
+        <label class="flex items-center gap-2 text-[10px] text-ui-t2">
           <input
             type="checkbox"
             checked={props.iqBridge.state().forceIQMode}
@@ -1990,11 +1990,11 @@ function BridgeStatusPanel(props: {
           Force I/Q mode regardless of what GET /status reports (only for a bridge with no /status at all, e.g. a minimal single-purpose test firmware — leave off otherwise)
         </label>
         <Show when={props.iqBridge.state().forceIQMode}>
-          <label class="flex items-center gap-2 text-[10px] text-[#8b949e]">
+          <label class="flex items-center gap-2 text-[10px] text-ui-t2">
             Sample rate (Hz)
             <input
               type="number"
-              class="w-20 bg-[#0d1117] border border-[#30363d] rounded px-1.5 py-0.5 text-[#c9d1d9]"
+              class="w-20 bg-ui-page border border-ui-line2 rounded px-1.5 py-0.5 text-ui-t1"
               value={props.iqBridge.state().forceSampleRateHz ?? 48000}
               onChange={(e) => {
                 const hz = Number(e.currentTarget.value)
@@ -2187,9 +2187,9 @@ export default function RadioCATPanel(props: {
   return (
     <div>
       {/* ── Main bar ── */}
-      <div class="bg-[#0d1117] border border-[#30363d] rounded-lg px-4 py-2.5 flex items-center gap-3 flex-wrap">
+      <div class="bg-ui-page border border-ui-line2 rounded-lg px-4 py-2.5 flex items-center gap-3 flex-wrap">
 
-        <span class="text-[10px] font-bold uppercase tracking-widest text-[#8b949e] shrink-0 select-none">
+        <span class="text-[10px] font-bold uppercase tracking-widest text-ui-t2 shrink-0 select-none">
           Radio CAT
         </span>
 
@@ -2202,8 +2202,8 @@ export default function RadioCATPanel(props: {
                 title="Configure port settings"
                 class={`flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-md transition-colors border shrink-0
                   ${showSettings()
-                    ? 'bg-[#21262d] border-[#388bfd] text-[#79c0ff]'
-                    : 'bg-[#21262d] border-[#30363d] text-[#8b949e] hover:text-[#c9d1d9] hover:border-[#8b949e]'
+                    ? 'bg-ui-raise border-ui-acc2 text-ui-acc-t'
+                    : 'bg-ui-raise border-ui-line2 text-ui-t2 hover:text-ui-t1 hover:border-ui-t3'
                   }`}
               >
                 <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor">
@@ -2217,8 +2217,8 @@ export default function RadioCATPanel(props: {
                   title="ESP32 CAT bridge status (Wi-Fi signal, restart) — independent of the CAT connection"
                   class={`w-7 h-7 flex items-center justify-center rounded border transition-colors shrink-0
                     ${showBridgeStatus()
-                      ? 'bg-[#21262d] border-[#388bfd] text-[#79c0ff]'
-                      : 'bg-[#21262d] border-[#30363d] text-[#8b949e] hover:text-[#c9d1d9] hover:border-[#8b949e]'
+                      ? 'bg-ui-raise border-ui-acc2 text-ui-acc-t'
+                      : 'bg-ui-raise border-ui-line2 text-ui-t2 hover:text-ui-t1 hover:border-ui-t3'
                     }`}
                 >
                   <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor">
@@ -2228,7 +2228,7 @@ export default function RadioCATPanel(props: {
               </Show>
               <Show when={state().reconnecting}>
                 <span
-                  class="flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-md text-[#d29922] shrink-0"
+                  class="flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-md text-ui-warn2 shrink-0"
                   title="The CAT connection dropped (Wi-Fi hiccup or bridge reboot) — retrying automatically"
                 >
                   <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5 animate-spin" viewBox="0 0 20 20" fill="currentColor">
@@ -2239,7 +2239,7 @@ export default function RadioCATPanel(props: {
               </Show>
               <button
                 onClick={handleConnect}
-                class="flex items-center gap-1.5 bg-[#238636] hover:bg-[#2ea043] text-white text-xs font-semibold px-3 py-1.5 rounded-md transition-colors shrink-0"
+                class="flex items-center gap-1.5 bg-ui-good3 hover:bg-ui-good2 text-white text-xs font-semibold px-3 py-1.5 rounded-md transition-colors shrink-0"
               >
                 <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor">
                   <path fill-rule="evenodd" d="M12.586 4.586a2 2 0 112.828 2.828l-3 3a2 2 0 01-2.828 0 1 1 0 00-1.414 1.414 4 4 0 005.656 0l3-3a4 4 0 00-5.656-5.656l-1.5 1.5a1 1 0 101.414 1.414l1.5-1.5zm-5 5a2 2 0 012.828 0 1 1 0 101.414-1.414 4 4 0 00-5.656 0l-3 3a4 4 0 105.656 5.656l1.5-1.5a1 1 0 10-1.414-1.414l-1.5 1.5a2 2 0 11-2.828-2.828l3-3z" clip-rule="evenodd" />
@@ -2251,7 +2251,7 @@ export default function RadioCATPanel(props: {
         >
           <button
             onClick={cat.disconnect}
-            class="flex items-center gap-1.5 bg-[#da3633] hover:bg-[#f85149] text-white text-xs font-semibold px-3 py-1.5 rounded-md transition-colors shrink-0"
+            class="flex items-center gap-1.5 bg-ui-bad2 hover:bg-ui-bad text-white text-xs font-semibold px-3 py-1.5 rounded-md transition-colors shrink-0"
           >
             <span class="w-2 h-2 rounded-full bg-white animate-pulse inline-block" />
             Disconnect
@@ -2262,8 +2262,8 @@ export default function RadioCATPanel(props: {
               title="ESP32 CAT bridge status (Wi-Fi signal, restart) — independent of the CAT connection"
               class={`w-7 h-7 flex items-center justify-center rounded border transition-colors shrink-0
                 ${showBridgeStatus()
-                  ? 'bg-[#21262d] border-[#388bfd] text-[#79c0ff]'
-                  : 'bg-[#21262d] border-[#30363d] text-[#8b949e] hover:text-[#c9d1d9] hover:border-[#8b949e]'
+                  ? 'bg-ui-raise border-ui-acc2 text-ui-acc-t'
+                  : 'bg-ui-raise border-ui-line2 text-ui-t2 hover:text-ui-t1 hover:border-ui-t3'
                 }`}
             >
               <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor">
@@ -2275,7 +2275,7 @@ export default function RadioCATPanel(props: {
 
         <Show when={state().connected}>
           <Show when={config().rigProfile === 'usdx-blackbrick' && state().firmwareVersion !== null}>
-            <div class="w-px h-6 bg-[#30363d] shrink-0" />
+            <div class="w-px h-6 bg-ui-hover shrink-0" />
             {/* S-Meter — read-only, shown right after Connect/Disconnect. In
                 I/Q mode the radio's own reading covers its whole RX chain,
                 not the tuned passband, so a second passband-specific meter
@@ -2287,17 +2287,17 @@ export default function RadioCATPanel(props: {
             </Show>
           </Show>
 
-          <div class="w-px h-6 bg-[#30363d] shrink-0" />
+          <div class="w-px h-6 bg-ui-hover shrink-0" />
 
           {/* Frequency */}
           <FrequencyInput frequency={state().frequency} onCommit={handleFreqCommit} />
 
-          <div class="w-px h-6 bg-[#30363d] shrink-0" />
+          <div class="w-px h-6 bg-ui-hover shrink-0" />
 
           {/* Mode */}
           <ModeSelector mode={state().mode} onChange={handleModeChange} />
 
-          <div class="w-px h-6 bg-[#30363d] shrink-0" />
+          <div class="w-px h-6 bg-ui-hover shrink-0" />
 
           {/* PTT */}
           <PTTButton ptt={state().ptt} onToggle={handlePTTToggle} confirmAlarm={state().pttConfirmAlarm} diag={state().diagMode === true} />
@@ -2321,7 +2321,7 @@ export default function RadioCATPanel(props: {
               onToggle={handleTuneToggle}
             />
             <Show when={autoLevelError()}>
-              <span class="max-w-[22rem] text-[10px] text-[#f85149]">{autoLevelError()}</span>
+              <span class="max-w-[22rem] text-[10px] text-ui-bad">{autoLevelError()}</span>
             </Show>
           </Show>
 
@@ -2352,18 +2352,18 @@ export default function RadioCATPanel(props: {
         </Show>
 
         <Show when={state().error}>
-          <div class="w-px h-6 bg-[#30363d] shrink-0" />
-          <span class="text-[#f85149] text-xs font-mono truncate max-w-xs">{state().error}</span>
+          <div class="w-px h-6 bg-ui-hover shrink-0" />
+          <span class="text-ui-bad text-xs font-mono truncate max-w-xs">{state().error}</span>
           {/* Manual dismiss — a confirm failure otherwise sits here until the
               next successful poll/command clears it, and a connection-loss
               message until the link is actually back. */}
           <button onClick={() => cat.dismissError()}
-            class="shrink-0 text-[#484f58] hover:text-[#c9d1d9] text-xs px-1"
+            class="shrink-0 text-ui-t3 hover:text-ui-t1 text-xs px-1"
             title="Dismiss">✕</button>
         </Show>
 
         <Show when={!state().isSupported && !state().connected && config().transport !== 'websocket'}>
-          <span class="text-[10px] text-[#f0883e] ml-auto hidden sm:block shrink-0">
+          <span class="text-[10px] text-ui-hot ml-auto hidden sm:block shrink-0">
             Web Serial not supported — use Chrome/Edge, or switch to the Wi-Fi CAT bridge
           </span>
         </Show>

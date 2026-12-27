@@ -19,7 +19,7 @@ function Chip(props: { ok?: boolean; children: JSX.Element; title?: string }) {
     <span
       title={props.title}
       class={`rounded border px-1.5 py-0.5 text-[10px] font-mono ${
-        props.ok === false ? 'border-[#f8514966] text-[#f85149]' : props.ok ? 'border-[#2ea04366] text-[#7ee787]' : 'border-[#30363d] text-[#c9d1d9]'
+        props.ok === false ? 'border-ui-bad/40 text-ui-bad' : props.ok ? 'border-ui-good2/40 text-ui-good-t' : 'border-ui-line2 text-ui-t1'
       }`}
     >
       {props.children}
@@ -30,7 +30,7 @@ function Chip(props: { ok?: boolean; children: JSX.Element; title?: string }) {
 function Section(props: { title: string; children: JSX.Element }) {
   return (
     <div class="flex flex-col gap-1">
-      <span class="text-[9px] font-semibold uppercase tracking-widest text-[#8b949e]">{props.title}</span>
+      <span class="text-[9px] font-semibold uppercase tracking-widest text-ui-t2">{props.title}</span>
       {props.children}
     </div>
   )
@@ -45,19 +45,19 @@ export function ProbeCard(props: { result: ProbeResult }) {
   const inUse = (id: string) => b()?.routing.iq.input === id || b()?.routing.audio.input === id
   const radioAnswered = () => !!r() && (r()!.id !== null || r()!.firmware !== null || r()!.queries !== null)
   return (
-    <div class="flex flex-col gap-3 rounded-md border border-[#30363d] bg-[#0d1117] p-3">
+    <div class="flex flex-col gap-3 rounded-md border border-ui-line2 bg-ui-page p-3">
       <Show when={b()}>
         <div class="flex flex-wrap items-baseline gap-x-6 gap-y-1 text-xs">
-          <span class="text-[#8b949e]">Model: <span class="font-mono text-[#7ee787]">{b()!.capabilities.model}</span></span>
-          <span class="text-[#8b949e]">Firmware: <span class="font-mono text-[#7ee787]">{b()!.capabilities.firmwareVersion || '?'}</span></span>
+          <span class="text-ui-t2">Model: <span class="font-mono text-ui-good-t">{b()!.capabilities.model}</span></span>
+          <span class="text-ui-t2">Firmware: <span class="font-mono text-ui-good-t">{b()!.capabilities.firmwareVersion || '?'}</span></span>
           <Show when={!b()!.catOk}>
-            <span class="text-[#f85149]" title="The bridge answered over HTTP, but its CAT WebSocket (/cat) did not open — CAT would fail to connect.">CAT endpoint unreachable</span>
+            <span class="text-ui-bad" title="The bridge answered over HTTP, but its CAT WebSocket (/cat) did not open — CAT would fail to connect.">CAT endpoint unreachable</span>
           </Show>
         </div>
       </Show>
 
       <Show when={props.result.error}>
-        <p class="text-[10px] text-[#f85149]">{props.result.error}</p>
+        <p class="text-[10px] text-ui-bad">{props.result.error}</p>
       </Show>
 
       <Show when={b()}>
@@ -67,27 +67,27 @@ export function ProbeCard(props: { result: ProbeResult }) {
               <For each={bridge().capabilities.inputs}>
                 {(i) => (
                   <div class="flex flex-wrap items-center gap-1 text-[10px]">
-                    <span class={`font-mono ${inUse(i.id) ? 'text-[#7ee787]' : 'text-[#c9d1d9]'}`}>{i.chip}</span>
-                    <span class="text-[#8b949e]">{i.rateHz / 1000} kHz · {i.jack}</span>
+                    <span class={`font-mono ${inUse(i.id) ? 'text-ui-good-t' : 'text-ui-t1'}`}>{i.chip}</span>
+                    <span class="text-ui-t2">{i.rateHz / 1000} kHz · {i.jack}</span>
                     <For each={i.kinds}>
                       {(k) => <Chip ok={feeds(i.id, k) || undefined}>{kindLabel(k)}</Chip>}
                     </For>
                   </div>
                 )}
               </For>
-              <span class="text-[10px] text-[#8b949e]">
+              <span class="text-[10px] text-ui-t2">
                 Green: in use. {bridge().capabilities.concurrentInputs ? 'Inputs run at the same time.' : 'One kind at a time (switching reboots the bridge).'}
               </span>
             </Section>
             <Section title="Outputs (TX)">
-              <For each={bridge().capabilities.outputs} fallback={<span class="text-[10px] text-[#8b949e]">none</span>}>
+              <For each={bridge().capabilities.outputs} fallback={<span class="text-[10px] text-ui-t2">none</span>}>
                 {(o) => (
                   <div class="flex flex-wrap items-center gap-1 text-[10px]">
-                    <span class={`font-mono ${bridge().routing.tx.output === o.id ? 'text-[#7ee787]' : 'text-[#c9d1d9]'}`}>{o.chip}</span>
+                    <span class={`font-mono ${bridge().routing.tx.output === o.id ? 'text-ui-good-t' : 'text-ui-t1'}`}>{o.chip}</span>
                     <Show when={o.delivery.includes('slots')}>
                       <Chip>{o.slots} slots</Chip>
                     </Show>
-                    <span class="text-[#8b949e]">channel</span>
+                    <span class="text-ui-t2">channel</span>
                     <For each={o.channels}>
                       {(ch) => <Chip ok={bridge().routing.tx.channel === ch || undefined}>{ch}</Chip>}
                     </For>
@@ -98,7 +98,7 @@ export function ProbeCard(props: { result: ProbeResult }) {
             <Section title="DSP on the bridge">
               <Show
                 when={bridge().capabilities.dsp}
-                fallback={<span class="text-[10px] text-[#8b949e]">None: the app computes the spectrum and demodulates raw I/Q.</span>}
+                fallback={<span class="text-[10px] text-ui-t2">None: the app computes the spectrum and demodulates raw I/Q.</span>}
               >
                 {(dsp) => (
                   <div class="flex flex-wrap gap-1">
@@ -131,12 +131,12 @@ export function ProbeCard(props: { result: ProbeResult }) {
         <Section title="Radio">
           <Show
             when={radioAnswered()}
-            fallback={<span class="text-[10px] text-[#8b949e]">
+            fallback={<span class="text-[10px] text-ui-t2">
               {r() === null ? 'Could not ask the radio.' : 'The radio did not answer ID; FV; or CL; — check it is on and connected (and the baud rate).'}
             </span>}
           >
             <div class="flex flex-col gap-1.5">
-              <div class="flex flex-wrap items-center gap-1 text-[10px] text-[#c9d1d9]">
+              <div class="flex flex-wrap items-center gap-1 text-[10px] text-ui-t1">
                 <span>{r()!.model ?? 'model unknown'}</span>
                 <Show when={r()!.firmware}><Chip ok>fw {r()!.firmware}</Chip></Show>
                 <Chip ok={Array.isArray(r()!.queries)}>
@@ -149,7 +149,7 @@ export function ProbeCard(props: { result: ProbeResult }) {
                 </For>
               </div>
               <Show when={!Array.isArray(r()!.queries)}>
-                <span class="text-[10px] text-[#8b949e]">Shown: the fixed set every older firmware answers.</span>
+                <span class="text-[10px] text-ui-t2">Shown: the fixed set every older firmware answers.</span>
               </Show>
             </div>
           </Show>

@@ -213,11 +213,11 @@ function LcdPicker(props: { onPick: (p: Picked) => void; onCancel: () => void })
           {(m) => (
             <>
               <div
-                class="absolute rounded-sm border border-dashed border-[#d29922]/80"
+                class="absolute rounded-sm border border-dashed border-ui-warn2/80"
                 style={{ left: `${m.rect.left}px`, top: `${m.rect.top}px`, width: `${m.rect.width}px`, height: `${m.rect.height}px` }}
               />
               <div
-                class="absolute whitespace-nowrap rounded-bl rounded-tr-sm bg-[#9e6a03] px-1 font-mono text-[9px] leading-4 text-white"
+                class="absolute whitespace-nowrap rounded-bl rounded-tr-sm bg-ui-warn3 px-1 font-mono text-[9px] leading-4 text-white"
                 style={{ left: `${m.rect.right}px`, top: `${m.rect.top}px`, transform: 'translateX(-100%)' }}
               >
                 ★ LCD view
@@ -225,19 +225,19 @@ function LcdPicker(props: { onPick: (p: Picked) => void; onCancel: () => void })
             </>
           )}
         </For>
-        <div class="absolute top-3 left-1/2 -translate-x-1/2 rounded-md border border-[#30363d] bg-[#161b22]/95 px-3 py-1.5 text-xs text-[#c9d1d9] shadow-lg">
+        <div class="absolute top-3 left-1/2 -translate-x-1/2 rounded-md border border-ui-line2 bg-ui-card/95 px-3 py-1.5 text-xs text-ui-t1 shadow-lg">
           Pick a box for the LCD: click it · <kbd>↑</kbd> wider · <kbd>↓</kbd> narrower · <kbd>Esc</kbd> cancel
-          <span class="ml-2 text-[#d29922]">★ boxes have a view made for the LCD</span>
+          <span class="ml-2 text-ui-warn2">★ boxes have a view made for the LCD</span>
         </div>
         <Show when={rect()}>
           {(r) => (
             <>
               <div
-                class={`absolute rounded-sm border-2 ${made() ? 'border-[#d29922] bg-[#d29922]/15' : 'border-[#3fb950] bg-[#3fb950]/10'}`}
+                class={`absolute rounded-sm border-2 ${made() ? 'border-ui-warn2 bg-ui-warn2/15' : 'border-ui-good bg-ui-good/10'}`}
                 style={{ left: `${r().left}px`, top: `${r().top}px`, width: `${r().width}px`, height: `${r().height}px` }}
               />
               <div
-                class={`absolute rounded px-1.5 py-px font-mono text-[10px] text-white ${made() ? 'bg-[#9e6a03]' : 'bg-[#238636]'}`}
+                class={`absolute rounded px-1.5 py-px font-mono text-[10px] text-white ${made() ? 'bg-ui-warn3' : 'bg-ui-good3'}`}
                 style={{ left: `${r().left}px`, top: `${Math.max(0, r().top - 18)}px` }}
               >
                 {made() ? `★ ${made()!.def.title(made()!.arg)} · LCD view` : `${titleFor(target()!)} · ${Math.round(r().width)}×${Math.round(r().height)}`}
@@ -253,9 +253,9 @@ function LcdPicker(props: { onPick: (p: Picked) => void; onCancel: () => void })
 // ── The header menu ────────────────────────────────────────────────────────
 
 const STATUS_DOT: Record<string, string> = {
-  live: 'bg-[#3fb950]',
-  waiting: 'bg-[#d29922]',
-  full: 'bg-[#f85149]',
+  live: 'bg-ui-good',
+  waiting: 'bg-ui-warn2',
+  full: 'bg-ui-bad',
 }
 
 /** The "LCD" button and its menu: the boxes on the LCD, and the picker. */
@@ -297,37 +297,37 @@ export function LcdMenu() {
       <div ref={root} class="relative self-start sm:self-auto">
         <button
           type="button"
-          class={`rounded-md border px-3 py-1.5 text-sm font-semibold transition-colors ${open() ? 'border-[#8b949e] text-[#c9d1d9]' : 'border-[#30363d] text-[#8b949e] hover:text-[#c9d1d9]'}`}
+          class={`rounded-md border px-3 py-1.5 text-sm font-semibold transition-colors ${open() ? 'border-ui-t3 text-ui-t1' : 'border-ui-line2 text-ui-t2 hover:text-ui-t1'}`}
           title="Put parts of this page on the bridge's LCD"
           onClick={() => setOpen(!open())}
         >
           LCD{ctx.picks().length ? ` · ${ctx.picks().length}` : ''}
         </button>
         <Show when={open()}>
-          <div class="absolute right-0 z-50 mt-1 w-72 rounded-lg border border-[#30363d] bg-[#161b22] p-2 text-sm shadow-xl">
-            <Index each={ctx.picks()} fallback={<p class="px-1 py-1 text-xs text-[#8b949e]">Nothing on the LCD from this page yet.</p>}>
+          <div class="absolute right-0 z-50 mt-1 w-72 rounded-lg border border-ui-line2 bg-ui-card p-2 text-sm shadow-xl">
+            <Index each={ctx.picks()} fallback={<p class="px-1 py-1 text-xs text-ui-t2">Nothing on the LCD from this page yet.</p>}>
               {(p) => (
                 <>
-                <div class="flex items-center gap-2 rounded px-1 py-1 hover:bg-[#21262d]">
+                <div class="flex items-center gap-2 rounded px-1 py-1 hover:bg-ui-raise">
                   <span class={`h-2 w-2 shrink-0 rounded-full ${STATUS_DOT[ctx.state()?.sources[p().id] ?? 'waiting'] ?? STATUS_DOT.waiting}`}
                     title={ctx.state()?.sources[p().id] === 'full' ? 'The bridge has no free view slot' : ctx.state()?.sources[p().id] === 'live' ? 'On the LCD' : 'Waiting for the bridge'} />
-                  <button type="button" class="min-w-0 flex-1 truncate text-left font-mono text-xs text-[#c9d1d9]" title="Show it on the LCD now" onClick={() => ctx.feed()?.show(p().id)}>{p().title}</button>
-                  <button type="button" class={`text-xs hover:text-[#c9d1d9] ${tuning() === p().id ? 'text-[#c9d1d9]' : 'text-[#8b949e]'}`} title="Contrast" onClick={() => setTuning(tuning() === p().id ? null : p().id)}>
+                  <button type="button" class="min-w-0 flex-1 truncate text-left font-mono text-xs text-ui-t1" title="Show it on the LCD now" onClick={() => ctx.feed()?.show(p().id)}>{p().title}</button>
+                  <button type="button" class={`text-xs hover:text-ui-t1 ${tuning() === p().id ? 'text-ui-t1' : 'text-ui-t2'}`} title="Contrast" onClick={() => setTuning(tuning() === p().id ? null : p().id)}>
                     <svg viewBox="0 0 12 12" class="h-3 w-3" aria-hidden="true"><circle cx="6" cy="6" r="5" fill="none" stroke="currentColor" stroke-width="1.5" /><path d="M6 1a5 5 0 0 1 0 10z" fill="currentColor" /></svg>
                   </button>
                   <button type="button"
-                    class={`rounded px-1 text-[9px] font-bold leading-3 ${p().focusOnTx ? 'bg-[#da3633]/25 text-[#f85149]' : 'text-[#484f58] hover:text-[#8b949e]'}`}
+                    class={`rounded px-1 text-[9px] font-bold leading-3 ${p().focusOnTx ? 'bg-ui-bad2/25 text-ui-bad' : 'text-ui-t3 hover:text-ui-t2'}`}
                     title={p().focusOnTx ? 'Shown on the LCD while transmitting. Click to stop.' : 'Show it on the LCD while transmitting'}
                     onClick={() => ctx.setPicks(ctx.picks().map((q) => (q.id === p().id ? { ...q, focusOnTx: !q.focusOnTx } : q)))}>TX</button>
-                  <button type="button" class="text-xs text-[#8b949e] hover:text-[#c9d1d9]" title="Rename" onClick={() => rename(p())}>✎</button>
-                  <button type="button" class="text-xs text-[#8b949e] hover:text-[#f85149]" title="Take it off the LCD" onClick={() => ctx.setPicks(ctx.picks().filter((q) => q.id !== p().id))}>✕</button>
+                  <button type="button" class="text-xs text-ui-t2 hover:text-ui-t1" title="Rename" onClick={() => rename(p())}>✎</button>
+                  <button type="button" class="text-xs text-ui-t2 hover:text-ui-bad" title="Take it off the LCD" onClick={() => ctx.setPicks(ctx.picks().filter((q) => q.id !== p().id))}>✕</button>
                 </div>
                 <Show when={tuning() === p().id}>
-                  <label class="flex items-center gap-2 px-1 pb-1 text-[10px] text-[#8b949e]" title="Fewer or more lit pixels on the LCD, for a box that comes out too bright or too dark">
+                  <label class="flex items-center gap-2 px-1 pb-1 text-[10px] text-ui-t2" title="Fewer or more lit pixels on the LCD, for a box that comes out too bright or too dark">
                     lighter
                     <input
                       type="range" min="-5" max="5" step="1" value={p().contrast ?? 0}
-                      class="min-w-0 flex-1 accent-[#238636]"
+                      class="min-w-0 flex-1 accent-ui-good3"
                       onInput={(e) => setContrast(p().id, Number(e.currentTarget.value))}
                     />
                     darker
@@ -339,7 +339,7 @@ export function LcdMenu() {
             <button
               type="button"
               disabled={ctx.picks().length >= LCD_MAX_PICKS}
-              class="mt-1 w-full rounded-md bg-[#238636] px-3 py-1.5 text-sm font-semibold text-white transition-colors hover:bg-[#2ea043] disabled:cursor-not-allowed disabled:opacity-50"
+              class="mt-1 w-full rounded-md bg-ui-good3 px-3 py-1.5 text-sm font-semibold text-white transition-colors hover:bg-ui-good2 disabled:cursor-not-allowed disabled:opacity-50"
               title={ctx.picks().length >= LCD_MAX_PICKS ? `The bridge takes ${LCD_MAX_PICKS} views from clients` : 'Then click any box on the page'}
               onClick={(e) => { e.stopPropagation(); setOpen(false); setPicking(true) }}
             >

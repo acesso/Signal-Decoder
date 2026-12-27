@@ -86,8 +86,8 @@ function ClockRing(props: { status: string; windowSec: number }) {
       }
       prevSecVal = secVal
 
-      const arcColor = status === 'recording' ? '#2ea043' : status === 'decoding' ? '#e3b341' : '#30363d'
-      const lblColor = status === 'recording' ? '#2ea043' : status === 'decoding' ? '#e3b341' : '#484f58'
+      const arcColor = status === 'recording' ? '#16a34a' : status === 'decoding' ? '#eab308' : '#454e60'
+      const lblColor = status === 'recording' ? '#16a34a' : status === 'decoding' ? '#eab308' : '#6f7a8e'
       const label = status === 'decoding' ? 'DEC' : status === 'recording' ? 'REC' : 'WAIT'
       const filled = circ * progress
 
@@ -109,13 +109,13 @@ function ClockRing(props: { status: string; windowSec: number }) {
     })
   })
 
-  const arcColor = () => (props.status === 'recording' ? '#2ea043' : props.status === 'decoding' ? '#e3b341' : '#30363d')
-  const lblColor = () => (props.status === 'recording' ? '#2ea043' : props.status === 'decoding' ? '#e3b341' : '#484f58')
+  const arcColor = () => (props.status === 'recording' ? '#16a34a' : props.status === 'decoding' ? '#eab308' : '#454e60')
+  const lblColor = () => (props.status === 'recording' ? '#16a34a' : props.status === 'decoding' ? '#eab308' : '#6f7a8e')
   const label = () => (props.status === 'decoding' ? 'DEC' : props.status === 'recording' ? 'REC' : 'WAIT')
 
   return (
     <svg ref={svgEl} width={72} height={72} viewBox="0 0 72 72" class="shrink-0">
-      <circle cx={cx} cy={cy} r={r} fill="none" stroke="#21262d" stroke-width={5} />
+      <circle cx={cx} cy={cy} r={r} fill="none" stroke="#171d2b" stroke-width={5} />
       <circle
         class="ft-arc"
         cx={cx}
@@ -130,10 +130,10 @@ function ClockRing(props: { status: string; windowSec: number }) {
       <text class="ft-lbl" x={cx} y={cy - 4} text-anchor="middle" font-size="7.5" fill={lblColor()} font-family="monospace" font-weight="bold">
         {label()}
       </text>
-      <text x={cx} y={cy + 7} text-anchor="middle" font-size="11" fill="#c9d1d9" font-family="monospace" font-weight="bold">
+      <text x={cx} y={cy + 7} text-anchor="middle" font-size="11" fill="#e6e9f0" font-family="monospace" font-weight="bold">
         <tspan class="ft-sec">{props.status === 'idle' ? '--' : '0.0'}</tspan>
       </text>
-      <text x={cx} y={cy + 16} text-anchor="middle" font-size="7" fill="#484f58" font-family="monospace">
+      <text x={cx} y={cy + 16} text-anchor="middle" font-size="7" fill="#6f7a8e" font-family="monospace">
         {props.status !== 'idle' ? `/${props.windowSec}s` : ''}
       </text>
     </svg>
@@ -146,7 +146,7 @@ const FT_MODES: FTMode[] = ['FT8', 'FT4', 'FT2']
 
 export function FTModeSelector(props: { mode: FTMode; onChange: (m: FTMode) => void }) {
   return (
-    <div class="flex items-center gap-1 rounded-lg border border-[#30363d] bg-[#0d1117] p-1">
+    <div class="flex items-center gap-1 rounded-lg border border-ui-line2 bg-ui-page p-1">
       <For each={FT_MODES}>
         {(m) => (
           <button
@@ -155,15 +155,15 @@ export function FTModeSelector(props: { mode: FTMode; onChange: (m: FTMode) => v
             class={`rounded-md px-3 py-1 text-xs font-semibold transition-colors ${
               props.mode === m
                 ? m === 'FT2'
-                  ? 'bg-[#30363d] text-[#8b949e]'
-                  : 'bg-[#238636] text-white'
+                  ? 'bg-ui-hover text-ui-t2'
+                  : 'bg-ui-good3 text-white'
                 : m === 'FT2'
-                  ? 'cursor-default text-[#484f58]'
-                  : 'text-[#8b949e] hover:text-[#c9d1d9]'
+                  ? 'cursor-default text-ui-t3'
+                  : 'text-ui-t2 hover:text-ui-t1'
             }`}
           >
             {m}
-            {m === 'FT2' && <span class="ml-1 text-[9px] text-[#30363d]">beta</span>}
+            {m === 'FT2' && <span class="ml-1 text-[9px] text-ui-t4">beta</span>}
           </button>
         )}
       </For>
@@ -174,17 +174,17 @@ export function FTModeSelector(props: { mode: FTMode; onChange: (m: FTMode) => v
 // ── Helpers ────────────────────────────────────────────────────────────────
 
 function msgColor(msg: string, snr: number): string {
-  if (msg.startsWith('CQ ') || msg.startsWith('CQ\t')) return '#2ea043'
-  if (snr <= -20) return '#484f58'
-  return '#c9d1d9'
+  if (msg.startsWith('CQ ') || msg.startsWith('CQ\t')) return '#16a34a'
+  if (snr <= -20) return '#6f7a8e'
+  return '#e6e9f0'
 }
 
 function snrColor(db: number): string {
-  return db >= -5 ? '#2ea043' : db >= -15 ? '#e3b341' : '#8b949e'
+  return db >= -5 ? '#16a34a' : db >= -15 ? '#eab308' : '#a3adbf'
 }
 function dtColor(dt: number): string {
   const a = Math.abs(dt)
-  return a <= 0.2 ? '#2ea043' : a <= 0.5 ? '#e3b341' : '#f85149'
+  return a <= 0.2 ? '#16a34a' : a <= 0.5 ? '#eab308' : '#ef4444'
 }
 
 function localHMS(d: Date): string {
@@ -250,9 +250,9 @@ function SortableHeader(props: {
     <button
       onClick={() => props.onSort(props.col)}
       title={props.title ?? (active() ? `Sort by ${props.label} — click to ${props.sortRev ? 'clear' : 'reverse'}` : `Sort by ${props.label}`)}
-      class={`flex items-center gap-0.5 px-2 py-1.5 transition-colors hover:text-[#c9d1d9] ${
+      class={`flex items-center gap-0.5 px-2 py-1.5 transition-colors hover:text-ui-t1 ${
         props.align === 'right' ? 'justify-end' : 'justify-start'
-      } ${active() ? 'text-[#2ea043]' : ''}`}
+      } ${active() ? 'text-ui-good2' : ''}`}
     >
       {props.label}
       {active() && <span class="text-[9px]">{props.sortRev ? '↑' : '↓'}</span>}
@@ -263,15 +263,15 @@ function SortableHeader(props: {
 function MessageRow(props: { row: MsgRowData; timeStr: string; myCall: string; getContact: (cs: string) => Contact | undefined; onSelect: (cs: string) => void }) {
   return (
     <div
-      class={`${MSG_GRID_COLS} h-full items-center border-b border-[#21262d]/50 transition-colors ${
-        props.row.addressedToMe ? 'bg-[#f0e68c]/5 hover:bg-[#f0e68c]/10' : 'hover:bg-[#21262d]/40'
+      class={`${MSG_GRID_COLS} h-full items-center border-b border-ui-line/50 transition-colors ${
+        props.row.addressedToMe ? 'bg-[#f0e68c]/5 hover:bg-[#f0e68c]/10' : 'hover:bg-ui-raise/40'
       }`}
     >
-      <div class="px-2 whitespace-nowrap" style={{ color: props.row.addressedToMe ? '#f0e68c' : '#484f58' }}>
+      <div class="px-2 whitespace-nowrap" style={{ color: props.row.addressedToMe ? '#f0e68c' : '#6f7a8e' }}>
         {props.row.addressedToMe && <span class="mr-1 text-[10px]">▶</span>}
         {props.timeStr}
       </div>
-      <div class="px-2 text-right whitespace-nowrap text-[#8b949e]">{props.row.absFreq}</div>
+      <div class="px-2 text-right whitespace-nowrap text-ui-t2">{props.row.absFreq}</div>
       <div class="px-2 text-right whitespace-nowrap" style={{ color: snrColor(props.row.snr) }}>
         {props.row.snr > 0 ? '+' : ''}
         {props.row.snr.toFixed(1)}
@@ -282,7 +282,7 @@ function MessageRow(props: { row: MsgRowData; timeStr: string; myCall: string; g
       <div class="truncate px-2" style={{ color: msgColor(props.row.msg, props.row.snr) }}>
         {props.row.osd && (
           <span
-            class="mr-1 align-middle text-[9px] text-[#e3b341]/70"
+            class="mr-1 align-middle text-[9px] text-ui-warn/70"
             title="OSD decode — LDPC didn't converge cleanly; this 'best guess' is prone to false positives"
           >
             osd
@@ -974,7 +974,7 @@ export default function FTDecoder(props: Props): JSX.Element {
         style={{ 'min-height': '480px' }}
       >
         {/* Panel 1 — Decoded Messages (data-lcd-view: a view made for the LCD, lib/lcd/views/ftDecodes.ts) */}
-        <div data-lcd-view="ft-decodes" class="flex min-w-0 flex-col rounded-lg border border-[#30363d] bg-[#161b22] p-3 sm:p-4" style={{ flex: panelWeights()[0] }}>
+        <div data-lcd-view="ft-decodes" class="flex min-w-0 flex-col rounded-lg border border-ui-line2 bg-ui-card p-3 sm:p-4" style={{ flex: panelWeights()[0] }}>
           <div class="mb-3 flex shrink-0 items-start justify-between gap-3">
             <h2 class="text-lg font-semibold sm:text-xl">Decoded Messages</h2>
             <div class={`flex shrink-0 items-center gap-2 transition-opacity ${!processor.state().isRecording ? 'opacity-30' : ''}`}>
@@ -989,9 +989,9 @@ export default function FTDecoder(props: Props): JSX.Element {
                   ]}
                 >
                   {({ label, value }) => (
-                    <div class="rounded border border-[#21262d] bg-[#0d1117] px-2 py-1">
-                      <div class="text-[9px] text-[#484f58]">{label}</div>
-                      <div class="font-mono text-xs font-semibold text-[#c9d1d9]">{value}</div>
+                    <div class="rounded border border-ui-line bg-ui-page px-2 py-1">
+                      <div class="text-[9px] text-ui-t3">{label}</div>
+                      <div class="font-mono text-xs font-semibold text-ui-t1">{value}</div>
                     </div>
                   )}
                 </For>
@@ -1000,13 +1000,13 @@ export default function FTDecoder(props: Props): JSX.Element {
           </div>
 
           <Show when={processor.state().error}>
-            <div class="mb-2 shrink-0 rounded-md border border-[#f85149]/30 bg-[#da3633]/10 p-2 text-xs text-[#f85149]">
+            <div class="mb-2 shrink-0 rounded-md border border-ui-bad/30 bg-ui-bad2/10 p-2 text-xs text-ui-bad">
               {processor.state().error}
             </div>
           </Show>
 
           <Show when={!isSupported()}>
-            <div class="mb-2 flex shrink-0 items-start gap-2 rounded-md border border-[#e3b341]/30 bg-[#e3b341]/10 p-2 text-xs text-[#e3b341]">
+            <div class="mb-2 flex shrink-0 items-start gap-2 rounded-md border border-ui-warn/30 bg-ui-warn/10 p-2 text-xs text-ui-warn">
               <svg xmlns="http://www.w3.org/2000/svg" class="mt-0.5 h-3.5 w-3.5 shrink-0" viewBox="0 0 20 20" fill="currentColor">
                 <path
                   fill-rule="evenodd"
@@ -1021,7 +1021,7 @@ export default function FTDecoder(props: Props): JSX.Element {
           </Show>
 
           <Show when={clockSkewS() !== null && Math.abs(clockSkewS()!) > 1}>
-            <div class="mb-2 flex shrink-0 items-start gap-2 rounded-md border border-[#e3b341]/30 bg-[#e3b341]/10 p-2 text-xs text-[#e3b341]">
+            <div class="mb-2 flex shrink-0 items-start gap-2 rounded-md border border-ui-warn/30 bg-ui-warn/10 p-2 text-xs text-ui-warn">
               <svg xmlns="http://www.w3.org/2000/svg" class="mt-0.5 h-3.5 w-3.5 shrink-0" viewBox="0 0 20 20" fill="currentColor">
                 <path
                   fill-rule="evenodd"
@@ -1045,12 +1045,12 @@ export default function FTDecoder(props: Props): JSX.Element {
                 value={msgQuery()}
                 onInput={e => setMsgQuery(e.currentTarget.value)}
                 placeholder="Filter messages…"
-                class="w-full bg-[#0d1117] border border-[#30363d] rounded px-2 py-1 text-xs font-mono text-[#c9d1d9] placeholder-[#484f58] focus:outline-none focus:border-[#2ea043] transition-colors"
+                class="w-full bg-ui-page border border-ui-line2 rounded px-2 py-1 text-xs font-mono text-ui-t1 placeholder-ui-t3 focus:outline-none focus:border-ui-good2 transition-colors"
               />
               <Show when={msgQuery()}>
                 <button
                   onClick={() => setMsgQuery('')}
-                  class="absolute right-1.5 top-1/2 -translate-y-1/2 text-[#484f58] hover:text-[#c9d1d9] text-xs px-1"
+                  class="absolute right-1.5 top-1/2 -translate-y-1/2 text-ui-t3 hover:text-ui-t1 text-xs px-1"
                   title="Clear filter"
                 >
                   ✕
@@ -1063,7 +1063,7 @@ export default function FTDecoder(props: Props): JSX.Element {
               Hz/dB/Δ/Message are sortable — but only WITHIN each decode window;
               windows themselves always stay in newest-first decode order. */}
           <Show when={processor.state().results.length > 0}>
-            <div class={`${MSG_GRID_COLS} shrink-0 border-b border-[#30363d] font-mono text-xs font-semibold text-[#8b949e]`}>
+            <div class={`${MSG_GRID_COLS} shrink-0 border-b border-ui-line2 font-mono text-xs font-semibold text-ui-t2`}>
               <div class="px-2 py-1.5 text-left whitespace-nowrap">UTC</div>
               <SortableHeader label="Hz" col="freq" sortKey={sortKey()} sortRev={sortRev()} onSort={toggleSort} align="right" />
               <SortableHeader label="dB" col="snr" sortKey={sortKey()} sortRev={sortRev()} onSort={toggleSort} align="right" />
@@ -1082,7 +1082,7 @@ export default function FTDecoder(props: Props): JSX.Element {
             preserveScrollOnPrepend
             empty={
               <div class="flex h-full items-center justify-center">
-                <div class="space-y-2 text-center text-[#484f58]">
+                <div class="space-y-2 text-center text-ui-t3">
                   <div class="text-4xl">📻</div>
                   <div>
                     {msgQuery()
@@ -1090,19 +1090,19 @@ export default function FTDecoder(props: Props): JSX.Element {
                       : processor.state().isRecording ? `Waiting for next ${props.ftMode} window…` : `Start decoding to receive ${props.ftMode} signals`}
                   </div>
                   <Show when={!msgQuery() && processor.state().isRecording && isSupported()}>
-                    <div class="text-[#30363d]">UTC-synchronized · {windowSec()}s windows</div>
+                    <div class="text-ui-t4">UTC-synchronized · {windowSec()}s windows</div>
                   </Show>
                 </div>
               </div>
             }
             renderItem={(row) =>
               row.kind === 'sep' ? (
-                <div class="flex h-full items-center border-t border-[#21262d] bg-[#0d1117]/60 px-2 text-[10px] text-[#484f58]">
+                <div class="flex h-full items-center border-t border-ui-line bg-ui-page/60 px-2 text-[10px] text-ui-t3">
                   {localHMS(row.time)} — {row.mode}
-                  {row.decoding && <span class="ml-2 animate-pulse text-[#e3b341]">decoding…</span>}
-                  {!row.decoding && row.empty && <span class="ml-2 text-[#30363d]">no signals</span>}
+                  {row.decoding && <span class="ml-2 animate-pulse text-ui-warn">decoding…</span>}
+                  {!row.decoding && row.empty && <span class="ml-2 text-ui-t4">no signals</span>}
                   {!row.decoding && row.decodeMs > 0 && (
-                    <span class="ml-2 text-[#30363d]" title="decode time">
+                    <span class="ml-2 text-ui-t4" title="decode time">
                       dec {(row.decodeMs / 1000).toFixed(1)}s
                     </span>
                   )}
@@ -1112,18 +1112,18 @@ export default function FTDecoder(props: Props): JSX.Element {
                     </span>
                   )}
                   {!row.decoding && (row.stats?.newContacts ?? 0) > 0 && (
-                    <span class="ml-2 text-[#2ea043]" title="new validated contacts (senders) this window">
+                    <span class="ml-2 text-ui-good2" title="new validated contacts (senders) this window">
                       +{row.stats!.newContacts} new
                     </span>
                   )}
                   {!row.decoding && (row.stats?.held ?? 0) > 0 && (
-                    <span class="ml-2 text-[#e3b341]" title="suspicious new callsigns quarantined — admitted only if corroborated within 6 windows">
+                    <span class="ml-2 text-ui-warn" title="suspicious new callsigns quarantined — admitted only if corroborated within 6 windows">
                       {row.stats!.held} held
                     </span>
                   )}
                   {!row.decoding && (row.stats?.expired ?? 0) > 0 && (
                     <span
-                      class="ml-2 text-[#f85149]/70"
+                      class="ml-2 text-ui-bad/70"
                       title="quarantined callsigns dropped — never corroborated by a clean decode or repeat sighting within 6 windows; will never appear as a contact"
                     >
                       {row.stats!.expired} expired
@@ -1131,7 +1131,7 @@ export default function FTDecoder(props: Props): JSX.Element {
                   )}
                   {!row.decoding && (row.stats?.gridRejected ?? 0) > 0 && (
                     <span
-                      class="ml-2 text-[#f85149]/70"
+                      class="ml-2 text-ui-bad/70"
                       title="grid rejected — reported locator is geographically implausible for the callsign's country (e.g. a wrong-continent decode); the contact's map position was not updated"
                     >
                       {row.stats!.gridRejected} bad grid
@@ -1159,7 +1159,7 @@ export default function FTDecoder(props: Props): JSX.Element {
 
         {/* Drag handle 0<->1 */}
         <div class="group hidden w-3 shrink-0 cursor-col-resize items-center justify-center self-stretch lg:flex" onMouseDown={startPanelDrag(0)}>
-          <div class="h-full w-px bg-[#30363d] transition-colors group-hover:bg-[#2ea043]/50" />
+          <div class="h-full w-px bg-ui-hover transition-colors group-hover:bg-ui-good2/50" />
         </div>
 
         {/* Panel 2 — Signal Analysis. In I/Q mode (see audioSourceKind()
@@ -1177,7 +1177,7 @@ export default function FTDecoder(props: Props): JSX.Element {
               isRecording={processor.state().isRecording}
               vfoFrequency={props.vfoFrequency}
               storageKeyPrefix="ft"
-              markers={(props.txAudioHz ?? 0) > 0 ? [{ freq: props.txAudioHz!, color: '#f85149', label: 'TX' }] : undefined}
+              markers={(props.txAudioHz ?? 0) > 0 ? [{ freq: props.txAudioHz!, color: '#ef4444', label: 'TX' }] : undefined}
               onMarkerDrag={props.onTxAudioHzChange ? (_i, hz, _shiftKey, committed) => props.onTxAudioHzChange!(hz, committed ?? true) : undefined}
               markerFieldLabel="Tx"
               class="min-w-0"
@@ -1207,11 +1207,11 @@ export default function FTDecoder(props: Props): JSX.Element {
 
         {/* Drag handle 1<->2 */}
         <div class="group hidden w-3 shrink-0 cursor-col-resize items-center justify-center self-stretch lg:flex" onMouseDown={startPanelDrag(1)}>
-          <div class="h-full w-px bg-[#30363d] transition-colors group-hover:bg-[#2ea043]/50" />
+          <div class="h-full w-px bg-ui-hover transition-colors group-hover:bg-ui-good2/50" />
         </div>
 
         {/* Panel 3 — Contacts */}
-        <div class="flex min-w-0 flex-col rounded-lg border border-[#30363d] bg-[#161b22] p-3 sm:p-4" style={{ flex: panelWeights()[2] }}>
+        <div class="flex min-w-0 flex-col rounded-lg border border-ui-line2 bg-ui-card p-3 sm:p-4" style={{ flex: panelWeights()[2] }}>
           <FTContactsPanel
             contacts={contacts()}
             mode={props.ftMode}
@@ -1241,12 +1241,12 @@ export default function FTDecoder(props: Props): JSX.Element {
       />
 
       {/* How to Use */}
-      <details class="rounded-lg border border-[#30363d] bg-[#161b22]">
-        <summary class="cursor-pointer rounded-lg p-4 text-base font-semibold transition-colors select-none hover:bg-[#21262d] sm:p-5 sm:text-lg">
+      <details class="rounded-lg border border-ui-line2 bg-ui-card">
+        <summary class="cursor-pointer rounded-lg p-4 text-base font-semibold transition-colors select-none hover:bg-ui-raise sm:p-5 sm:text-lg">
           How to Use
         </summary>
         <div class="space-y-3 px-4 pb-4 sm:px-5 sm:pb-5">
-          <ol class="list-inside list-decimal space-y-1.5 text-sm text-[#c9d1d9]">
+          <ol class="list-inside list-decimal space-y-1.5 text-sm text-ui-t1">
             <li>Ensure your clock is NTP-synchronized — FT8/FT4 requires UTC sync within ±1 second</li>
             <li>
               Select <strong>FT8</strong> (15 s) or <strong>FT4</strong> (7.5 s) in the mode selector above
@@ -1257,12 +1257,12 @@ export default function FTDecoder(props: Props): JSX.Element {
             <li>Tune to a FT8/FT4 frequency in USB mode (e.g. 14.074 MHz for 20m FT8)</li>
             <li>Decoder waits for the next UTC window, then records and decodes automatically</li>
             <li>
-              <span class="text-[#2ea043]">Green</span> rows are CQ calls — Contacts panel tracks unique callsigns with QSO history
+              <span class="text-ui-good2">Green</span> rows are CQ calls — Contacts panel tracks unique callsigns with QSO history
             </li>
           </ol>
-          <div class="space-y-1 rounded-md border border-[#30363d] bg-[#0d1117] p-3 text-xs text-[#8b949e]">
+          <div class="space-y-1 rounded-md border border-ui-line2 bg-ui-page p-3 text-xs text-ui-t2">
             <p>
-              <strong class="text-[#c9d1d9]">Common frequencies:</strong>
+              <strong class="text-ui-t1">Common frequencies:</strong>
             </p>
             <p>FT8 — 1.840 · 3.573 · 7.074 · 10.136 · 14.074 · 18.100 · 21.074 · 24.915 · 28.074 MHz</p>
             <p>FT4 — 3.575 · 7.047 · 10.140 · 14.080 · 18.104 · 21.140 · 24.919 · 28.180 MHz</p>
@@ -1270,15 +1270,15 @@ export default function FTDecoder(props: Props): JSX.Element {
         </div>
       </details>
 
-      <details class="rounded-lg border border-[#30363d] bg-[#161b22]">
-        <summary class="cursor-pointer rounded-lg p-4 text-base font-semibold transition-colors select-none hover:bg-[#21262d] sm:p-5 sm:text-lg">
+      <details class="rounded-lg border border-ui-line2 bg-ui-card">
+        <summary class="cursor-pointer rounded-lg p-4 text-base font-semibold transition-colors select-none hover:bg-ui-raise sm:p-5 sm:text-lg">
           Privacy
         </summary>
-        <div class="space-y-1.5 px-4 pb-4 text-sm text-[#c9d1d9] sm:px-5 sm:pb-5">
+        <div class="space-y-1.5 px-4 pb-4 text-sm text-ui-t1 sm:px-5 sm:pb-5">
           <p>All decoding runs entirely in your browser. No audio or decoded messages are transmitted to any server.</p>
-          <p class="text-xs text-[#8b949e]">
+          <p class="text-xs text-ui-t2">
             FT8/FT4 decoding powered by{' '}
-            <a href="https://github.com/e04/ft8ts" target="_blank" rel="noopener noreferrer" class="underline hover:text-[#c9d1d9]">
+            <a href="https://github.com/e04/ft8ts" target="_blank" rel="noopener noreferrer" class="underline hover:text-ui-t1">
               ft8ts
             </a>{' '}
             (GPL-3.0).

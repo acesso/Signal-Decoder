@@ -10,7 +10,7 @@ import NumberField from './NumberField'
 
 const BAUD_RATES = [45, 45.45, 50, 65, 75, 100, 110, 150, 200, 300]
 const inputCls =
-  'bg-[#0d1117] border border-[#30363d] rounded px-1 py-0.5 text-[#c9d1d9] text-xs font-mono focus:outline-none focus:border-[#2ea043] transition-colors w-full'
+  'bg-ui-page border border-ui-line2 rounded px-1 py-0.5 text-ui-t1 text-xs font-mono focus:outline-none focus:border-ui-good2 transition-colors w-full'
 
 interface Props {
   session: DecoderSession
@@ -50,7 +50,7 @@ export function SessionCard(props: Props) {
       onClick={() => !props.isActive && props.onActivate(props.session.id)}
       style={{ 'border-color': `${props.session.color}60` }}
       class={`min-w-0 overflow-hidden rounded-lg border p-3 transition-all ${
-        props.isActive ? 'cursor-default bg-[#161b22]' : 'cursor-pointer bg-[#0d1117] hover:brightness-110'
+        props.isActive ? 'cursor-default bg-ui-card' : 'cursor-pointer bg-ui-page hover:brightness-110'
       }`}
     >
       {/* Header row */}
@@ -68,7 +68,7 @@ export function SessionCard(props: Props) {
               props.onLabelChange(props.session.id, e.currentTarget.value)
             }}
             onClick={stopProp}
-            class="min-w-0 flex-1 truncate border-b border-transparent bg-transparent font-mono text-sm text-[#c9d1d9] focus:border-[#30363d] focus:outline-none"
+            class="min-w-0 flex-1 truncate border-b border-transparent bg-transparent font-mono text-sm text-ui-t1 focus:border-ui-line2 focus:outline-none"
           />
         </div>
         <div class="flex shrink-0 items-center gap-1.5">
@@ -78,7 +78,7 @@ export function SessionCard(props: Props) {
                 stopProp(e)
                 props.onActivate(props.session.id)
               }}
-              class="rounded border border-[#30363d] px-2 py-0.5 text-xs text-[#8b949e] transition-colors hover:border-[#2ea043]/40 hover:text-[#2ea043]"
+              class="rounded border border-ui-line2 px-2 py-0.5 text-xs text-ui-t2 transition-colors hover:border-ui-good2/40 hover:text-ui-good2"
             >
               Promote
             </button>
@@ -92,7 +92,7 @@ export function SessionCard(props: Props) {
               props.onClone(props.session.id)
             }}
             title="Clone this decoder's settings into a new one"
-            class="rounded border border-[#30363d] px-2 py-0.5 text-xs text-[#8b949e] transition-colors hover:border-[#58a6ff]/40 hover:text-[#58a6ff]"
+            class="rounded border border-ui-line2 px-2 py-0.5 text-xs text-ui-t2 transition-colors hover:border-ui-acc/40 hover:text-ui-acc"
           >
             Clone
           </button>
@@ -102,7 +102,7 @@ export function SessionCard(props: Props) {
                 stopProp(e)
                 props.onRemove(props.session.id)
               }}
-              class="rounded border border-[#30363d] px-2 py-0.5 text-xs text-[#8b949e] transition-colors hover:border-[#f85149]/40 hover:text-[#f85149]"
+              class="rounded border border-ui-line2 px-2 py-0.5 text-xs text-ui-t2 transition-colors hover:border-ui-bad/40 hover:text-ui-bad"
             >
               ✕
             </button>
@@ -113,7 +113,7 @@ export function SessionCard(props: Props) {
       {/* 2x2 config grid */}
       <div class="mb-2 grid grid-cols-2 gap-x-2 gap-y-2" onClick={stopProp}>
         <label class="flex flex-col gap-0.5">
-          <span class="text-[10px] text-[#8b949e]">Carrier Shift (Hz)</span>
+          <span class="text-[10px] text-ui-t2">Carrier Shift (Hz)</span>
           <NumberField
             value={props.session.config.carrierShift}
             min={1}
@@ -124,7 +124,7 @@ export function SessionCard(props: Props) {
         </label>
 
         <label class="flex flex-col gap-0.5">
-          <span class="text-[10px] text-[#8b949e]">Center Freq (Hz)</span>
+          <span class="text-[10px] text-ui-t2">Center Freq (Hz)</span>
           {props.vfoFrequency ? (
             <span class={`${inputCls} block`}>{fmtAbsHz(props.vfoFrequency + props.session.config.centerFreq)}</span>
           ) : (
@@ -140,7 +140,7 @@ export function SessionCard(props: Props) {
         </label>
 
         <label class="flex flex-col gap-0.5">
-          <span class="text-[10px] text-[#8b949e]">Baud Rate</span>
+          <span class="text-[10px] text-ui-t2">Baud Rate</span>
           <select
             value={props.session.config.baudRate}
             onChange={(e) => {
@@ -157,7 +157,7 @@ export function SessionCard(props: Props) {
         </label>
 
         <div class="flex flex-col gap-0.5" onClick={stopProp}>
-          <span class="text-[10px] text-[#8b949e]">Sideband</span>
+          <span class="text-[10px] text-ui-t2">Sideband</span>
           <button
             onClick={(e) => {
               stopProp(e)
@@ -165,8 +165,8 @@ export function SessionCard(props: Props) {
             }}
             class={`rounded border px-2 py-0.5 text-xs transition-colors ${
               props.session.config.reverseShift
-                ? 'border-[#f0883e]/50 bg-[#f0883e]/10 text-[#f0883e]'
-                : 'border-[#30363d] bg-[#0d1117] text-[#8b949e] hover:border-[#58a6ff]/40 hover:text-[#58a6ff]'
+                ? 'border-ui-hot/50 bg-ui-hot/10 text-ui-hot'
+                : 'border-ui-line2 bg-ui-page text-ui-t2 hover:border-ui-acc/40 hover:text-ui-acc'
             }`}
           >
             {props.session.config.reverseShift ? 'LSB' : 'USB'}
@@ -179,7 +179,7 @@ export function SessionCard(props: Props) {
           different strengths, so a threshold that suits a loud local station
           would mute a weak one in the next card. */}
       <div class="mb-2 flex items-center gap-2" onClick={stopProp}>
-        <span class="shrink-0 text-[10px] text-[#8b949e]">Squelch</span>
+        <span class="shrink-0 text-[10px] text-ui-t2">Squelch</span>
         <input
           type="range"
           min={0}
@@ -190,9 +190,9 @@ export function SessionCard(props: Props) {
             stopProp(e as unknown as MouseEvent)
             props.onConfigChange(props.session.id, { squelch: Number(e.currentTarget.value) })
           }}
-          class="min-w-0 flex-1 cursor-pointer accent-[#2ea043]"
+          class="min-w-0 flex-1 cursor-pointer accent-ui-good2"
         />
-        <span class="w-8 shrink-0 text-right font-mono text-[10px] text-[#c9d1d9]">
+        <span class="w-8 shrink-0 text-right font-mono text-[10px] text-ui-t1">
           {squelch() === 0 ? 'off' : `${squelch()}%`}
         </span>
       </div>
@@ -220,7 +220,7 @@ export function SessionCard(props: Props) {
       {/* Preview — overflow:hidden + translateY trick to always show the bottom */}
       <div
         ref={previewOuter}
-        class={`overflow-hidden rounded px-2 py-1.5 font-mono text-xs ${props.isActive ? 'bg-[#0d1117]' : 'bg-[#0a0a0a]'}`}
+        class={`overflow-hidden rounded px-2 py-1.5 font-mono text-xs ${props.isActive ? 'bg-ui-page' : 'bg-ui-canvas'}`}
         style={{ height: '3rem' }}
       >
         <div ref={previewInner}>
@@ -229,7 +229,7 @@ export function SessionCard(props: Props) {
               {props.session.preview}
             </span>
           ) : (
-            <span class="text-[#30363d]">No output yet…</span>
+            <span class="text-ui-t4">No output yet…</span>
           )}
         </div>
       </div>

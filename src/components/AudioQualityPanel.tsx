@@ -40,7 +40,7 @@ function drawBarSpectrum(canvas: HTMLCanvasElement, data: Uint8Array, cutoffFrac
   if (!ctx) return
   const w = canvas.width,
     h = canvas.height
-  ctx.fillStyle = '#0a0a0a'
+  ctx.fillStyle = '#07090f'
   ctx.fillRect(0, 0, w, h)
   const barW = w / data.length
   for (let i = 0; i < data.length; i++) {
@@ -49,14 +49,14 @@ function drawBarSpectrum(canvas: HTMLCanvasElement, data: Uint8Array, cutoffFrac
     // Green-to-red gradient by level, same visual language as a VU meter —
     // a filter that's letting through too much energy in a band reads as
     // "that bar is red" at a glance, not just "taller."
-    ctx.fillStyle = v > 0.85 ? '#f85149' : v > 0.6 ? '#e3b341' : '#2ea043'
+    ctx.fillStyle = v > 0.85 ? '#ef4444' : v > 0.6 ? '#eab308' : '#16a34a'
     ctx.fillRect(i * barW, h - barH, Math.max(1, barW - 1), barH)
   }
   if (cutoffFrac != null && cutoffFrac >= 0 && cutoffFrac <= 1) {
     const x = cutoffFrac * w
     ctx.save()
-    ctx.strokeStyle = '#58a6ff'
-    ctx.shadowColor = '#58a6ff'
+    ctx.strokeStyle = '#60a5fa'
+    ctx.shadowColor = '#60a5fa'
     ctx.shadowBlur = 6
     ctx.lineWidth = 1.5
     ctx.setLineDash([4, 3])
@@ -73,9 +73,9 @@ function drawScope(canvas: HTMLCanvasElement, data: Uint8Array, clipping: boolea
   if (!ctx) return
   const w = canvas.width,
     h = canvas.height
-  ctx.fillStyle = '#0a0a0a'
+  ctx.fillStyle = '#07090f'
   ctx.fillRect(0, 0, w, h)
-  ctx.strokeStyle = '#3d444d'
+  ctx.strokeStyle = '#2a3242'
   ctx.lineWidth = 1
   ctx.beginPath()
   ctx.moveTo(0, h / 2)
@@ -87,7 +87,7 @@ function drawScope(canvas: HTMLCanvasElement, data: Uint8Array, clipping: boolea
   // line sitting right on top of the zero line.
   if (Math.abs(dcOffsetFrac) >= DC_OFFSET_WARN) {
     const dcY = h / 2 - dcOffsetFrac * (h / 2) * 0.95
-    ctx.strokeStyle = '#e3b341'
+    ctx.strokeStyle = '#eab308'
     ctx.lineWidth = 1
     ctx.setLineDash([3, 3])
     ctx.beginPath()
@@ -97,7 +97,7 @@ function drawScope(canvas: HTMLCanvasElement, data: Uint8Array, clipping: boolea
     ctx.setLineDash([])
   }
 
-  ctx.strokeStyle = clipping ? '#f85149' : '#2ea043'
+  ctx.strokeStyle = clipping ? '#ef4444' : '#16a34a'
   ctx.lineWidth = 1.5
   ctx.beginPath()
   const step = w / data.length
@@ -112,7 +112,7 @@ function drawScope(canvas: HTMLCanvasElement, data: Uint8Array, clipping: boolea
   // wherever a sample actually crossed the threshold — the scope line
   // itself gets faint at 60fps, these persist for the whole frame.
   if (clipping) {
-    ctx.fillStyle = '#f85149'
+    ctx.fillStyle = '#ef4444'
     for (let i = 0; i < data.length; i++) {
       const v = (data[i] - 128) / 128
       if (Math.abs(v) >= CLIP_THRESHOLD) {
@@ -271,37 +271,37 @@ function AudioQualityChannel(props: { label: string; analyser: AnalyserNode | nu
   return (
     <div
       class={`flex flex-col gap-1.5 rounded-md p-1.5 transition-colors ${
-        clipFlash() ? 'bg-[#f85149]/20 ring-2 ring-[#f85149]' : ''
+        clipFlash() ? 'bg-ui-bad/20 ring-2 ring-ui-bad' : ''
       }`}
     >
       <div class="flex items-center justify-between flex-wrap gap-x-2 gap-y-0.5">
-        <span class="text-[10px] font-bold uppercase tracking-widest text-[#8b949e]">{props.label}</span>
-        <span class={`text-[10px] font-mono ${clipping() ? 'text-[#f85149] font-bold' : 'text-[#8b949e]'}`}>
+        <span class="text-[10px] font-bold uppercase tracking-widest text-ui-t2">{props.label}</span>
+        <span class={`text-[10px] font-mono ${clipping() ? 'text-ui-bad font-bold' : 'text-ui-t2'}`}>
           {props.active ? `peak ${peakPct()}%${clipping() ? ' — CLIPPING' : ''}` : 'inactive'}
         </span>
       </div>
 
       <div class="relative">
-        <canvas ref={barCanvas} width={320} height={60} class="block w-full rounded border border-[#30363d] bg-[#0a0a0a]" />
+        <canvas ref={barCanvas} width={320} height={60} class="block w-full rounded border border-ui-line2 bg-ui-canvas" />
       </div>
 
       <div class="relative h-16">
         <GLSpectrogram handle={glSg} view="waterfall" gamma={1.2} height={64} maxHz={4000} minHz={0} colormap="turbo" />
       </div>
 
-      <canvas ref={scopeCanvas} width={320} height={50} class="block w-full rounded border border-[#30363d] bg-[#0a0a0a]" />
+      <canvas ref={scopeCanvas} width={320} height={50} class="block w-full rounded border border-ui-line2 bg-ui-canvas" />
 
       <div class="grid grid-cols-2 gap-x-3 gap-y-1 text-[10px] font-mono">
-        <span class="text-[#8b949e]">Cutoff (~-6dB)</span>
-        <span class="text-[#58a6ff] text-right">{cutoffHz() != null ? `${cutoffHz()} Hz` : '—'}</span>
-        <span class="text-[#8b949e]">Noise floor</span>
-        <span class="text-[#8b949e] text-right">{noiseFloorPct() != null ? `${noiseFloorPct()}%` : '—'}</span>
-        <span class="text-[#8b949e]">DC offset</span>
-        <span class={`text-right ${dcWarn() ? 'text-[#e3b341] font-bold' : 'text-[#8b949e]'}`}>
+        <span class="text-ui-t2">Cutoff (~-6dB)</span>
+        <span class="text-ui-acc text-right">{cutoffHz() != null ? `${cutoffHz()} Hz` : '—'}</span>
+        <span class="text-ui-t2">Noise floor</span>
+        <span class="text-ui-t2 text-right">{noiseFloorPct() != null ? `${noiseFloorPct()}%` : '—'}</span>
+        <span class="text-ui-t2">DC offset</span>
+        <span class={`text-right ${dcWarn() ? 'text-ui-warn font-bold' : 'text-ui-t2'}`}>
           {dcOffsetPct()}%{dcWarn() ? ' ⚠' : ''}
         </span>
-        <span class="text-[#8b949e]">Clips (10s)</span>
-        <span class={`text-right ${clipCount() > 0 ? 'text-[#f85149] font-bold' : 'text-[#8b949e]'}`}>{clipCount()}</span>
+        <span class="text-ui-t2">Clips (10s)</span>
+        <span class={`text-right ${clipCount() > 0 ? 'text-ui-bad font-bold' : 'text-ui-t2'}`}>{clipCount()}</span>
       </div>
     </div>
   )

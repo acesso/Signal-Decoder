@@ -199,8 +199,8 @@ export default function RTTYDecoder(props: RTTYDecoderProps): JSX.Element {
   const spectrumMarkers = createMemo(() => [
     // Red, not blue — a blue marker disappears into the waterfall's dark-blue
     // quiet floor.
-    { freq: markFreq(), color: '#f85149', label: 'M', bandwidthHz: halfBW() * 2 },
-    { freq: spaceFreq(), color: '#f0883e', label: 'S', bandwidthHz: halfBW() * 2 },
+    { freq: markFreq(), color: '#ef4444', label: 'M', bandwidthHz: halfBW() * 2 },
+    { freq: spaceFreq(), color: '#fb923c', label: 'S', bandwidthHz: halfBW() * 2 },
   ])
 
   let textareaEl: HTMLTextAreaElement | undefined
@@ -263,20 +263,20 @@ export default function RTTYDecoder(props: RTTYDecoderProps): JSX.Element {
     <div class="space-y-4 sm:space-y-6">
       <div ref={containerEl} class="flex flex-col gap-4 lg:flex-row lg:items-stretch lg:gap-0">
         {/* RTTY Output terminal */}
-        <div class="flex min-w-0 flex-col rounded-lg border border-[#30363d] bg-[#161b22] p-3 sm:p-4" style={{ flex: panelWeights()[0] }}>
+        <div class="flex min-w-0 flex-col rounded-lg border border-ui-line2 bg-ui-card p-3 sm:p-4" style={{ flex: panelWeights()[0] }}>
           <div class="mb-2 flex items-center justify-between sm:mb-3">
             <h2 class="text-lg font-semibold sm:text-xl">
               RTTY Output
               {sessions.state().sessions.length > 1 && (
-                <span class="ml-2 text-xs font-normal text-[#8b949e]">— {activeSession().label}</span>
+                <span class="ml-2 text-xs font-normal text-ui-t2">— {activeSession().label}</span>
               )}
             </h2>
             <div class="flex items-center gap-3">
-              <span class="font-mono text-xs text-[#8b949e]">{activeSession().fullText.length} chars</span>
+              <span class="font-mono text-xs text-ui-t2">{activeSession().fullText.length} chars</span>
               <button
                 onClick={() => sessions.dispatch({ type: 'CLEAR_TEXT', id: sessions.state().activeSessionId })}
                 disabled={!activeSession().fullText}
-                class="rounded border border-[#30363d] px-2 py-0.5 text-xs text-[#8b949e] transition-colors hover:border-[#f85149]/40 hover:text-[#f85149] disabled:cursor-not-allowed disabled:opacity-30"
+                class="rounded border border-ui-line2 px-2 py-0.5 text-xs text-ui-t2 transition-colors hover:border-ui-bad/40 hover:text-ui-bad disabled:cursor-not-allowed disabled:opacity-30"
               >
                 Clear
               </button>
@@ -288,7 +288,7 @@ export default function RTTYDecoder(props: RTTYDecoderProps): JSX.Element {
             value={activeSession().fullText}
             placeholder="Decoded RTTY text will appear here..."
             style={{ color: activeSession().color }}
-            class="min-h-[300px] w-full flex-1 resize-none rounded border border-[#30363d] bg-[#0d1117] p-3 font-mono text-sm leading-snug placeholder:text-[#30363d] focus:outline-none"
+            class="min-h-[300px] w-full flex-1 resize-none rounded border border-ui-line2 bg-ui-page p-3 font-mono text-sm leading-snug placeholder:text-ui-t4 focus:outline-none"
           />
         </div>
 
@@ -297,7 +297,7 @@ export default function RTTYDecoder(props: RTTYDecoderProps): JSX.Element {
           class="group hidden w-3 shrink-0 cursor-col-resize items-center justify-center self-stretch lg:flex"
           onMouseDown={(e) => startDrag(e, 0)}
         >
-          <div class="h-full w-px bg-[#30363d] transition-colors group-hover:bg-[#2ea043]/50" />
+          <div class="h-full w-px bg-ui-hover transition-colors group-hover:bg-ui-good2/50" />
         </div>
 
         {/* Audio Analysis — 2nd column. In I/Q mode (see audioSourceKind()
@@ -382,17 +382,17 @@ export default function RTTYDecoder(props: RTTYDecoderProps): JSX.Element {
           class="group hidden w-3 shrink-0 cursor-col-resize items-center justify-center self-stretch lg:flex"
           onMouseDown={(e) => startDrag(e, 1)}
         >
-          <div class="h-full w-px bg-[#30363d] transition-colors group-hover:bg-[#2ea043]/50" />
+          <div class="h-full w-px bg-ui-hover transition-colors group-hover:bg-ui-good2/50" />
         </div>
 
         {/* Decoder Sessions — 3rd column */}
-        <div class="min-w-0 rounded-lg border border-[#30363d] bg-[#161b22] p-3 sm:p-4" style={{ flex: panelWeights()[2] }}>
+        <div class="min-w-0 rounded-lg border border-ui-line2 bg-ui-card p-3 sm:p-4" style={{ flex: panelWeights()[2] }}>
           <div class="mb-3 flex items-center justify-between">
             <h2 class="text-lg font-semibold sm:text-xl">Decoder Sessions</h2>
             <div ref={addPanelEl} class="relative">
               <button
                 onClick={() => setAddPanelOpen((v) => !v)}
-                class="flex items-center gap-1 rounded-md border border-[#238636]/40 bg-[#238636]/10 px-2.5 py-1 font-mono text-xs text-[#2ea043] transition-colors hover:border-[#238636]/60 hover:bg-[#238636]/20"
+                class="flex items-center gap-1 rounded-md border border-ui-good3/40 bg-ui-good3/10 px-2.5 py-1 font-mono text-xs text-ui-good2 transition-colors hover:border-ui-good3/60 hover:bg-ui-good3/20"
               >
                 <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor">
                   <path
@@ -404,17 +404,17 @@ export default function RTTYDecoder(props: RTTYDecoderProps): JSX.Element {
                 Add
               </button>
               {addPanelOpen() && (
-                <div class="absolute top-full right-0 z-10 mt-1 w-56 rounded-lg border border-[#30363d] bg-[#161b22] p-3 shadow-lg">
+                <div class="absolute top-full right-0 z-10 mt-1 w-56 rounded-lg border border-ui-line2 bg-ui-card p-3 shadow-lg">
                   <div class="mb-2">
-                    <div class="mb-1.5 text-[10px] text-[#8b949e]">Carrier Shift</div>
+                    <div class="mb-1.5 text-[10px] text-ui-t2">Carrier Shift</div>
                     <div class="grid grid-cols-3 gap-1">
                       {CARRIER_SHIFTS.map((s) => (
                         <button
                           onClick={() => setAddShift(s)}
                           class={`rounded border py-0.5 text-xs transition-colors ${
                             addShift() === s
-                              ? 'border-[#2ea043]/60 bg-[#2ea043]/10 text-[#2ea043]'
-                              : 'border-[#30363d] text-[#8b949e] hover:border-[#8b949e]/50'
+                              ? 'border-ui-good2/60 bg-ui-good2/10 text-ui-good2'
+                              : 'border-ui-line2 text-ui-t2 hover:border-ui-t3/50'
                           }`}
                         >
                           {s}
@@ -423,15 +423,15 @@ export default function RTTYDecoder(props: RTTYDecoderProps): JSX.Element {
                     </div>
                   </div>
                   <div class="mb-3">
-                    <div class="mb-1.5 text-[10px] text-[#8b949e]">Baud Rate</div>
+                    <div class="mb-1.5 text-[10px] text-ui-t2">Baud Rate</div>
                     <div class="flex gap-1">
                       {[45, 45.45, 50].map((b) => (
                         <button
                           onClick={() => setAddBaud(b)}
                           class={`flex-1 rounded border py-0.5 text-xs transition-colors ${
                             addBaud() === b
-                              ? 'border-[#2ea043]/60 bg-[#2ea043]/10 text-[#2ea043]'
-                              : 'border-[#30363d] text-[#8b949e] hover:border-[#8b949e]/50'
+                              ? 'border-ui-good2/60 bg-ui-good2/10 text-ui-good2'
+                              : 'border-ui-line2 text-ui-t2 hover:border-ui-t3/50'
                           }`}
                         >
                           {b}
@@ -441,7 +441,7 @@ export default function RTTYDecoder(props: RTTYDecoderProps): JSX.Element {
                   </div>
                   <button
                     onClick={addNewSession}
-                    class="w-full rounded border border-[#238636]/50 bg-[#238636]/20 py-1 text-xs text-[#2ea043] transition-colors hover:bg-[#238636]/30"
+                    class="w-full rounded border border-ui-good3/50 bg-ui-good3/20 py-1 text-xs text-ui-good2 transition-colors hover:bg-ui-good3/30"
                   >
                     Create Session
                   </button>
@@ -480,17 +480,17 @@ export default function RTTYDecoder(props: RTTYDecoderProps): JSX.Element {
       </div>
 
       {/* How to Use */}
-      <details class="rounded-lg border border-[#30363d] bg-[#161b22]">
-        <summary class="cursor-pointer rounded-lg p-4 text-lg font-semibold transition-colors select-none hover:bg-[#21262d] sm:p-6 sm:text-xl">
+      <details class="rounded-lg border border-ui-line2 bg-ui-card">
+        <summary class="cursor-pointer rounded-lg p-4 text-lg font-semibold transition-colors select-none hover:bg-ui-raise sm:p-6 sm:text-xl">
           How to Use
         </summary>
         <div class="px-4 pb-4 sm:px-6 sm:pb-6">
-          <ol class="list-inside list-decimal space-y-2 text-sm text-[#c9d1d9] sm:text-base">
+          <ol class="list-inside list-decimal space-y-2 text-sm text-ui-t1 sm:text-base">
             <li>Click "Start Decoding" to begin capturing audio from your microphone</li>
             <li>Tune your radio to an RTTY signal (typically 45 or 50 baud, 170 or 450 Hz shift)</li>
             <li>
-              On the Spectrum panel, click and drag to position the <span class="font-mono text-[#58a6ff]">M</span> (mark)
-              and <span class="font-mono text-[#f0883e]">S</span> (space) markers over the two signal peaks
+              On the Spectrum panel, click and drag to position the <span class="font-mono text-ui-acc">M</span> (mark)
+              and <span class="font-mono text-ui-hot">S</span> (space) markers over the two signal peaks
             </li>
             <li>Adjust Carrier Shift and Baud Rate in the configuration panel to match the transmission</li>
             <li>
@@ -500,7 +500,7 @@ export default function RTTYDecoder(props: RTTYDecoderProps): JSX.Element {
             <li>Decoded text will appear in the terminal output area as characters are received</li>
             <li>Click "Copy Text" to copy the decoded output to clipboard</li>
           </ol>
-          <p class="mt-4 text-xs text-[#8b949e] sm:text-sm">
+          <p class="mt-4 text-xs text-ui-t2 sm:text-sm">
             Tip: On the spectrogram, an RTTY signal appears as two persistent vertical lines — align the M/S markers with
             those lines using the spectrum panel.
           </p>
@@ -508,14 +508,14 @@ export default function RTTYDecoder(props: RTTYDecoderProps): JSX.Element {
       </details>
 
       {/* Privacy */}
-      <details class="rounded-lg border border-[#30363d] bg-[#161b22]">
-        <summary class="cursor-pointer rounded-lg p-4 text-lg font-semibold transition-colors select-none hover:bg-[#21262d] sm:p-6 sm:text-xl">
+      <details class="rounded-lg border border-ui-line2 bg-ui-card">
+        <summary class="cursor-pointer rounded-lg p-4 text-lg font-semibold transition-colors select-none hover:bg-ui-raise sm:p-6 sm:text-xl">
           Privacy
         </summary>
-        <div class="space-y-3 px-4 pb-4 text-sm text-[#c9d1d9] sm:px-6 sm:pb-6 sm:text-base">
+        <div class="space-y-3 px-4 pb-4 text-sm text-ui-t1 sm:px-6 sm:pb-6 sm:text-base">
           <p>This application runs entirely in your browser. No audio data or decoded text is ever transmitted to any server.</p>
           <p>The microphone permission is only used to capture and process the audio signal in real-time for RTTY decoding using the Web Audio API.</p>
-          <p class="text-xs text-[#8b949e] sm:text-sm">
+          <p class="text-xs text-ui-t2 sm:text-sm">
             Your privacy is fully protected — we don't collect, store, or transmit any of your data.
           </p>
         </div>

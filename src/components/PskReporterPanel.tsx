@@ -58,7 +58,7 @@ function Toggle(props: { checked: boolean; disabled?: boolean; onChange: (v: boo
       disabled={props.disabled}
       onClick={() => props.onChange(!props.checked)}
       class={`relative inline-block h-5 w-9 shrink-0 rounded-full align-middle transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
-        props.checked ? 'bg-[#2ea043]' : 'bg-[#30363d]'
+        props.checked ? 'bg-ui-good2' : 'bg-ui-hover'
       }`}
     >
       <span
@@ -79,7 +79,7 @@ export default function PskReporterPanel(props: Props): JSX.Element {
   // which is a different situation from being unconfigured or switched off.
   const waiting = () => status().blocked === 'no-frequency'
 
-  const dotClass = () => (live() ? 'bg-[#2ea043]' : waiting() ? 'bg-[#e3b341]' : 'bg-[#484f58]')
+  const dotClass = () => (live() ? 'bg-ui-good2' : waiting() ? 'bg-ui-warn' : 'bg-ui-t4')
 
   const summary = () => {
     const b = status().blocked
@@ -97,19 +97,19 @@ export default function PskReporterPanel(props: Props): JSX.Element {
     props.reporter.setCadenceMode(mode)
   }
 
-  const labelClass = 'text-[10px] font-semibold tracking-wide text-[#8b949e]'
+  const labelClass = 'text-[10px] font-semibold tracking-wide text-ui-t2'
 
   return (
-    <details class="rounded-lg border border-[#30363d] bg-[#161b22]">
-      <summary class="flex cursor-pointer items-center gap-2 rounded-lg p-4 text-base font-semibold transition-colors select-none hover:bg-[#21262d] sm:p-5 sm:text-lg">
+    <details class="rounded-lg border border-ui-line2 bg-ui-card">
+      <summary class="flex cursor-pointer items-center gap-2 rounded-lg p-4 text-base font-semibold transition-colors select-none hover:bg-ui-raise sm:p-5 sm:text-lg">
         <span class={`h-2 w-2 shrink-0 rounded-full ${dotClass()}`} />
         PSK Reporter
-        <span class="text-xs font-normal text-[#8b949e]">{summary()}</span>
+        <span class="text-xs font-normal text-ui-t2">{summary()}</span>
       </summary>
 
       <div class="space-y-3 px-4 pb-4 sm:px-5 sm:pb-5">
         <Show when={!props.reporter.available}>
-          <p class="rounded-md border border-[#30363d] bg-[#0d1117] p-3 text-xs text-[#8b949e]">
+          <p class="rounded-md border border-ui-line2 bg-ui-page p-3 text-xs text-ui-t2">
             This build points at no relay, so reporting is unavailable. PSK Reporter only accepts
             reports over a socket a browser cannot open, so uploads go through a small proxy — see
             <span class="font-mono"> proxy/pskreporter-worker/</span>.
@@ -117,7 +117,7 @@ export default function PskReporterPanel(props: Props): JSX.Element {
         </Show>
 
         <div class="flex flex-wrap items-center gap-x-6 gap-y-3 text-sm">
-          <label class="flex cursor-pointer items-center gap-2 text-[#c9d1d9]">
+          <label class="flex cursor-pointer items-center gap-2 text-ui-t1">
             <Toggle
               checked={props.reporter.enabled()}
               disabled={!props.reporter.available}
@@ -127,7 +127,7 @@ export default function PskReporterPanel(props: Props): JSX.Element {
           </label>
 
           <label
-            class="flex cursor-pointer items-center gap-2 text-[#c9d1d9]"
+            class="flex cursor-pointer items-center gap-2 text-ui-t1"
             title="Looks up on PSK Reporter which stations reported your FT8/FT4 transmissions, and shows them on the Sent Log rows (📡, or 🎯 when the station you called heard you). At most one lookup every 5 minutes, only while a transmission from the last 30 minutes is waiting for reports."
           >
             <Toggle checked={heardChecks()} disabled={!props.reporter.available} onChange={(v) => setHeardChecks(v)} />
@@ -135,11 +135,11 @@ export default function PskReporterPanel(props: Props): JSX.Element {
           </label>
 
           {/* Read-only: these belong to the Transmit panel. */}
-          <span class="text-[#8b949e]">
-            as <span class="font-mono text-[#c9d1d9]">{call() || '—'}</span>
+          <span class="text-ui-t2">
+            as <span class="font-mono text-ui-t1">{call() || '—'}</span>
             {' / '}
-            <span class="font-mono text-[#c9d1d9]">{props.myGrid.trim().toUpperCase() || '—'}</span>
-            <span class="ml-2 text-xs text-[#484f58]">set in the Transmit panel</span>
+            <span class="font-mono text-ui-t1">{props.myGrid.trim().toUpperCase() || '—'}</span>
+            <span class="ml-2 text-xs text-ui-t3">set in the Transmit panel</span>
           </span>
 
           <label class="flex items-center gap-2">
@@ -149,12 +149,12 @@ export default function PskReporterPanel(props: Props): JSX.Element {
               onInput={(e) => props.reporter.setAntenna(e.currentTarget.value)}
               placeholder="Inverted V dipole @ 40m"
               maxLength={40}
-              class="w-52 rounded border border-[#30363d] bg-[#0d1117] px-2 py-1 text-sm text-[#c9d1d9] focus:border-[#388bfd] focus:outline-none"
+              class="w-52 rounded border border-ui-line2 bg-ui-page px-2 py-1 text-sm text-ui-t1 focus:border-ui-acc2 focus:outline-none"
             />
           </label>
         </div>
 
-        <div class="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-[#c9d1d9]">
+        <div class="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-ui-t1">
           <span class={labelClass}>Upload every</span>
           <label class="flex cursor-pointer items-center gap-2">
             <input
@@ -162,7 +162,7 @@ export default function PskReporterPanel(props: Props): JSX.Element {
               name="psk-cadence"
               checked={props.reporter.cadenceMode() === 'window'}
               onChange={() => setMode('window')}
-              class="h-3.5 w-3.5 accent-[#2ea043]"
+              class="h-3.5 w-3.5 accent-ui-good2"
             />
             decode window
           </label>
@@ -172,7 +172,7 @@ export default function PskReporterPanel(props: Props): JSX.Element {
               name="psk-cadence"
               checked={props.reporter.cadenceMode() === 'interval'}
               onChange={() => setMode('interval')}
-              class="h-3.5 w-3.5 accent-[#2ea043]"
+              class="h-3.5 w-3.5 accent-ui-good2"
             />
             <input
               type="number"
@@ -181,37 +181,37 @@ export default function PskReporterPanel(props: Props): JSX.Element {
               value={props.reporter.intervalMinutes()}
               disabled={props.reporter.cadenceMode() !== 'interval'}
               onChange={(e) => props.reporter.setIntervalMinutes(Number(e.currentTarget.value))}
-              class="w-14 rounded border border-[#30363d] bg-[#0d1117] px-2 py-1 text-center font-mono text-sm text-[#c9d1d9] focus:border-[#388bfd] focus:outline-none disabled:opacity-40"
+              class="w-14 rounded border border-ui-line2 bg-ui-page px-2 py-1 text-center font-mono text-sm text-ui-t1 focus:border-ui-acc2 focus:outline-none disabled:opacity-40"
             />
             minutes
           </label>
         </div>
 
-        <div class="grid grid-cols-2 gap-x-6 gap-y-1 rounded-md border border-[#30363d] bg-[#0d1117] p-3 text-xs sm:grid-cols-5">
+        <div class="grid grid-cols-2 gap-x-6 gap-y-1 rounded-md border border-ui-line2 bg-ui-page p-3 text-xs sm:grid-cols-5">
           <div>
-            <div class="text-[#8b949e]">State</div>
-            <div class="text-[#c9d1d9]">{summary()}</div>
+            <div class="text-ui-t2">State</div>
+            <div class="text-ui-t1">{summary()}</div>
           </div>
           <div>
-            <div class="text-[#8b949e]">Cadence</div>
-            <div class="text-[#c9d1d9]">{cadenceLabel()}</div>
+            <div class="text-ui-t2">Cadence</div>
+            <div class="text-ui-t1">{cadenceLabel()}</div>
           </div>
           <div>
-            <div class="text-[#8b949e]">Queued</div>
-            <div class="font-mono text-[#c9d1d9]">{status().pending}</div>
+            <div class="text-ui-t2">Queued</div>
+            <div class="font-mono text-ui-t1">{status().pending}</div>
           </div>
           <div>
-            <div class="text-[#8b949e]">Last upload</div>
-            <div class="text-[#c9d1d9]">{timeAgo(status().lastSentAt)}</div>
+            <div class="text-ui-t2">Last upload</div>
+            <div class="text-ui-t1">{timeAgo(status().lastSentAt)}</div>
           </div>
           <div>
-            <div class="text-[#8b949e]">Spots sent</div>
-            <div class="font-mono text-[#c9d1d9]">{status().totalSpotsSent}</div>
+            <div class="text-ui-t2">Spots sent</div>
+            <div class="font-mono text-ui-t1">{status().totalSpotsSent}</div>
           </div>
         </div>
 
         <Show when={status().lastError}>
-          <p class="rounded-md border border-[#f85149]/40 bg-[#0d1117] p-3 text-xs text-[#f85149]">
+          <p class="rounded-md border border-ui-bad/40 bg-ui-page p-3 text-xs text-ui-bad">
             Last upload failed: {status().lastError}. Queued spots are retried.
           </p>
         </Show>
@@ -221,7 +221,7 @@ export default function PskReporterPanel(props: Props): JSX.Element {
             href={`https://pskreporter.info/pskmap#preset&callsign=${encodeURIComponent(call())}&txrx=rx&mode=${mapMode(props.mode)}&distunit=km`}
             target="_blank"
             rel="noreferrer"
-            class="inline-block text-xs text-[#388bfd] hover:underline"
+            class="inline-block text-xs text-ui-acc2 hover:underline"
           >
             View what {call()} has reported →
           </a>

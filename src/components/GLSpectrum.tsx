@@ -245,7 +245,7 @@ export default function GLSpectrum(props: Props): JSX.Element {
     ctx.bufferData(ctx.ARRAY_BUFFER, indices, ctx.STATIC_DRAW)
     idxBuf = ib
 
-    ctx.clearColor(0.039, 0.039, 0.039, 1) // #0a0a0a, matching the 2D path's fill
+    ctx.clearColor(0.039, 0.039, 0.039, 1) // #07090f, matching the 2D path's fill
     ctx.enable(ctx.BLEND)
     // PREMULTIPLIED alpha: the fragment shader outputs rgb already scaled by
     // its own alpha, so the fill fades toward the background cleanly instead

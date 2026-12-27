@@ -125,14 +125,14 @@ export default function NumberField(props: Props): JSX.Element {
           tabIndex={-1}
           disabled={props.disabled || props.readOnly}
           onClick={() => step(1)}
-          class="leading-none text-[8px] px-0.5 text-[#8b949e] hover:text-[#c9d1d9] disabled:opacity-30 disabled:cursor-not-allowed"
+          class="leading-none text-[8px] px-0.5 text-ui-t2 hover:text-ui-t1 disabled:opacity-30 disabled:cursor-not-allowed"
         >▲</button>
         <button
           type="button"
           tabIndex={-1}
           disabled={props.disabled || props.readOnly}
           onClick={() => step(-1)}
-          class="leading-none text-[8px] px-0.5 text-[#8b949e] hover:text-[#c9d1d9] disabled:opacity-30 disabled:cursor-not-allowed"
+          class="leading-none text-[8px] px-0.5 text-ui-t2 hover:text-ui-t1 disabled:opacity-30 disabled:cursor-not-allowed"
         >▼</button>
       </div>
     </div>

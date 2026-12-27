@@ -41,14 +41,14 @@ function saveMapView(center: [number, number], zoom: number): void {
 }
 
 // QSO line colors by direction relative to the hovered station
-const TX_COLOR = '#2ea043' // hovered station transmitting
-const RX_COLOR = '#79c0ff' // hovered station receiving
+const TX_COLOR = '#16a34a' // hovered station transmitting
+const RX_COLOR = '#93c5fd' // hovered station receiving
 
 export type MapColorMode = 'default' | 'age' | 'worked' | 'distance'
 
-const WORKED_FULL_COLOR    = '#2ea043' // confirmed two-way QSO (report exchanged)
-const WORKED_PARTIAL_COLOR = '#d29922' // handshake only, no report yet
-const WORKED_NONE_COLOR    = '#484f58' // heard/decoded, never exchanged with me
+const WORKED_FULL_COLOR    = '#16a34a' // confirmed two-way QSO (report exchanged)
+const WORKED_PARTIAL_COLOR = '#ca8a04' // handshake only, no report yet
+const WORKED_NONE_COLOR    = '#6f7a8e' // heard/decoded, never exchanged with me
 
 // Blend two hex colors — used to fade a pin's color toward the map's dark
 // background as it ages or gets farther away, without touching opacity
@@ -64,7 +64,7 @@ function mixHex(hex: string, toward: string, t: number): string {
   return `#${[r, g, b].map(v => v.toString(16).padStart(2, '0')).join('')}`
 }
 
-const MAP_BG = '#0d1117'
+const MAP_BG = '#0a0d14'
 
 // Effective marker color for the active color mode. `ageMs` = time since
 // last heard; `distanceKm`/`maxDistanceKm` position this contact within the
@@ -213,7 +213,7 @@ function makeIcon(color: string, newAgeMs: number | null, isMe: boolean, isSelec
   const strokeColor = isMe ? '#ffd33d' : 'rgba(255,255,255,0.85)'
   const strokeWidth = isMe ? 2.5 : 1.5
   const star = isMe
-    ? `<path d="M13 4.2l1.2 2.5 2.7.4-2 1.9.5 2.7-2.4-1.3-2.4 1.3.5-2.7-2-1.9 2.7-.4z" fill="#ffd33d" stroke="rgba(13,17,23,0.5)" stroke-width="0.5" transform="translate(0,-1)"/>`
+    ? `<path d="M13 4.2l1.2 2.5 2.7.4-2 1.9.5 2.7-2.4-1.3-2.4 1.3.5-2.7-2-1.9 2.7-.4z" fill="#ffd33d" stroke="rgba(10,13,20,0.5)" stroke-width="0.5" transform="translate(0,-1)"/>`
     : ''
   const selectedGlow = isSelected
     ? `<circle cx="${cx}" cy="${cx}" r="${r + 4}" fill="none" stroke="${color}" stroke-width="1.5" opacity="0.55"/>`
@@ -610,20 +610,20 @@ export default function FTLeafletMap(props: FTLeafletMapProps) {
           <div style="color:${c.color};font-weight:bold;font-size:13px;${props.onSelect ? 'cursor:pointer;' : ''}" title="Show contact details" data-ft-select="${c.callsign}">
             ${c.callsign}
           </div>
-          ${c.grids.length > 0 ? `<div style="color:#8b949e;font-size:11px;">${c.grids.join(' · ')}</div>` : ''}
-          <div style="color:#484f58;font-size:10px;margin-top:3px;">
+          ${c.grids.length > 0 ? `<div style="color:#a3adbf;font-size:11px;">${c.grids.join(' · ')}</div>` : ''}
+          <div style="color:#6f7a8e;font-size:10px;margin-top:3px;">
             ${txCount > 0 ? `<span>${txCount} tx</span>` : ''}
             ${txCount > 0 && rxCount > 0 ? '<span> · </span>' : ''}
             ${rxCount > 0 ? `<span>${rxCount} rx</span>` : ''}
           </div>
           ${colorMode === 'distance' && distanceKm !== null
-            ? `<div style="color:#484f58;font-size:10px;">${Math.round(distanceKm).toLocaleString('en-US')} km</div>`
+            ? `<div style="color:#6f7a8e;font-size:10px;">${Math.round(distanceKm).toLocaleString('en-US')} km</div>`
             : ''}
           ${colorMode === 'age'
-            ? `<div style="color:#484f58;font-size:10px;">heard ${formatAgeShort(lastHeardMs)} ago</div>`
+            ? `<div style="color:#6f7a8e;font-size:10px;">heard ${formatAgeShort(lastHeardMs)} ago</div>`
             : ''}
           ${c.peers.size > 0
-            ? `<div style="color:#484f58;font-size:10px;">worked: ${Array.from(c.peers).map(p =>
+            ? `<div style="color:#6f7a8e;font-size:10px;">worked: ${Array.from(c.peers).map(p =>
                 `<span style="${props.onSelect ? 'cursor:pointer;' : ''}text-decoration:underline;margin-right:4px;" data-ft-select="${p}">${p}</span>`,
               ).join('')}</div>`
             : ''}

@@ -593,10 +593,10 @@ export default function SSTVComposer(props: SSTVComposerProps): JSX.Element {
   })
 
   return (
-    <div class="space-y-4 rounded-lg border border-[#30363d] bg-[#161b22] p-3 sm:p-4">
+    <div class="space-y-4 rounded-lg border border-ui-line2 bg-ui-card p-3 sm:p-4">
       <div class="flex items-center justify-between">
         <h2 class="text-lg font-semibold sm:text-xl">SSTV QSO Card — Compose &amp; Transmit</h2>
-        <span class="font-mono text-xs text-[#8b949e]">
+        <span class="font-mono text-xs text-ui-t2">
           {modeCfg().width}×{modeCfg().height} px · ~{estimatedDuration().toFixed(0)}s
         </span>
       </div>
@@ -613,21 +613,21 @@ export default function SSTVComposer(props: SSTVComposerProps): JSX.Element {
             onDragLeave={() => setIsDragOver(false)}
             onDrop={handleDrop}
             class={`flex flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed p-4 text-center transition-colors ${
-              isDragOver() ? 'border-[#2ea043] bg-[#238636]/10' : 'border-[#30363d]'
+              isDragOver() ? 'border-ui-good2 bg-ui-good3/10' : 'border-ui-line2'
             }`}
           >
-            <p class="text-sm text-[#8b949e]">Drop an image here, or</p>
+            <p class="text-sm text-ui-t2">Drop an image here, or</p>
             <div class="flex flex-wrap items-center justify-center gap-2">
               <input ref={fileInputEl} type="file" accept="image/*" class="hidden" onChange={handleFileInput} />
               <button
                 onClick={() => fileInputEl?.click()}
-                class="rounded-md border border-[#30363d] bg-[#21262d] px-3 py-1.5 text-xs font-semibold text-[#c9d1d9] transition-colors hover:bg-[#30363d]"
+                class="rounded-md border border-ui-line2 bg-ui-raise px-3 py-1.5 text-xs font-semibold text-ui-t1 transition-colors hover:bg-ui-hover"
               >
                 Choose file
               </button>
               <button
                 onClick={handlePasteImage}
-                class="rounded-md border border-[#30363d] bg-[#21262d] px-3 py-1.5 text-xs font-semibold text-[#c9d1d9] transition-colors hover:bg-[#30363d]"
+                class="rounded-md border border-ui-line2 bg-ui-raise px-3 py-1.5 text-xs font-semibold text-ui-t1 transition-colors hover:bg-ui-hover"
                 title="Paste an image from the clipboard"
               >
                 Paste image
@@ -639,26 +639,26 @@ export default function SSTVComposer(props: SSTVComposerProps): JSX.Element {
                 onCommit={setImageUrl}
                 onKeyDown={(e) => e.key === 'Enter' && handleUrlLoad()}
                 placeholder="Image URL…"
-                class="w-56 rounded border border-[#30363d] bg-[#0d1117] px-2 py-1.5 font-mono text-xs text-[#c9d1d9] focus:border-[#2ea043] focus:outline-none"
+                class="w-56 rounded border border-ui-line2 bg-ui-page px-2 py-1.5 font-mono text-xs text-ui-t1 focus:border-ui-good2 focus:outline-none"
               />
               <button
                 onClick={handleUrlLoad}
                 disabled={!imageUrl().trim()}
-                class="rounded-md border border-[#30363d] bg-[#21262d] px-3 py-1.5 text-xs font-semibold text-[#c9d1d9] transition-colors hover:bg-[#30363d] disabled:cursor-not-allowed disabled:opacity-40"
+                class="rounded-md border border-ui-line2 bg-ui-raise px-3 py-1.5 text-xs font-semibold text-ui-t1 transition-colors hover:bg-ui-hover disabled:cursor-not-allowed disabled:opacity-40"
               >
                 Load URL
               </button>
             </div>
             <Show when={imageError()}>
-              <p class="text-xs text-[#f85149]">{imageError()}</p>
+              <p class="text-xs text-ui-bad">{imageError()}</p>
             </Show>
             <Show when={pasteError()}>
-              <p class="text-xs text-[#f85149]">{pasteError()}</p>
+              <p class="text-xs text-ui-bad">{pasteError()}</p>
             </Show>
             <Show when={insetImg()}>
-              <div class="flex items-center gap-2 rounded border border-[#30363d] bg-[#161b22] px-2 py-1 text-[10px] text-[#8b949e]">
+              <div class="flex items-center gap-2 rounded border border-ui-line2 bg-ui-card px-2 py-1 text-[10px] text-ui-t2">
                 <span>Replying with received image inset — drop your own photo above as the main image.</span>
-                <button onClick={() => setInsetImg(null)} class="shrink-0 text-[#8b949e] transition-colors hover:text-[#f85149]" title="Remove inset">
+                <button onClick={() => setInsetImg(null)} class="shrink-0 text-ui-t2 transition-colors hover:text-ui-bad" title="Remove inset">
                   ✕
                 </button>
               </div>
@@ -668,8 +668,8 @@ export default function SSTVComposer(props: SSTVComposerProps): JSX.Element {
           <div
             ref={canvasWrapperEl}
             class={`flex items-center justify-center overflow-hidden rounded border p-2 transition-shadow duration-500 ${
-              justReplied() ? 'border-[#58a6ff] shadow-[0_0_0_3px_rgba(88,166,255,0.4)]' : 'border-[#30363d]'
-            } bg-[#0d1117]`}
+              justReplied() ? 'border-ui-acc shadow-[0_0_0_3px_rgba(96,165,250,0.4)]' : 'border-ui-line2'
+            } bg-ui-page`}
           >
             <div class="relative inline-block">
               <canvas
@@ -689,36 +689,36 @@ export default function SSTVComposer(props: SSTVComposerProps): JSX.Element {
                   model each mode's actual line timing. */}
               <Show when={txPhase() === 'playing'}>
                 <div
-                  class="pointer-events-none absolute inset-x-0 h-0.5 bg-[#2ea043] shadow-[0_0_6px_2px_rgba(46,160,67,0.8)]"
+                  class="pointer-events-none absolute inset-x-0 h-0.5 bg-ui-good2 shadow-[0_0_6px_2px_rgba(22,163,74,0.8)]"
                   style={{ top: `${Math.min(100, txProgress() * 100)}%` }}
                 />
               </Show>
             </div>
           </div>
           <Show when={justReplied()}>
-            <p class="text-center text-[10px] text-[#58a6ff]">↑ Received image inset in the bottom-right corner — drop your own photo above to reply.</p>
+            <p class="text-center text-[10px] text-ui-acc">↑ Received image inset in the bottom-right corner — drop your own photo above to reply.</p>
           </Show>
-          <p class="text-center text-[10px] text-[#8b949e]">Drag a text layer or reply box directly on the preview to reposition it.</p>
+          <p class="text-center text-[10px] text-ui-t2">Drag a text layer or reply box directly on the preview to reposition it.</p>
         </div>
 
         {/* Right: controls */}
         <div class="flex w-full flex-col gap-3 lg:w-80 lg:shrink-0">
           <div class="space-y-1.5">
-            <div class="text-xs text-[#8b949e]">My Callsign</div>
+            <div class="text-xs text-ui-t2">My Callsign</div>
             <TextField
               value={myCall()}
               onCommit={(v) => setMyCall(v.toUpperCase())}
               placeholder="e.g. N0CALL"
-              class="w-full rounded border border-[#30363d] bg-[#0d1117] px-2 py-1.5 font-mono text-xs uppercase text-[#c9d1d9] focus:border-[#2ea043] focus:outline-none"
+              class="w-full rounded border border-ui-line2 bg-ui-page px-2 py-1.5 font-mono text-xs uppercase text-ui-t1 focus:border-ui-good2 focus:outline-none"
             />
           </div>
 
           <div class="space-y-1.5">
-            <div class="text-xs text-[#8b949e]">Encode Mode</div>
+            <div class="text-xs text-ui-t2">Encode Mode</div>
             <select
               value={mode()}
               onChange={(e) => setMode(e.currentTarget.value as EncodableSSTVMode)}
-              class="w-full rounded border border-[#30363d] bg-[#0d1117] px-2 py-1.5 font-mono text-xs text-[#c9d1d9] transition-colors focus:border-[#2ea043] focus:outline-none"
+              class="w-full rounded border border-ui-line2 bg-ui-page px-2 py-1.5 font-mono text-xs text-ui-t1 transition-colors focus:border-ui-good2 focus:outline-none"
             >
               <For each={ENCODABLE_MODES}>
                 {(m) => (
@@ -731,10 +731,10 @@ export default function SSTVComposer(props: SSTVComposerProps): JSX.Element {
           </div>
 
           {/* Text layers */}
-          <div class="space-y-2 rounded-lg border border-[#30363d] bg-[#0d1117] p-3">
+          <div class="space-y-2 rounded-lg border border-ui-line2 bg-ui-page p-3">
             <div class="flex items-center justify-between">
-              <div class="text-xs font-semibold text-[#c9d1d9]">Text overlays</div>
-              <button onClick={addLayer} class="rounded border border-[#30363d] px-2 py-0.5 text-xs text-[#8b949e] transition-colors hover:border-[#2ea043] hover:text-[#2ea043]">
+              <div class="text-xs font-semibold text-ui-t1">Text overlays</div>
+              <button onClick={addLayer} class="rounded border border-ui-line2 px-2 py-0.5 text-xs text-ui-t2 transition-colors hover:border-ui-good2 hover:text-ui-good2">
                 + Add text
               </button>
             </div>
@@ -751,7 +751,7 @@ export default function SSTVComposer(props: SSTVComposerProps): JSX.Element {
               {(layer) => (
                 <div
                   class={`space-y-1.5 rounded border p-2 transition-colors ${
-                    selectedLayerId() === layer().id ? 'border-[#2ea043]' : 'border-[#30363d]'
+                    selectedLayerId() === layer().id ? 'border-ui-good2' : 'border-ui-line2'
                   }`}
                   onClick={() => setSelectedLayerId(layer().id)}
                 >
@@ -761,9 +761,9 @@ export default function SSTVComposer(props: SSTVComposerProps): JSX.Element {
                       onCommit={(v) => updateLayer(layer().id, { text: v })}
                       placeholder={'e.g. 73 de N0CALL\n(press Enter for a new line)'}
                       rows={2}
-                      class="min-w-0 flex-1 resize-y rounded border border-[#30363d] bg-[#161b22] px-2 py-1 font-mono text-xs text-[#c9d1d9] focus:border-[#2ea043] focus:outline-none"
+                      class="min-w-0 flex-1 resize-y rounded border border-ui-line2 bg-ui-card px-2 py-1 font-mono text-xs text-ui-t1 focus:border-ui-good2 focus:outline-none"
                     />
-                    <button onClick={() => removeLayer(layer().id)} class="shrink-0 rounded px-1.5 py-1 text-xs text-[#8b949e] transition-colors hover:text-[#f85149]" title="Remove">
+                    <button onClick={() => removeLayer(layer().id)} class="shrink-0 rounded px-1.5 py-1 text-xs text-ui-t2 transition-colors hover:text-ui-bad" title="Remove">
                       ✕
                     </button>
                   </div>
@@ -771,7 +771,7 @@ export default function SSTVComposer(props: SSTVComposerProps): JSX.Element {
                     <div class="flex flex-wrap items-center gap-1.5">
                       <button
                         onClick={() => insertTimestamp(layer().id)}
-                        class="rounded border border-[#30363d] px-1.5 py-0.5 text-[10px] text-[#8b949e] transition-colors hover:border-[#58a6ff] hover:text-[#58a6ff]"
+                        class="rounded border border-ui-line2 px-1.5 py-0.5 text-[10px] text-ui-t2 transition-colors hover:border-ui-acc hover:text-ui-acc"
                         title="Insert the current UTC date/time"
                       >
                         + Timestamp
@@ -781,24 +781,24 @@ export default function SSTVComposer(props: SSTVComposerProps): JSX.Element {
                       <select
                         value={layer().fontFamily}
                         onChange={(e) => updateLayer(layer().id, { fontFamily: e.currentTarget.value })}
-                        class="rounded border border-[#30363d] bg-[#161b22] px-1.5 py-1 text-[10px] text-[#c9d1d9] focus:border-[#2ea043] focus:outline-none"
+                        class="rounded border border-ui-line2 bg-ui-card px-1.5 py-1 text-[10px] text-ui-t1 focus:border-ui-good2 focus:outline-none"
                       >
                         <For each={COMMON_FONTS}>{(f) => <option value={f}>{f}</option>}</For>
                       </select>
-                      <label class="flex items-center gap-1 text-[10px] text-[#8b949e]" title="Text color">
-                        <input type="color" value={layer().color} onInput={(e) => updateLayer(layer().id, { color: e.currentTarget.value })} class="h-5 w-6 cursor-pointer rounded border border-[#30363d] bg-transparent" />
+                      <label class="flex items-center gap-1 text-[10px] text-ui-t2" title="Text color">
+                        <input type="color" value={layer().color} onInput={(e) => updateLayer(layer().id, { color: e.currentTarget.value })} class="h-5 w-6 cursor-pointer rounded border border-ui-line2 bg-transparent" />
                         fill
                       </label>
-                      <label class="flex items-center gap-1 text-[10px] text-[#8b949e]" title="Outline color">
+                      <label class="flex items-center gap-1 text-[10px] text-ui-t2" title="Outline color">
                         <input
                           type="color"
                           value={layer().strokeColor}
                           onInput={(e) => updateLayer(layer().id, { strokeColor: e.currentTarget.value })}
-                          class="h-5 w-6 cursor-pointer rounded border border-[#30363d] bg-transparent"
+                          class="h-5 w-6 cursor-pointer rounded border border-ui-line2 bg-transparent"
                         />
                         outline
                       </label>
-                      <label class="flex items-center gap-1 text-[10px] text-[#8b949e]">
+                      <label class="flex items-center gap-1 text-[10px] text-ui-t2">
                         size
                         <input
                           type="range"
@@ -815,21 +815,21 @@ export default function SSTVComposer(props: SSTVComposerProps): JSX.Element {
               )}
             </Index>
             <Show when={layers().length === 0}>
-              <p class="text-[10px] text-[#8b949e] italic">No text overlays yet — click "+ Add text" to add a callsign, grid, or greeting.</p>
+              <p class="text-[10px] text-ui-t2 italic">No text overlays yet — click "+ Add text" to add a callsign, grid, or greeting.</p>
             </Show>
           </div>
 
           {/* Reply boxes — blank outlined rectangles for a recipient to fill
               in by hand (callsign/RST/etc.), not drawn text. */}
-          <div class="space-y-2 rounded-lg border border-[#30363d] bg-[#0d1117] p-3">
+          <div class="space-y-2 rounded-lg border border-ui-line2 bg-ui-page p-3">
             <div class="flex items-center justify-between">
-              <div class="text-xs font-semibold text-[#c9d1d9]">Reply boxes</div>
+              <div class="text-xs font-semibold text-ui-t1">Reply boxes</div>
               <div class="flex flex-wrap items-center gap-1">
                 <For each={REPLY_BOX_PRESETS}>
                   {(preset) => (
                     <button
                       onClick={() => addReplyBox(preset)}
-                      class="rounded border border-[#30363d] px-1.5 py-0.5 text-[10px] text-[#8b949e] transition-colors hover:border-[#2ea043] hover:text-[#2ea043]"
+                      class="rounded border border-ui-line2 px-1.5 py-0.5 text-[10px] text-ui-t2 transition-colors hover:border-ui-good2 hover:text-ui-good2"
                     >
                       + {preset}
                     </button>
@@ -842,7 +842,7 @@ export default function SSTVComposer(props: SSTVComposerProps): JSX.Element {
               {(box) => (
                 <div
                   class={`space-y-1.5 rounded border p-2 transition-colors ${
-                    selectedBoxId() === box().id ? 'border-[#2ea043]' : 'border-[#30363d]'
+                    selectedBoxId() === box().id ? 'border-ui-good2' : 'border-ui-line2'
                   }`}
                   onClick={() => {
                     setSelectedBoxId(box().id)
@@ -854,19 +854,19 @@ export default function SSTVComposer(props: SSTVComposerProps): JSX.Element {
                       value={box().label}
                       onCommit={(v) => updateReplyBox(box().id, { label: v })}
                       placeholder="Label, e.g. Callsign"
-                      class="min-w-0 flex-1 rounded border border-[#30363d] bg-[#161b22] px-2 py-1 font-mono text-xs text-[#c9d1d9] focus:border-[#2ea043] focus:outline-none"
+                      class="min-w-0 flex-1 rounded border border-ui-line2 bg-ui-card px-2 py-1 font-mono text-xs text-ui-t1 focus:border-ui-good2 focus:outline-none"
                     />
-                    <button onClick={() => removeReplyBox(box().id)} class="shrink-0 rounded px-1.5 py-1 text-xs text-[#8b949e] transition-colors hover:text-[#f85149]" title="Remove">
+                    <button onClick={() => removeReplyBox(box().id)} class="shrink-0 rounded px-1.5 py-1 text-xs text-ui-t2 transition-colors hover:text-ui-bad" title="Remove">
                       ✕
                     </button>
                   </div>
                   <Show when={selectedBoxId() === box().id}>
                     <div class="flex flex-wrap items-center gap-2">
-                      <label class="flex items-center gap-1 text-[10px] text-[#8b949e]" title="Box outline color">
-                        <input type="color" value={box().color} onInput={(e) => updateReplyBox(box().id, { color: e.currentTarget.value })} class="h-5 w-6 cursor-pointer rounded border border-[#30363d] bg-transparent" />
+                      <label class="flex items-center gap-1 text-[10px] text-ui-t2" title="Box outline color">
+                        <input type="color" value={box().color} onInput={(e) => updateReplyBox(box().id, { color: e.currentTarget.value })} class="h-5 w-6 cursor-pointer rounded border border-ui-line2 bg-transparent" />
                         color
                       </label>
-                      <label class="flex items-center gap-1 text-[10px] text-[#8b949e]">
+                      <label class="flex items-center gap-1 text-[10px] text-ui-t2">
                         width
                         <input
                           type="range"
@@ -878,7 +878,7 @@ export default function SSTVComposer(props: SSTVComposerProps): JSX.Element {
                           class="w-16"
                         />
                       </label>
-                      <label class="flex items-center gap-1 text-[10px] text-[#8b949e]">
+                      <label class="flex items-center gap-1 text-[10px] text-ui-t2">
                         height
                         <input
                           type="range"
@@ -896,15 +896,15 @@ export default function SSTVComposer(props: SSTVComposerProps): JSX.Element {
               )}
             </Index>
             <Show when={replyBoxes().length === 0}>
-              <p class="text-[10px] text-[#8b949e] italic">No reply boxes yet — add one so a recipient can write in their callsign or report by hand.</p>
+              <p class="text-[10px] text-ui-t2 italic">No reply boxes yet — add one so a recipient can write in their callsign or report by hand.</p>
             </Show>
           </div>
 
           {/* Transmit controls */}
-          <div class="space-y-2 rounded-lg border border-[#30363d] bg-[#0d1117] p-3">
-            <label class="flex items-center justify-between text-xs text-[#8b949e]">
+          <div class="space-y-2 rounded-lg border border-ui-line2 bg-ui-page p-3">
+            <label class="flex items-center justify-between text-xs text-ui-t2">
               TX Gain
-              <span class="ml-1.5 font-mono text-[#c9d1d9]">{levelDb() === 0 ? '0 dB' : `${levelDb()} dB`}{bridgeTxLevel.active() ? ' · bridge DAC' : ''}</span>
+              <span class="ml-1.5 font-mono text-ui-t1">{levelDb() === 0 ? '0 dB' : `${levelDb()} dB`}{bridgeTxLevel.active() ? ' · bridge DAC' : ''}</span>
             </label>
             <input
               type="range"
@@ -913,16 +913,16 @@ export default function SSTVComposer(props: SSTVComposerProps): JSX.Element {
               step="1"
               value={levelDb()}
               onInput={e => setLevelDb(Number(e.currentTarget.value))}
-              class="w-full accent-[#2ea043]"
+              class="w-full accent-ui-good2"
             />
 
             <Show when={props.bridgeWsUrl}>
-              <label class="flex items-center justify-between gap-2 text-xs text-[#8b949e]" title="Shared by every transmit mode. Local sound card plays live; Bridge uploads the image to a bridge TX slot and plays it from there.">
+              <label class="flex items-center justify-between gap-2 text-xs text-ui-t2" title="Shared by every transmit mode. Local sound card plays live; Bridge uploads the image to a bridge TX slot and plays it from there.">
                 Output
                 <select
                   value={tx.state().audioSink}
                   onChange={(e) => tx.setAudioSink(e.currentTarget.value as 'speaker' | 'bridge')}
-                  class="rounded border border-[#30363d] bg-[#0d1117] px-2 py-1 text-xs text-[#c9d1d9]"
+                  class="rounded border border-ui-line2 bg-ui-page px-2 py-1 text-xs text-ui-t1"
                 >
                   <option value="speaker">Local sound card (live)</option>
                   <option value="bridge">Bridge (slotted)</option>
@@ -930,7 +930,7 @@ export default function SSTVComposer(props: SSTVComposerProps): JSX.Element {
               </label>
             </Show>
 
-            <label class="flex items-center justify-between text-xs text-[#8b949e]" title={props.onSetPTT ? 'Automatically key radio PTT via CAT while transmitting' : 'Auto-PTT requires CAT connection'}>
+            <label class="flex items-center justify-between text-xs text-ui-t2" title={props.onSetPTT ? 'Automatically key radio PTT via CAT while transmitting' : 'Auto-PTT requires CAT connection'}>
               Auto-PTT
               <button
                 role="switch"
@@ -938,7 +938,7 @@ export default function SSTVComposer(props: SSTVComposerProps): JSX.Element {
                 disabled={!props.onSetPTT}
                 onClick={() => tx.setAutoPTT(!tx.state().autoPTT)}
                 class={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors focus:outline-none disabled:cursor-not-allowed disabled:opacity-40 ${
-                  tx.state().autoPTT ? 'border-[#2ea043] bg-[#238636]' : 'border-[#30363d] bg-[#21262d]'
+                  tx.state().autoPTT ? 'border-ui-good2 bg-ui-good3' : 'border-ui-line2 bg-ui-raise'
                 }`}
               >
                 <span
@@ -950,7 +950,7 @@ export default function SSTVComposer(props: SSTVComposerProps): JSX.Element {
             </label>
 
             <label
-              class={`flex items-center justify-between text-xs text-[#8b949e] ${!tx.state().autoPTT ? 'opacity-40' : ''}`}
+              class={`flex items-center justify-between text-xs text-ui-t2 ${!tx.state().autoPTT ? 'opacity-40' : ''}`}
               title="Key PTT this many ms before the VIS leader tone starts, to let the rig's PTT relay/ALC (or an external PA) settle — a receiver that misses the very start of the leader tone can fail to catch the VIS header at all"
             >
               Pre-key
@@ -962,7 +962,7 @@ export default function SSTVComposer(props: SSTVComposerProps): JSX.Element {
                   min={0}
                   max={2000}
                   step={10}
-                  class="w-14 rounded border border-[#30363d] bg-[#0d1117] px-1.5 py-0.5 text-right font-mono text-[#c9d1d9] focus:border-[#388bfd] focus:outline-none disabled:cursor-not-allowed"
+                  class="w-14 rounded border border-ui-line2 bg-ui-page px-1.5 py-0.5 text-right font-mono text-ui-t1 focus:border-ui-acc2 focus:outline-none disabled:cursor-not-allowed"
                 />
                 <span class="text-[10px]">ms</span>
               </span>
@@ -973,18 +973,18 @@ export default function SSTVComposer(props: SSTVComposerProps): JSX.Element {
               fallback={
                 <div class="space-y-1.5">
                   <div class="flex items-center justify-between text-xs">
-                    <span class="text-[#58a6ff]">{txPhase() === 'encoding' ? 'Encoding…' : 'Transmitting…'}</span>
+                    <span class="text-ui-acc">{txPhase() === 'encoding' ? 'Encoding…' : 'Transmitting…'}</span>
                     <div class="flex items-center gap-2">
                       <Show when={txPhase() === 'playing'}>
-                        <span class="font-mono text-[#8b949e]">{txRemainingSec()}s left</span>
+                        <span class="font-mono text-ui-t2">{txRemainingSec()}s left</span>
                       </Show>
-                      <button onClick={() => tx.stop()} class="rounded border border-[#da3633]/40 px-2 py-0.5 text-[#f85149] transition-colors hover:bg-[#da3633]/10">
+                      <button onClick={() => tx.stop()} class="rounded border border-ui-bad2/40 px-2 py-0.5 text-ui-bad transition-colors hover:bg-ui-bad2/10">
                         Stop
                       </button>
                     </div>
                   </div>
-                  <div class="h-1.5 w-full rounded-full bg-[#21262d]">
-                    <div class="h-1.5 rounded-full bg-[#238636] transition-all duration-150" style={{ width: `${Math.round(txProgress() * 100)}%` }} />
+                  <div class="h-1.5 w-full rounded-full bg-ui-raise">
+                    <div class="h-1.5 rounded-full bg-ui-good3 transition-all duration-150" style={{ width: `${Math.round(txProgress() * 100)}%` }} />
                   </div>
                 </div>
               }
@@ -993,14 +993,14 @@ export default function SSTVComposer(props: SSTVComposerProps): JSX.Element {
                 <button
                   onClick={handleTransmit}
                   disabled={!hasContent()}
-                  class="flex-1 rounded-md bg-[#238636] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#2ea043] disabled:cursor-not-allowed disabled:opacity-40"
+                  class="flex-1 rounded-md bg-ui-good3 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-ui-good2 disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   Encode &amp; Transmit
                 </button>
                 <button
                   onClick={handleSaveCard}
                   disabled={!hasContent()}
-                  class="rounded-md border border-[#30363d] bg-[#21262d] px-3 py-2 text-sm font-semibold text-[#c9d1d9] transition-colors hover:bg-[#30363d] disabled:cursor-not-allowed disabled:opacity-40"
+                  class="rounded-md border border-ui-line2 bg-ui-raise px-3 py-2 text-sm font-semibold text-ui-t1 transition-colors hover:bg-ui-hover disabled:cursor-not-allowed disabled:opacity-40"
                   title={editingCardId() ? 'Save changes to this loaded card' : 'Save this composed card to the gallery below'}
                 >
                   {editingCardId() ? 'Save Changes' : 'Save'}
@@ -1009,14 +1009,14 @@ export default function SSTVComposer(props: SSTVComposerProps): JSX.Element {
               <Show when={editingCardId()}>
                 <button
                   onClick={() => setEditingCardId(null)}
-                  class="w-full rounded border border-transparent py-1 text-[10px] text-[#8b949e] transition-colors hover:text-[#c9d1d9]"
+                  class="w-full rounded border border-transparent py-1 text-[10px] text-ui-t2 transition-colors hover:text-ui-t1"
                 >
                   Editing a saved card — click to save as new instead
                 </button>
               </Show>
             </Show>
             <Show when={tx.state().error}>
-              <p class="text-xs text-[#f85149]">{tx.state().error}</p>
+              <p class="text-xs text-ui-bad">{tx.state().error}</p>
             </Show>
           </div>
         </div>
@@ -1024,12 +1024,12 @@ export default function SSTVComposer(props: SSTVComposerProps): JSX.Element {
 
       {/* Saved cards gallery */}
       <Show when={cards().length > 0}>
-        <div class="border-t border-[#30363d] pt-3">
+        <div class="border-t border-ui-line2 pt-3">
           <div class="mb-2 flex items-center justify-between">
-            <h3 class="text-sm font-semibold text-[#c9d1d9]">
-              Saved Cards <span class="font-normal text-[#8b949e]">({cards().length})</span>
+            <h3 class="text-sm font-semibold text-ui-t1">
+              Saved Cards <span class="font-normal text-ui-t2">({cards().length})</span>
             </h3>
-            <button onClick={handleClearCards} class="rounded border border-transparent px-2 py-1 text-xs text-[#8b949e] transition-colors hover:border-[#da3633]/30 hover:text-[#da3633]">
+            <button onClick={handleClearCards} class="rounded border border-transparent px-2 py-1 text-xs text-ui-t2 transition-colors hover:border-ui-bad2/30 hover:text-ui-bad2">
               Clear all
             </button>
           </div>
@@ -1038,16 +1038,16 @@ export default function SSTVComposer(props: SSTVComposerProps): JSX.Element {
               {(card) => (
                 <button
                   onClick={() => setPreviewCard(card)}
-                  class={`group w-32 shrink-0 overflow-hidden rounded-lg border bg-[#0d1117] transition-colors hover:border-[#2ea043] ${
-                    editingCardId() === card.id ? 'border-[#58a6ff]' : 'border-[#30363d]'
+                  class={`group w-32 shrink-0 overflow-hidden rounded-lg border bg-ui-page transition-colors hover:border-ui-good2 ${
+                    editingCardId() === card.id ? 'border-ui-acc' : 'border-ui-line2'
                   }`}
                 >
                   <div class="relative w-full" style={{ 'aspect-ratio': `${card.width}/${card.height}` }}>
                     <img src={cardUrl(card)} alt={card.mode} class="h-full w-full object-cover" />
                   </div>
                   <div class="p-1.5 text-left">
-                    <div class="truncate font-mono text-[10px] text-[#2ea043]">{card.name}</div>
-                    <div class="text-[10px] text-[#8b949e]">{new Date(card.createdAt).toLocaleTimeString()}</div>
+                    <div class="truncate font-mono text-[10px] text-ui-good2">{card.name}</div>
+                    <div class="text-[10px] text-ui-t2">{new Date(card.createdAt).toLocaleTimeString()}</div>
                   </div>
                 </button>
               )}
@@ -1060,38 +1060,38 @@ export default function SSTVComposer(props: SSTVComposerProps): JSX.Element {
       <Show when={previewCard()}>
         {(card) => (
           <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4" onClick={() => setPreviewCard(null)}>
-            <div class="flex max-h-[90vh] w-full max-w-2xl flex-col rounded-lg border border-[#30363d] bg-[#161b22] shadow-2xl" onClick={(e) => e.stopPropagation()}>
-              <div class="flex shrink-0 items-center gap-2 border-b border-[#30363d] p-4">
+            <div class="flex max-h-[90vh] w-full max-w-2xl flex-col rounded-lg border border-ui-line2 bg-ui-card shadow-2xl" onClick={(e) => e.stopPropagation()}>
+              <div class="flex shrink-0 items-center gap-2 border-b border-ui-line2 p-4">
                 <TextField
                   value={card().name}
                   onCommit={(v) => handleRenameCard(card().id, v)}
-                  class="min-w-0 flex-1 rounded border border-[#30363d] bg-[#0d1117] px-2 py-1.5 text-sm font-semibold text-[#c9d1d9] focus:border-[#2ea043] focus:outline-none"
+                  class="min-w-0 flex-1 rounded border border-ui-line2 bg-ui-page px-2 py-1.5 text-sm font-semibold text-ui-t1 focus:border-ui-good2 focus:outline-none"
                 />
-                <span class="shrink-0 font-mono text-xs text-[#8b949e]">{SSTV_MODES[card().mode as EncodableSSTVMode]?.name ?? card().mode}</span>
-                <button onClick={() => setPreviewCard(null)} class="shrink-0 text-[#8b949e] transition-colors hover:text-[#c9d1d9]">
+                <span class="shrink-0 font-mono text-xs text-ui-t2">{SSTV_MODES[card().mode as EncodableSSTVMode]?.name ?? card().mode}</span>
+                <button onClick={() => setPreviewCard(null)} class="shrink-0 text-ui-t2 transition-colors hover:text-ui-t1">
                   ✕
                 </button>
               </div>
-              <div class="flex min-h-0 flex-1 items-center justify-center overflow-auto bg-[#0d1117] p-4">
+              <div class="flex min-h-0 flex-1 items-center justify-center overflow-auto bg-ui-page p-4">
                 <img src={cardUrl(card())} alt={card().mode} style={{ 'max-width': '100%', 'max-height': '60vh', 'image-rendering': 'pixelated' }} />
               </div>
-              <div class="flex shrink-0 flex-wrap justify-end gap-2 border-t border-[#30363d] p-4">
+              <div class="flex shrink-0 flex-wrap justify-end gap-2 border-t border-ui-line2 p-4">
                 <button
                   onClick={() => handleDeleteCard(card().id)}
-                  class="rounded-md border border-[#da3633]/40 px-4 py-2 text-sm font-semibold text-[#f85149] transition-colors hover:bg-[#da3633]/10"
+                  class="rounded-md border border-ui-bad2/40 px-4 py-2 text-sm font-semibold text-ui-bad transition-colors hover:bg-ui-bad2/10"
                 >
                   Delete
                 </button>
                 <a
                   href={cardUrl(card())}
                   download={`sstv-qso-${card().mode.toLowerCase()}-${card().createdAt}.png`}
-                  class="rounded-md border border-[#30363d] bg-[#21262d] px-4 py-2 text-sm font-semibold text-[#c9d1d9] transition-colors hover:bg-[#30363d]"
+                  class="rounded-md border border-ui-line2 bg-ui-raise px-4 py-2 text-sm font-semibold text-ui-t1 transition-colors hover:bg-ui-hover"
                 >
                   Download PNG
                 </a>
                 <button
                   onClick={() => handleLoadCard(card())}
-                  class="rounded-md border border-[#58a6ff]/40 bg-[#58a6ff]/10 px-4 py-2 text-sm font-semibold text-[#58a6ff] transition-colors hover:bg-[#58a6ff]/20"
+                  class="rounded-md border border-ui-acc/40 bg-ui-acc/10 px-4 py-2 text-sm font-semibold text-ui-acc transition-colors hover:bg-ui-acc/20"
                   title="Load this card back into the editor to tweak it"
                 >
                   Edit
@@ -1101,7 +1101,7 @@ export default function SSTVComposer(props: SSTVComposerProps): JSX.Element {
                     await handleLoadCard(card(), { scrollIntoView: false })
                     await handleTransmit()
                   }}
-                  class="rounded-md bg-[#238636] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#2ea043]"
+                  class="rounded-md bg-ui-good3 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-ui-good2"
                   title="Load this card and transmit it immediately"
                 >
                   Send

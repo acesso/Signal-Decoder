@@ -4,15 +4,67 @@
    firmware, its bridge page, the docs or the changelog reloaded the app. */
 @import 'tailwindcss' source('./');
 
-/* Same GitHub Dark theme as the original Next.js app (src/app/globals.css). */
+/* The bridge's look (firmware/esp32-cat-bridge/spiffs_data/ui/ui.css; doc/plans/web-app-ui/PLAN.md):
+   the SDR-workstation surfaces, Inter for text, JetBrains Mono for numbers, frequencies and
+   messages. Dark only. Components use these as Tailwind colours (bg-ui-card, text-ui-t2,
+   border-ui-line2…), never raw hex. Status colours are reserved for states, shown with a word. */
+@font-face { font-family: Inter; font-weight: 400; font-display: swap; src: url(/fonts/inter-400.woff2) format('woff2'); }
+@font-face { font-family: Inter; font-weight: 600; font-display: swap; src: url(/fonts/inter-600.woff2) format('woff2'); }
+@font-face { font-family: 'JetBrains Mono'; font-weight: 400; font-display: swap; src: url(/fonts/jbmono-400.woff2) format('woff2'); }
+@font-face { font-family: 'JetBrains Mono'; font-weight: 600; font-display: swap; src: url(/fonts/jbmono-600.woff2) format('woff2'); }
+
+@theme {
+  --font-sans: Inter, system-ui, -apple-system, 'Segoe UI', 'Noto Sans', sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji';
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  /* surfaces, darkest first */
+  --color-ui-canvas: #07090f;   /* waterfalls, the map's ocean */
+  --color-ui-page: #0a0d14;     /* the page; inset fields */
+  --color-ui-bar: #0d111a;      /* header, toolbars, footer */
+  --color-ui-card: #111622;     /* panels */
+  --color-ui-raise: #171d2b;    /* buttons, inputs */
+  --color-ui-hover: #1f2738;    /* hovered, pressed */
+  /* lines */
+  --color-ui-line: rgb(255 255 255 / 0.08);
+  --color-ui-line2: rgb(255 255 255 / 0.16);
+  --color-ui-line3: rgb(255 255 255 / 0.28);
+  /* text inks */
+  --color-ui-t1: #e6e9f0;
+  --color-ui-t2: #a3adbf;
+  --color-ui-t3: #6f7a8e;
+  --color-ui-t4: #454e60;       /* separators, placeholders' marks */
+  /* the interface's accent (focus, selection, links, the primary action): no mode's hue */
+  --color-ui-acc: #60a5fa;
+  --color-ui-acc2: #3b82f6;
+  --color-ui-acc3: #2563eb;
+  --color-ui-acc-t: #93c5fd;
+  /* status: good, warn, bad (each: the colour, a deeper fill, a light text) */
+  --color-ui-good: #22c55e;
+  --color-ui-good2: #16a34a;
+  --color-ui-good3: #15803d;
+  --color-ui-good-t: #4ade80;
+  --color-ui-warn: #eab308;
+  --color-ui-warn2: #ca8a04;
+  --color-ui-warn3: #a16207;
+  --color-ui-bad: #ef4444;
+  --color-ui-bad2: #dc2626;
+  --color-ui-bad-t: #fca5a5;
+  /* the "to me" orange and the violet of special marks */
+  --color-ui-hot: #fb923c;
+  --color-ui-hot2: #fdba74;
+  --color-ui-hot3: #c2410c;
+  --color-ui-vio: #c4b5fd;
+  --color-ui-vio2: #a78bfa;
+}
+
 :root {
-  --background: #0d1117;
-  --foreground: #c9d1d9;
-  --border: #30363d;
-  --primary: #238636;
-  --primary-hover: #2ea043;
-  --secondary: #1f6feb;
-  --danger: #da3633;
+  color-scheme: dark;
+  --background: var(--color-ui-page);
+  --foreground: var(--color-ui-t1);
+  --border: var(--color-ui-line2);
+  --primary: var(--color-ui-good3);
+  --primary-hover: var(--color-ui-good2);
+  --secondary: var(--color-ui-acc3);
+  --danger: var(--color-ui-bad2);
 }
 
 html,
@@ -25,17 +77,13 @@ body {
 body {
   color: var(--foreground);
   background: var(--background);
-  font-family:
-    -apple-system,
-    BlinkMacSystemFont,
-    'Segoe UI',
-    'Noto Sans',
-    Helvetica,
-    Arial,
-    sans-serif,
-    'Apple Color Emoji',
-    'Segoe UI Emoji';
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  font-feature-settings: 'cv11', 'ss01';
 }
+.font-mono, code, kbd, pre { font-variant-numeric: tabular-nums; }
+::selection { background: rgb(96 165 250 / 0.35); }
+* { scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / 0.18) transparent; }
 
 #root {
   height: 100%;
@@ -43,17 +91,17 @@ body {
 
 /* Leaflet popup dark theme (FT contacts map) */
 .leaflet-popup-content-wrapper {
-  background: #161b22;
-  border: 1px solid #30363d;
-  color: #c9d1d9;
+  background: var(--color-ui-card);
+  border: 1px solid var(--color-ui-line2);
+  color: var(--color-ui-t1);
   border-radius: 6px;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.6);
 }
 .leaflet-popup-tip {
-  background: #161b22;
+  background: var(--color-ui-card);
 }
 .leaflet-popup-close-button {
-  color: #8b949e !important;
+  color: var(--color-ui-t2) !important;
 }
 .leaflet-popup-content {
   margin: 8px 10px;
@@ -62,25 +110,25 @@ body {
   display: none !important;
 }
 .leaflet-control-attribution {
-  background: rgba(13, 17, 23, 0.7) !important;
-  color: #484f58 !important;
+  background: rgb(10 13 20 / 0.7) !important;
+  color: var(--color-ui-t3) !important;
   font-size: 9px !important;
 }
 .leaflet-control-attribution a {
-  color: #8b949e !important;
+  color: var(--color-ui-t2) !important;
 }
 .leaflet-control-zoom {
-  border: 1px solid #30363d !important;
+  border: 1px solid var(--color-ui-line2) !important;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5) !important;
 }
 .leaflet-control-zoom a {
-  background: #161b22 !important;
-  color: #c9d1d9 !important;
-  border-color: #30363d !important;
+  background: var(--color-ui-card) !important;
+  color: var(--color-ui-t1) !important;
+  border-color: var(--color-ui-line2) !important;
 }
 .leaflet-control-zoom a:hover {
-  background: #21262d !important;
-  color: #58a6ff !important;
+  background: var(--color-ui-raise) !important;
+  color: var(--color-ui-acc) !important;
 }
 
 @keyframes ft-marker-new-pulse {

@@ -51,7 +51,7 @@ export function createFpsBadge(label?: string): { counter: FpsCounter; Badge: ()
   const Badge = () => (
     <Show when={debugMode()}>
       <span
-        class="pointer-events-none absolute top-1 right-1 z-20 rounded bg-black/55 px-1.5 py-0.5 font-mono text-[9px] leading-none text-[#8b949e]"
+        class="pointer-events-none absolute top-1 right-1 z-20 rounded bg-black/55 px-1.5 py-0.5 font-mono text-[9px] leading-none text-ui-t2"
         title={`${label ? label + ' — ' : ''}render rate (debug mode)`}
       >
         {fps()} fps

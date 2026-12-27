@@ -1070,13 +1070,13 @@ export default function GLSpectrogram(props: Props): JSX.Element {
         width={640}
         height={props.height}
         style={{ height: `${props.height}px` }}
-        class="block w-full rounded border border-[#30363d] bg-[#0d1117] select-none"
+        class="block w-full rounded border border-ui-line2 bg-ui-page select-none"
       />
       {labels().map((lb, i) => (
         <span
           ref={(el) => (labelEls[i] = el)}
-          class="pointer-events-none absolute font-mono text-[9px] text-[#8b949e] select-none"
-          style={{ display: 'none', transform: 'translateX(-50%)', 'text-shadow': '0 0 4px #0d1117, 0 0 4px #0d1117' }}
+          class="pointer-events-none absolute font-mono text-[9px] text-ui-t2 select-none"
+          style={{ display: 'none', transform: 'translateX(-50%)', 'text-shadow': '0 0 4px #0a0d14, 0 0 4px #0a0d14' }}
         >
           {lb.text}
         </span>
@@ -1103,17 +1103,17 @@ export default function GLSpectrogram(props: Props): JSX.Element {
           width: '2px',
           transform: 'translateX(-50%)',
           // Red — stands out against the waterfall's dark-blue quiet floor.
-          background: 'rgba(248,81,73,0.8)',
-          'box-shadow': '0 0 4px rgba(248,81,73,0.5)',
+          background: 'rgba(239,68,68,0.8)',
+          'box-shadow': '0 0 4px rgba(239,68,68,0.5)',
         }}
       />
       {props.view === 'terrain' && (
-        <div class="pointer-events-none absolute right-2 bottom-1.5 font-mono text-[9px] text-[#484f58] select-none">
+        <div class="pointer-events-none absolute right-2 bottom-1.5 font-mono text-[9px] text-ui-t3 select-none">
           drag rotate · shift+drag pan · scroll zoom · dblclick reset
         </div>
       )}
       {failed() && (
-        <div class="absolute inset-0 flex items-center justify-center font-mono text-xs text-[#f85149]">
+        <div class="absolute inset-0 flex items-center justify-center font-mono text-xs text-ui-bad">
           WebGL unavailable — using CPU fallback
         </div>
       )}

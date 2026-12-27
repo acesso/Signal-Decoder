@@ -301,7 +301,7 @@ function drawGridLines(ctx: CanvasRenderingContext2D, w: number, pH: number, min
   for (const t of computeTicks(minF, maxF)) {
     if (!t.isMaj) continue
     const x = t.x * w
-    ctx.strokeStyle = `rgba(139,148,158,${alpha})`
+    ctx.strokeStyle = `rgba(163,173,191,${alpha})`
     ctx.lineWidth = 0.5
     ctx.beginPath()
     ctx.moveTo(x, 0)
@@ -321,7 +321,7 @@ function drawHorizontalGridLines(ctx: CanvasRenderingContext2D, w: number, h: nu
   if (alpha <= 0) return
   for (const frac of fracs) {
     const y = frac * h
-    ctx.strokeStyle = `rgba(139,148,158,${alpha})`
+    ctx.strokeStyle = `rgba(163,173,191,${alpha})`
     ctx.lineWidth = 0.5
     ctx.beginPath()
     ctx.moveTo(0, y)
@@ -352,13 +352,13 @@ function FreqRuler(props: { minHz: number; maxHz: number; vfoHz?: number }): JSX
           <div
             class={`w-px ${
               t.kind === 'maj'
-                ? 'h-2 bg-[#8b949e]'
+                ? 'h-2 bg-ui-t3'
                 : t.kind === 'mid'
-                  ? 'h-1.5 bg-[#6e7681]'
-                  : 'h-1 bg-[#57606a]'
+                  ? 'h-1.5 bg-ui-t3'
+                  : 'h-1 bg-ui-t3'
             }`}
           />
-          {t.label && <span class="font-mono text-[9px] text-[#8b949e] leading-tight">{t.label}</span>}
+          {t.label && <span class="font-mono text-[9px] text-ui-t2 leading-tight">{t.label}</span>}
         </div>
       ))}
     </div>
@@ -425,7 +425,7 @@ function AxisRuler(props: { ticks: DbTick[]; side: 'left' | 'right' }): JSX.Elem
           class={`absolute flex items-center gap-1 ${props.side === 'left' ? 'right-0 flex-row-reverse' : 'left-0'}`}
           style={{ top: `${t.y * 100}%`, transform: 'translateY(-50%)' }}
         >
-          <span class="font-mono text-[8px] text-[#8b949e]">{t.label}</span>
+          <span class="font-mono text-[8px] text-ui-t2">{t.label}</span>
         </div>
       ))}
     </div>
@@ -434,7 +434,7 @@ function AxisRuler(props: { ticks: DbTick[]; side: 'left' | 'right' }): JSX.Elem
 
 // TX marker color — red: clearly visible over the waterfall's dark-blue
 // quiet floor (a blue marker blended right into it).
-const TX_MARKER_COLOR = '#f85149'
+const TX_MARKER_COLOR = '#ef4444'
 
 function drawTxMarker(ctx: CanvasRenderingContext2D, w: number, h: number, txHz: number, minHz: number, maxHz: number) {
   const span = maxHz - minHz
@@ -507,7 +507,7 @@ function drawSqGrid(
       }
     }
   }
-  ctx.strokeStyle = 'rgba(48,54,61,.55)'
+  ctx.strokeStyle = 'rgba(69,78,96,.55)'
   ctx.lineWidth = 0.5
   ctx.setLineDash([])
   ctx.beginPath()
@@ -524,13 +524,13 @@ function drawSqGrid(
     const sY = pH * (1 - sqlF)
     ctx.lineWidth = 1.5
     ctx.setLineDash([4, 2])
-    ctx.strokeStyle = '#e3b341'
+    ctx.strokeStyle = '#eab308'
     ctx.beginPath()
     ctx.moveTo(0, sY)
     ctx.lineTo(cW, sY)
     ctx.stroke()
     ctx.setLineDash([])
-    ctx.fillStyle = '#e3b341'
+    ctx.fillStyle = '#eab308'
     ctx.beginPath()
     ctx.moveTo(0, sY - 5)
     ctx.lineTo(9, sY)
@@ -545,7 +545,7 @@ function drawSqGrid(
     ctx.fill()
     ctx.font = '9px monospace'
     ctx.textAlign = 'left'
-    ctx.fillStyle = '#e3b341'
+    ctx.fillStyle = '#eab308'
     ctx.fillText(`SQL ${sql}%`, 12, sY > 12 ? sY - 3 : sY + 12)
   }
 }
@@ -721,7 +721,7 @@ function SignalStrengthMeter(props: { dbfs: number | null }): JSX.Element {
           const lit = () => fraction() !== null && fraction()! >= (i + 1) / BAR_COUNT
           return (
             <div
-              class={`w-[3px] rounded-sm transition-colors ${lit() ? 'bg-[#2ea043]' : 'bg-[#30363d]'}`}
+              class={`w-[3px] rounded-sm transition-colors ${lit() ? 'bg-ui-good2' : 'bg-ui-hover'}`}
               style={{ height: `${((i + 1) / BAR_COUNT) * 100}%` }}
             />
           )
@@ -817,7 +817,7 @@ export default function SignalAnalysisPanel(props: Props): JSX.Element {
     // bandAlign 'above': centerHz is the BOTTOM of the demodulated window
     // (the mixer shifts it to audio 0), not its middle — see
     // AudioMarker.bandAlign for the bug that drawing it centred caused.
-    return [...base, { freq: props.passband.centerHz, color: '#58a6ff', label: 'Passband', bandwidthHz: props.passband.bandwidthHz, bandAlign: 'above' as const }]
+    return [...base, { freq: props.passband.centerHz, color: '#60a5fa', label: 'Passband', bandwidthHz: props.passband.bandwidthHz, bandAlign: 'above' as const }]
   })
   // The passband marker is the ONLY thing effectiveMarkers ever includes on
   // the raw tap (base is forced empty there — see effectiveMarkers' own
@@ -1155,7 +1155,7 @@ export default function SignalAnalysisPanel(props: Props): JSX.Element {
     // must stay transparent there or it would hide the trace underneath.
     ctx.clearRect(0, 0, canvas.width, CANVAS_H)
     if (!gpuTrace) {
-      ctx.fillStyle = '#0a0a0a'
+      ctx.fillStyle = '#07090f'
       ctx.fillRect(0, 0, canvas.width, CANVAS_H)
     }
     const src = source()
@@ -1207,7 +1207,7 @@ export default function SignalAnalysisPanel(props: Props): JSX.Element {
       glSpec.current?.pushFrame(vis)
     } else {
       ctx.globalAlpha = traceAlpha
-      ctx.strokeStyle = '#2ea043'
+      ctx.strokeStyle = '#16a34a'
       ctx.lineWidth = 1.5
       ctx.beginPath()
       const bw = canvas.width / Math.max(1, vis.length)
@@ -1229,13 +1229,13 @@ export default function SignalAnalysisPanel(props: Props): JSX.Element {
       const sy = PLOT_H * (1 - squelch / 100)
       ctx.lineWidth = 1
       ctx.setLineDash([4, 3])
-      ctx.strokeStyle = '#e3b341'
+      ctx.strokeStyle = '#eab308'
       ctx.beginPath()
       ctx.moveTo(0, sy)
       ctx.lineTo(canvas.width, sy)
       ctx.stroke()
       ctx.setLineDash([])
-      ctx.fillStyle = '#e3b341'
+      ctx.fillStyle = '#eab308'
       ctx.font = '9px monospace'
       ctx.textAlign = 'left'
       ctx.fillText(`SQL ${squelch}%`, 12, sy > 12 ? sy - 3 : sy + 12)
@@ -1397,7 +1397,7 @@ export default function SignalAnalysisPanel(props: Props): JSX.Element {
               onMouseDown={(e) => startGripDrag(i, p.host(), e)}
             >
               <svg width="18" height="15" viewBox="0 0 18 15">
-                <path d="M1 1 L17 1 L9 14 Z" fill={m.color} stroke="rgba(13,17,23,0.7)" stroke-width="1.5" />
+                <path d="M1 1 L17 1 L9 14 Z" fill={m.color} stroke="rgba(10,13,20,0.7)" stroke-width="1.5" />
               </svg>
             </div>
           )
@@ -1407,7 +1407,7 @@ export default function SignalAnalysisPanel(props: Props): JSX.Element {
 
   return (
     <div
-      class={`flex flex-col rounded-lg border border-[#30363d] bg-[#161b22] p-3 sm:p-4${props.class ? ` ${props.class}` : ''}`}
+      class={`flex flex-col rounded-lg border border-ui-line2 bg-ui-card p-3 sm:p-4${props.class ? ` ${props.class}` : ''}`}
       style={props.style}
     >
       {/* Single left-aligned group rather than a justify-between row: the
@@ -1424,12 +1424,12 @@ export default function SignalAnalysisPanel(props: Props): JSX.Element {
             buried among Colors/Range/Contrast/Speed. Only shown when
             there's genuinely a choice — see hasBothTaps's own comment. */}
         {hasBothTaps() && (
-          <label class="flex items-center gap-1.5 text-xs text-[#8b949e]" title="Where in the I/Q processing pipeline this view taps the signal">
+          <label class="flex items-center gap-1.5 text-xs text-ui-t2" title="Where in the I/Q processing pipeline this view taps the signal">
             Signal source
             <select
               value={iqTap()}
               onChange={(e) => setIqTap(e.currentTarget.value as IQTapPoint)}
-              class="cursor-pointer rounded border border-[#30363d] bg-[#0d1117] px-1.5 py-0.5 text-[#c9d1d9] focus:border-[#2ea043] focus:outline-none"
+              class="cursor-pointer rounded border border-ui-line2 bg-ui-page px-1.5 py-0.5 text-ui-t1 focus:border-ui-good2 focus:outline-none"
             >
               <option value="raw">Raw I/Q (before demodulation)</option>
               <option value="processed">Decoded audio (after AGC/filters/NR)</option>
@@ -1443,7 +1443,7 @@ export default function SignalAnalysisPanel(props: Props): JSX.Element {
 
       <div class="shrink-0">
         {effectiveMarkers().length > 0 && (
-          <div class="mb-1.5 flex items-center gap-2 text-xs text-[#8b949e]">
+          <div class="mb-1.5 flex items-center gap-2 text-xs text-ui-t2">
             <span class="shrink-0">{props.markerFieldLabel ?? 'Center'}</span>
             {axisVfoHz() !== undefined ? (
               // Absolute dial+audio frequency, editable, in kHz down to Hz
@@ -1459,7 +1459,7 @@ export default function SignalAnalysisPanel(props: Props): JSX.Element {
                 parse={rawFreqParse}
                 onCommit={(khz) => applyCenterShift(Math.round(khz * 1000) - axisVfoHz()!)}
                 readOnly={!hasMarkerDrag()}
-                class={`w-28 rounded border border-[#30363d] bg-[#0d1117] px-2 py-0.5 font-mono text-xs text-[#c9d1d9] focus:border-[#2ea043] focus:outline-none ${!hasMarkerDrag() ? 'cursor-default opacity-60' : ''}`}
+                class={`w-28 rounded border border-ui-line2 bg-ui-page px-2 py-0.5 font-mono text-xs text-ui-t1 focus:border-ui-good2 focus:outline-none ${!hasMarkerDrag() ? 'cursor-default opacity-60' : ''}`}
               />
             ) : (
               <NumberField
@@ -1467,10 +1467,10 @@ export default function SignalAnalysisPanel(props: Props): JSX.Element {
                 parse={rawFreqParse}
                 onCommit={applyCenterShift}
                 readOnly={!hasMarkerDrag()}
-                class={`w-20 rounded border border-[#30363d] bg-[#0d1117] px-2 py-0.5 font-mono text-[#c9d1d9] focus:border-[#2ea043] focus:outline-none ${!hasMarkerDrag() ? 'cursor-default opacity-60' : ''}`}
+                class={`w-20 rounded border border-ui-line2 bg-ui-page px-2 py-0.5 font-mono text-ui-t1 focus:border-ui-good2 focus:outline-none ${!hasMarkerDrag() ? 'cursor-default opacity-60' : ''}`}
               />
             )}
-            <span class="shrink-0 text-[#484f58]">{props.vfoFrequency ? 'kHz' : 'Hz'}</span>
+            <span class="shrink-0 text-ui-t3">{props.vfoFrequency ? 'kHz' : 'Hz'}</span>
             {/* Bandwidth — separate from the generic marker-drag machinery
                 above (that only ever moves a marker's CENTER frequency,
                 for any AudioMarker including plain tone markers other
@@ -1491,12 +1491,12 @@ export default function SignalAnalysisPanel(props: Props): JSX.Element {
                   // type into.
                   parse={rawFreqParse}
                   onCommit={(hz) => props.onPassbandChange!({ centerHz: props.passband!.centerHz, bandwidthHz: Math.round(hz) })}
-                  class="w-16 rounded border border-[#30363d] bg-[#0d1117] px-2 py-0.5 font-mono text-[#c9d1d9] focus:border-[#2ea043] focus:outline-none"
+                  class="w-16 rounded border border-ui-line2 bg-ui-page px-2 py-0.5 font-mono text-ui-t1 focus:border-ui-good2 focus:outline-none"
                 />
-                <span class="shrink-0 text-[#484f58]">Hz</span>
+                <span class="shrink-0 text-ui-t3">Hz</span>
               </>
             )}
-            <span class="ml-auto text-[10px] text-[#484f58]">
+            <span class="ml-auto text-[10px] text-ui-t3">
               {effectiveMarkers().length} marker{effectiveMarkers().length !== 1 ? 's' : ''}
             </span>
           </div>
@@ -1522,8 +1522,8 @@ export default function SignalAnalysisPanel(props: Props): JSX.Element {
               ref={specEl}
               width={640}
               height={CANVAS_H}
-              class={`relative block w-full touch-manipulation rounded border border-[#30363d] ${
-                glSpecFailed() ? 'bg-[#0a0a0a]' : ''
+              class={`relative block w-full touch-manipulation rounded border border-ui-line2 ${
+                glSpecFailed() ? 'bg-ui-canvas' : ''
               } ${hasMarkerDrag() ? 'cursor-ew-resize' : props.onSquelchChange ? 'cursor-ns-resize' : 'cursor-crosshair'}`}
               onMouseDown={hasMarkerDrag() || props.onSquelchChange ? handleSpectrumMouseDown : undefined}
               onMouseMove={props.onSquelchChange ? handleSpectrumHover : undefined}
@@ -1546,7 +1546,7 @@ export default function SignalAnalysisPanel(props: Props): JSX.Element {
                 }}
               >
                 <svg width="15" height="18" viewBox="0 0 15 18">
-                  <path d="M14 1 L14 17 L1 9 Z" fill="#e3b341" stroke="rgba(13,17,23,0.7)" stroke-width="1.5" />
+                  <path d="M14 1 L14 17 L1 9 Z" fill="#eab308" stroke="rgba(10,13,20,0.7)" stroke-width="1.5" />
                 </svg>
               </div>
             )}
@@ -1562,7 +1562,7 @@ export default function SignalAnalysisPanel(props: Props): JSX.Element {
           {source() && <div class="w-9 shrink-0" />}
         </div>
 
-        <div class="mt-1 flex items-center gap-1.5 text-[10px] text-[#8b949e]">
+        <div class="mt-1 flex items-center gap-1.5 text-[10px] text-ui-t2">
           <span class="shrink-0">View</span>
           {/* NumberField, not a raw <input type=number> — that native
               version clamped on every keystroke (same "can't type a new
@@ -1576,16 +1576,16 @@ export default function SignalAnalysisPanel(props: Props): JSX.Element {
             value={displayMinHz()}
             parse={rawFreqParse}
             onCommit={setDisplayMinHz}
-            class="w-16 rounded border border-[#30363d] bg-[#0d1117] px-1.5 py-0.5 font-mono text-[#c9d1d9] focus:border-[#2ea043] focus:outline-none"
+            class="w-16 rounded border border-ui-line2 bg-ui-page px-1.5 py-0.5 font-mono text-ui-t1 focus:border-ui-good2 focus:outline-none"
           />
-          <span class="shrink-0 text-[#484f58]">–</span>
+          <span class="shrink-0 text-ui-t3">–</span>
           <NumberField
             value={displayMaxHz()}
             parse={rawFreqParse}
             onCommit={setDisplayMaxHz}
-            class="w-16 rounded border border-[#30363d] bg-[#0d1117] px-1.5 py-0.5 font-mono text-[#c9d1d9] focus:border-[#2ea043] focus:outline-none"
+            class="w-16 rounded border border-ui-line2 bg-ui-page px-1.5 py-0.5 font-mono text-ui-t1 focus:border-ui-good2 focus:outline-none"
           />
-          <span class="shrink-0 text-[#484f58]">Hz</span>
+          <span class="shrink-0 text-ui-t3">Hz</span>
           {/* <Key>-style keying by value: <For> compares items by identity,
               and these are freshly built objects, so it would recreate every
               button whenever the array recomputed. <Index> keys by position
@@ -1601,8 +1601,8 @@ export default function SignalAnalysisPanel(props: Props): JSX.Element {
                 }}
                 class={`shrink-0 rounded border px-2 py-1 text-[9px] transition-colors ${
                   displayMinHz() === preset().lo && displayMaxHz() === preset().hi
-                    ? 'border-[#2ea043]/50 bg-[#238636]/20 text-[#2ea043]'
-                    : 'border-[#30363d] text-[#484f58] hover:border-[#8b949e]/40 hover:text-[#8b949e]'
+                    ? 'border-ui-good2/50 bg-ui-good3/20 text-ui-good2'
+                    : 'border-ui-line2 text-ui-t3 hover:border-ui-t3/40 hover:text-ui-t2'
                 }`}
               >
                 {preset().label}
@@ -1614,7 +1614,7 @@ export default function SignalAnalysisPanel(props: Props): JSX.Element {
         {(props.onSquelchChange || !props.isRecording) && (
           <div class="mt-0.5 flex items-center justify-between">
             {props.onSquelchChange ? (
-              <div class="flex items-center gap-2 text-xs text-[#8b949e]">
+              <div class="flex items-center gap-2 text-xs text-ui-t2">
                 <span class="shrink-0">Squelch</span>
                 <input
                   type="range"
@@ -1623,19 +1623,19 @@ export default function SignalAnalysisPanel(props: Props): JSX.Element {
                   step={1}
                   value={props.squelch ?? 0}
                   onInput={(e) => props.onSquelchChange!(parseInt(e.currentTarget.value))}
-                  class="w-24 accent-[#e3b341]"
+                  class="w-24 accent-ui-warn"
                 />
-                <span class="w-8 shrink-0 text-right font-mono text-[#e3b341]">{props.squelch ?? 0}%</span>
+                <span class="w-8 shrink-0 text-right font-mono text-ui-warn">{props.squelch ?? 0}%</span>
               </div>
             ) : (
-              <p class="text-[10px] text-[#484f58]">Start decoding to see spectrum</p>
+              <p class="text-[10px] text-ui-t3">Start decoding to see spectrum</p>
             )}
           </div>
         )}
       </div>
 
       <div class="mt-3 flex min-h-0 flex-1 flex-col gap-2">
-        <h3 class="shrink-0 text-xs font-medium text-[#8b949e]">Spectrogram</h3>
+        <h3 class="shrink-0 text-xs font-medium text-ui-t2">Spectrogram</h3>
         <div class="flex min-h-0 flex-1 items-stretch gap-1">
           <div ref={sgContainerEl} class="relative min-h-[100px] min-w-0 flex-1">
             {glFailed() ? (
@@ -1646,7 +1646,7 @@ export default function SignalAnalysisPanel(props: Props): JSX.Element {
                   width={640}
                   height={sgH()}
                   style={{ height: `${sgH()}px` }}
-                  class="block w-full rounded border border-[#30363d] bg-[#0d1117]"
+                  class="block w-full rounded border border-ui-line2 bg-ui-page"
                 />
                 <canvas
                   ref={sgOverlayEl}
@@ -1710,13 +1710,13 @@ export default function SignalAnalysisPanel(props: Props): JSX.Element {
             <div class="w-9 shrink-0" />
           </div>
         )}
-        <div class="flex flex-wrap items-center gap-3 text-xs text-[#8b949e]">
+        <div class="flex flex-wrap items-center gap-3 text-xs text-ui-t2">
           <label class="flex items-center gap-1.5">
             View
             <select
               value={sgView()}
               onChange={(e) => setSgView(e.currentTarget.value as SpectrogramView)}
-              class="cursor-pointer rounded border border-[#30363d] bg-[#0d1117] px-1.5 py-0.5 text-[#c9d1d9] focus:border-[#2ea043] focus:outline-none"
+              class="cursor-pointer rounded border border-ui-line2 bg-ui-page px-1.5 py-0.5 text-ui-t1 focus:border-ui-good2 focus:outline-none"
             >
               <option value="terrain">3D Terrain</option>
               <option value="waterfall">2D Waterfall</option>
@@ -1727,7 +1727,7 @@ export default function SignalAnalysisPanel(props: Props): JSX.Element {
             <select
               value={colormap()}
               onChange={(e) => setColormap(e.currentTarget.value as ColormapName)}
-              class="cursor-pointer rounded border border-[#30363d] bg-[#0d1117] px-1.5 py-0.5 text-[#c9d1d9] focus:border-[#2ea043] focus:outline-none"
+              class="cursor-pointer rounded border border-ui-line2 bg-ui-page px-1.5 py-0.5 text-ui-t1 focus:border-ui-good2 focus:outline-none"
             >
               {COLORMAPS.map((name) => (
                 <option value={name}>{COLORMAP_LABEL[name]}</option>
@@ -1744,7 +1744,7 @@ export default function SignalAnalysisPanel(props: Props): JSX.Element {
                 step={0.05}
                 value={bandAlpha()}
                 onInput={(e) => setBandAlpha(parseFloat(e.currentTarget.value))}
-                class="w-14 accent-[#2ea043]"
+                class="w-14 accent-ui-good2"
               />
             </label>
           )}
@@ -1757,7 +1757,7 @@ export default function SignalAnalysisPanel(props: Props): JSX.Element {
               step={0.1}
               value={sgGamma()}
               onInput={(e) => setSgGamma(parseFloat(e.currentTarget.value))}
-              class="w-14 accent-[#2ea043]"
+              class="w-14 accent-ui-good2"
             />
           </label>
           <label class="flex items-center gap-1.5" title="Horizontal grid line contrast (dB lines on the spectrum graph, time lines on the waterfall) — shared across both plots.">
@@ -1769,7 +1769,7 @@ export default function SignalAnalysisPanel(props: Props): JSX.Element {
               step={0.05}
               value={gridHAlpha()}
               onInput={(e) => setGridHAlpha(parseFloat(e.currentTarget.value))}
-              class="w-14 accent-[#2ea043]"
+              class="w-14 accent-ui-good2"
             />
           </label>
           <label class="flex items-center gap-1.5" title="Vertical/frequency grid line contrast — shared across both plots.">
@@ -1781,7 +1781,7 @@ export default function SignalAnalysisPanel(props: Props): JSX.Element {
               step={0.05}
               value={gridVAlpha()}
               onInput={(e) => setGridVAlpha(parseFloat(e.currentTarget.value))}
-              class="w-14 accent-[#2ea043]"
+              class="w-14 accent-ui-good2"
             />
           </label>
           {sgView() === 'waterfall' || glFailed() ? (
@@ -1790,7 +1790,7 @@ export default function SignalAnalysisPanel(props: Props): JSX.Element {
               <select
                 value={sg2dSpeed()}
                 onChange={(e) => setSg2dSpeed(parseInt(e.currentTarget.value))}
-                class="cursor-pointer rounded border border-[#30363d] bg-[#0d1117] px-1.5 py-0.5 text-[#c9d1d9] focus:border-[#2ea043] focus:outline-none"
+                class="cursor-pointer rounded border border-ui-line2 bg-ui-page px-1.5 py-0.5 text-ui-t1 focus:border-ui-good2 focus:outline-none"
               >
                 <option value={16}>Fast</option>
                 <option value={50}>Normal</option>
@@ -1805,7 +1805,7 @@ export default function SignalAnalysisPanel(props: Props): JSX.Element {
                 <select
                   value={sg3dSpeed()}
                   onChange={(e) => setSg3dSpeed(parseInt(e.currentTarget.value))}
-                  class="cursor-pointer rounded border border-[#30363d] bg-[#0d1117] px-1.5 py-0.5 text-[#c9d1d9] focus:border-[#2ea043] focus:outline-none"
+                  class="cursor-pointer rounded border border-ui-line2 bg-ui-page px-1.5 py-0.5 text-ui-t1 focus:border-ui-good2 focus:outline-none"
                 >
                   <option value={80}>Normal</option>
                   <option value={200}>Slow</option>
@@ -1822,7 +1822,7 @@ export default function SignalAnalysisPanel(props: Props): JSX.Element {
                   step={0.05}
                   value={sg3dSmooth()}
                   onInput={(e) => setSg3dSmooth(parseFloat(e.currentTarget.value))}
-                  class="w-14 accent-[#2ea043]"
+                  class="w-14 accent-ui-good2"
                 />
               </label>
             </>

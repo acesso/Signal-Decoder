@@ -166,6 +166,6 @@ export function colorAt(call: string, place: Place | null, dark = true): string 
 /** A call's colour: from its grid if known, else its call area or country (muted). */
 export function callColor(call: string, grid?: string | null, dark = true): string {
   const key = (call || '').trim().toUpperCase();
-  if (!key) return '#8b949e';
+  if (!key) return '#a3adbf';
   return colorAt(key, placeOf(key, grid), dark);
 }

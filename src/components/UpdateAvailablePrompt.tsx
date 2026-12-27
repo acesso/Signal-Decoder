@@ -17,17 +17,17 @@ export default function UpdateAvailablePrompt(): JSX.Element {
 
   return (
     <Show when={needsRefresh()}>
-      <div class="fixed bottom-4 right-4 z-50 flex items-center gap-3 rounded-lg border border-[#30363d] bg-[#161b22] px-4 py-3 shadow-lg font-mono text-sm">
-        <span class="text-[#c9d1d9]">Update available</span>
+      <div class="fixed bottom-4 right-4 z-50 flex items-center gap-3 rounded-lg border border-ui-line2 bg-ui-card px-4 py-3 shadow-lg font-mono text-sm">
+        <span class="text-ui-t1">Update available</span>
         <button
           onClick={() => updateSW(true)}
-          class="px-2 py-1 rounded bg-[#238636] hover:bg-[#2ea043] text-white text-xs font-semibold transition-colors"
+          class="px-2 py-1 rounded bg-ui-good3 hover:bg-ui-good2 text-white text-xs font-semibold transition-colors"
         >
           Reload
         </button>
         <button
           onClick={() => setNeedsRefresh(false)}
-          class="text-[#8b949e] hover:text-[#c9d1d9] text-xs"
+          class="text-ui-t2 hover:text-ui-t1 text-xs"
           aria-label="Dismiss"
         >
           ✕

@@ -115,7 +115,7 @@ export default function SettingsPanel(props: SettingsPanelProps): JSX.Element {
         aria-label="settings"
         onClick={() => setIsOpen(true)}
         disabled={props.disabled ?? false}
-        class="fixed bottom-6 right-6 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-[#238636] text-white shadow-lg transition-colors hover:bg-[#2ea043] disabled:cursor-not-allowed disabled:bg-[#161b22] disabled:opacity-50"
+        class="fixed bottom-6 right-6 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-ui-good3 text-white shadow-lg transition-colors hover:bg-ui-good2 disabled:cursor-not-allowed disabled:bg-ui-card disabled:opacity-50"
       >
         <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" viewBox="0 0 20 20" fill="currentColor">
           <path
@@ -131,13 +131,13 @@ export default function SettingsPanel(props: SettingsPanelProps): JSX.Element {
         <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" onClick={() => setIsOpen(false)}>
           {/* Modal content */}
           <div
-            class="w-full max-w-lg rounded-lg border border-[#30363d] bg-[#161b22] shadow-2xl"
+            class="w-full max-w-lg rounded-lg border border-ui-line2 bg-ui-card shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Header */}
-            <div class="flex items-center justify-between border-b border-[#30363d] p-4 sm:p-6">
-              <h2 class="text-xl font-semibold text-[#c9d1d9] sm:text-2xl">Settings</h2>
-              <button onClick={() => setIsOpen(false)} class="text-[#8b949e] transition-colors hover:text-[#c9d1d9]" aria-label="Close">
+            <div class="flex items-center justify-between border-b border-ui-line2 p-4 sm:p-6">
+              <h2 class="text-xl font-semibold text-ui-t1 sm:text-2xl">Settings</h2>
+              <button onClick={() => setIsOpen(false)} class="text-ui-t2 transition-colors hover:text-ui-t1" aria-label="Close">
                 <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width={2}>
                   <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
                 </svg>
@@ -147,7 +147,7 @@ export default function SettingsPanel(props: SettingsPanelProps): JSX.Element {
             {/* Body - scrollable */}
             <div class="max-h-[60vh] space-y-4 overflow-y-auto p-4 sm:p-6">
               <div>
-                <h3 class="mb-3 text-sm font-semibold tracking-wide text-[#8b949e] uppercase">SSTV Mode</h3>
+                <h3 class="mb-3 text-sm font-semibold tracking-wide text-ui-t2 uppercase">SSTV Mode</h3>
                 <div class="space-y-2">
                   <For each={MODES}>
                     {(mode) => (
@@ -158,19 +158,19 @@ export default function SettingsPanel(props: SettingsPanelProps): JSX.Element {
                         }}
                         class={`w-full rounded-lg border-2 p-4 text-left transition-all ${
                           props.currentMode === mode.id
-                            ? 'border-[#238636] bg-[#238636]/10'
-                            : 'border-[#30363d] bg-[#0d1117] hover:border-[#8b949e]'
+                            ? 'border-ui-good3 bg-ui-good3/10'
+                            : 'border-ui-line2 bg-ui-page hover:border-ui-t3'
                         }`}
                       >
                         <div class="flex items-start justify-between">
                           <div>
-                            <div class="mb-1 font-semibold text-[#c9d1d9]">{mode.name}</div>
-                            <div class="text-sm text-[#8b949e]">{mode.description}</div>
+                            <div class="mb-1 font-semibold text-ui-t1">{mode.name}</div>
+                            <div class="text-sm text-ui-t2">{mode.description}</div>
                           </div>
                           <Show when={props.currentMode === mode.id}>
                             <svg
                               xmlns="http://www.w3.org/2000/svg"
-                              class="mt-0.5 h-5 w-5 flex-shrink-0 text-[#238636]"
+                              class="mt-0.5 h-5 w-5 flex-shrink-0 text-ui-good3"
                               viewBox="0 0 20 20"
                               fill="currentColor"
                             >
@@ -189,11 +189,11 @@ export default function SettingsPanel(props: SettingsPanelProps): JSX.Element {
               </div>
 
               {/* Info box */}
-              <div class="rounded-lg border border-[#30363d] bg-[#0d1117] p-4">
+              <div class="rounded-lg border border-ui-line2 bg-ui-page p-4">
                 <div class="flex gap-3">
                   <svg
                     xmlns="http://www.w3.org/2000/svg"
-                    class="mt-0.5 h-5 w-5 flex-shrink-0 text-[#58a6ff]"
+                    class="mt-0.5 h-5 w-5 flex-shrink-0 text-ui-acc"
                     viewBox="0 0 20 20"
                     fill="currentColor"
                   >
@@ -203,9 +203,9 @@ export default function SettingsPanel(props: SettingsPanelProps): JSX.Element {
                       clip-rule="evenodd"
                     />
                   </svg>
-                  <div class="text-sm text-[#8b949e]">
+                  <div class="text-sm text-ui-t2">
                     <p>
-                      <strong class="text-[#c9d1d9]">Note:</strong> Changing modes will reset the current decoding session. Make sure to
+                      <strong class="text-ui-t1">Note:</strong> Changing modes will reset the current decoding session. Make sure to
                       save your image before switching.
                     </p>
                   </div>
@@ -214,10 +214,10 @@ export default function SettingsPanel(props: SettingsPanelProps): JSX.Element {
             </div>
 
             {/* Footer */}
-            <div class="flex justify-end border-t border-[#30363d] p-4 sm:p-6">
+            <div class="flex justify-end border-t border-ui-line2 p-4 sm:p-6">
               <button
                 onClick={() => setIsOpen(false)}
-                class="rounded-md bg-[#238636] px-4 py-2 font-semibold text-white transition-colors hover:bg-[#2ea043]"
+                class="rounded-md bg-ui-good3 px-4 py-2 font-semibold text-white transition-colors hover:bg-ui-good2"
               >
                 Close
               </button>

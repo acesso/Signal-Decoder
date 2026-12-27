@@ -23,6 +23,10 @@ them into a version section when cutting a release.
 - Bridge `/ft8` globe: a new Streets style uses the flat map's own
   OpenStreetMap tiles, darkened the same way, so its detail builds up as you
   zoom just as on the flat map. It replaces the dark gray map.
+- Web app: the bridge's look, first step (`doc/plans/web-app-ui/PLAN.md`,
+  phase 1): its dark surfaces, lines and text inks as Tailwind colours
+  (`bg-ui-card`, `text-ui-t2`…) in every mode, and its fonts, Inter and
+  JetBrains Mono, served by the app (offline too).
 - Bridge pages: callsign colours come from the station's place, so stations
   close together get similar colours (the atlas in
   `doc/plans/callsign-colour/PLAN.md`), the same on `/ft8`, `/band` and the

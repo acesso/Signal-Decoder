@@ -196,7 +196,7 @@ export default function RTTYTransmitPanel(props: Props): JSX.Element {
   onCleanup(() => tx.destroy())
 
   const inputCls =
-    'bg-[#0d1117] border border-[#30363d] rounded px-1.5 py-1 text-[#c9d1d9] text-xs font-mono focus:outline-none focus:border-[#2ea043] transition-colors w-full'
+    'bg-ui-page border border-ui-line2 rounded px-1.5 py-1 text-ui-t1 text-xs font-mono focus:outline-none focus:border-ui-good2 transition-colors w-full'
 
   return (
     <div class="space-y-3">
@@ -205,12 +205,12 @@ export default function RTTYTransmitPanel(props: Props): JSX.Element {
           computer's speakers instead of the radio. */}
       <Show when={bridgeReady()}>
         <div class="flex flex-wrap items-center gap-2">
-          <span class="text-[10px] text-[#8b949e]">Output</span>
-          <div class="flex rounded border border-[#30363d] overflow-hidden">
+          <span class="text-[10px] text-ui-t2">Output</span>
+          <div class="flex rounded border border-ui-line2 overflow-hidden">
             <button
               onClick={() => tx.setAudioSink('speaker')}
               class={`px-2.5 py-1 text-xs transition-colors ${
-                !onBridge() ? 'bg-[#238636] text-white' : 'bg-[#0d1117] text-[#8b949e] hover:text-[#c9d1d9]'
+                !onBridge() ? 'bg-ui-good3 text-white' : 'bg-ui-page text-ui-t2 hover:text-ui-t1'
               }`}
             >
               Local sound card (live)
@@ -218,14 +218,14 @@ export default function RTTYTransmitPanel(props: Props): JSX.Element {
             <button
               onClick={() => tx.setAudioSink('bridge')}
               class={`px-2.5 py-1 text-xs transition-colors ${
-                onBridge() ? 'bg-[#238636] text-white' : 'bg-[#0d1117] text-[#8b949e] hover:text-[#c9d1d9]'
+                onBridge() ? 'bg-ui-good3 text-white' : 'bg-ui-page text-ui-t2 hover:text-ui-t1'
               }`}
             >
               Bridge (slotted)
             </button>
           </div>
           <Show when={onBridge()}>
-            <span class="text-[10px] text-[#484f58]">
+            <span class="text-[10px] text-ui-t3">
               Type a message, stage it to a slot, then send it when you're ready.
             </span>
           </Show>
@@ -235,7 +235,7 @@ export default function RTTYTransmitPanel(props: Props): JSX.Element {
       {/* Config grid — independent from the decoder, seeded from it on mount */}
       <div class="grid grid-cols-2 gap-x-3 gap-y-2 sm:grid-cols-4">
         <label class="flex flex-col gap-0.5">
-          <span class="text-[10px] text-[#8b949e]">Carrier Shift (Hz)</span>
+          <span class="text-[10px] text-ui-t2">Carrier Shift (Hz)</span>
           <select
             value={config().carrierShift}
             onChange={(e) => patchConfig({ carrierShift: parseFloat(e.currentTarget.value) })}
@@ -245,11 +245,11 @@ export default function RTTYTransmitPanel(props: Props): JSX.Element {
           </select>
         </label>
         <label class="flex flex-col gap-0.5">
-          <span class="text-[10px] text-[#8b949e]">Center Freq (Hz)</span>
+          <span class="text-[10px] text-ui-t2">Center Freq (Hz)</span>
           <NumberField value={config().centerFreq} min={0} max={3000} onCommit={(n) => patchConfig({ centerFreq: n })} class={inputCls} />
         </label>
         <label class="flex flex-col gap-0.5">
-          <span class="text-[10px] text-[#8b949e]">Baud Rate</span>
+          <span class="text-[10px] text-ui-t2">Baud Rate</span>
           <select
             value={config().baudRate}
             onChange={(e) => patchConfig({ baudRate: parseFloat(e.currentTarget.value) })}
@@ -259,7 +259,7 @@ export default function RTTYTransmitPanel(props: Props): JSX.Element {
           </select>
         </label>
         <label class="flex flex-col gap-0.5">
-          <span class="text-[10px] text-[#8b949e]">Bits/Char</span>
+          <span class="text-[10px] text-ui-t2">Bits/Char</span>
           <select
             value={config().bitsPerChar}
             onChange={(e) => patchConfig({ bitsPerChar: parseInt(e.currentTarget.value, 10) })}
@@ -271,7 +271,7 @@ export default function RTTYTransmitPanel(props: Props): JSX.Element {
           </select>
         </label>
         <label class="flex flex-col gap-0.5">
-          <span class="text-[10px] text-[#8b949e]">Parity</span>
+          <span class="text-[10px] text-ui-t2">Parity</span>
           <select
             value={config().parity}
             onChange={(e) => patchConfig({ parity: e.currentTarget.value as RTTYConfig['parity'] })}
@@ -285,7 +285,7 @@ export default function RTTYTransmitPanel(props: Props): JSX.Element {
           </select>
         </label>
         <label class="flex flex-col gap-0.5">
-          <span class="text-[10px] text-[#8b949e]">Stop Bits</span>
+          <span class="text-[10px] text-ui-t2">Stop Bits</span>
           <select
             value={config().stopBits}
             onChange={(e) => patchConfig({ stopBits: parseFloat(e.currentTarget.value) })}
@@ -297,13 +297,13 @@ export default function RTTYTransmitPanel(props: Props): JSX.Element {
           </select>
         </label>
         <div class="flex flex-col gap-0.5">
-          <span class="text-[10px] text-[#8b949e]">Sideband</span>
+          <span class="text-[10px] text-ui-t2">Sideband</span>
           <button
             onClick={() => patchConfig({ reverseShift: !config().reverseShift })}
             class={`rounded border px-2 py-1 text-xs transition-colors ${
               config().reverseShift
-                ? 'border-[#f0883e]/50 bg-[#f0883e]/10 text-[#f0883e]'
-                : 'border-[#30363d] bg-[#0d1117] text-[#8b949e] hover:border-[#58a6ff]/40 hover:text-[#58a6ff]'
+                ? 'border-ui-hot/50 bg-ui-hot/10 text-ui-hot'
+                : 'border-ui-line2 bg-ui-page text-ui-t2 hover:border-ui-acc/40 hover:text-ui-acc'
             }`}
           >
             {config().reverseShift ? 'LSB' : 'USB'}
@@ -314,16 +314,16 @@ export default function RTTYTransmitPanel(props: Props): JSX.Element {
       {/* Message composer */}
       <div class="space-y-1.5">
         <div class="flex items-center justify-between">
-          <span class="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-wide text-[#8b949e]">
+          <span class="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-wide text-ui-t2">
             Message
             <Show when={estimatedSeconds() > 0}>
-              <span class="font-mono font-normal normal-case text-[#8b949e]" title="Estimated transmit time at the current baud rate/framing">
+              <span class="font-mono font-normal normal-case text-ui-t2" title="Estimated transmit time at the current baud rate/framing">
                 ~{fmtDuration(estimatedSeconds())} TX
               </span>
             </Show>
           </span>
           <label
-            class="flex items-center gap-1.5 text-[10px] text-[#8b949e]"
+            class="flex items-center gap-1.5 text-[10px] text-ui-t2"
             title={liveAvailable()
               ? 'Live: each character transmits as you type it. Off: type a full message, then press Send.'
               : 'Live keying is unavailable over the bridge: a slot holds a complete message, uploaded before playback starts. Switch output to Local speaker to key live.'}
@@ -335,7 +335,7 @@ export default function RTTYTransmitPanel(props: Props): JSX.Element {
               disabled={!liveAvailable()}
               onClick={() => setLive(!live())}
               class={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full border transition-colors focus:outline-none disabled:cursor-not-allowed disabled:opacity-40 ${
-                live() && liveAvailable() ? 'border-[#2ea043] bg-[#238636]' : 'border-[#30363d] bg-[#21262d]'
+                live() && liveAvailable() ? 'border-ui-good2 bg-ui-good3' : 'border-ui-line2 bg-ui-raise'
               }`}
             >
               <span class={`inline-block h-3 w-3 transform rounded-full bg-white shadow-sm transition-transform ${live() && liveAvailable() ? 'translate-x-3' : 'translate-x-0.5'}`} />
@@ -343,7 +343,7 @@ export default function RTTYTransmitPanel(props: Props): JSX.Element {
           </label>
         </div>
         <Show when={!liveAvailable()}>
-          <p class="text-[10px] text-[#8b949e]">
+          <p class="text-[10px] text-ui-t2">
             Live keying is unavailable over the bridge — a slot holds a complete message, uploaded before playback
             begins. Switch output to Local speaker to key live.
           </p>
@@ -352,16 +352,16 @@ export default function RTTYTransmitPanel(props: Props): JSX.Element {
           value={message()}
           onInput={(e) => handleLiveInput(e.currentTarget.value)}
           placeholder={live() ? 'Type — characters transmit as you type…' : 'Type your message, then press Send…'}
-          class="min-h-[70px] w-full resize-none rounded border border-[#30363d] bg-[#0d1117] p-2 font-mono text-sm text-[#c9d1d9] placeholder:text-[#30363d] focus:outline-none focus:border-[#2ea043]"
+          class="min-h-[70px] w-full resize-none rounded border border-ui-line2 bg-ui-page p-2 font-mono text-sm text-ui-t1 placeholder:text-ui-t4 focus:outline-none focus:border-ui-good2"
         />
         <Show when={slotTooLong()}>
-          <p class="text-[10px] text-[#e3b341]">
+          <p class="text-[10px] text-ui-warn">
             ~{(stagedBytes() / (1024 * 1024)).toFixed(1)} MB in one slot — the bridge has 8 MB of PSRAM across all
             four, so a message this long leaves little room to stage others.
           </p>
         </Show>
         <Show when={tx.state().droppedChars.length > 0}>
-          <p class="text-[10px] text-[#e3b341]">
+          <p class="text-[10px] text-ui-warn">
             Dropped (no {config().bitsPerChar === 5 ? 'Baudot' : 'ASCII'} representation): {tx.state().droppedChars.join(' ')}
           </p>
         </Show>
@@ -380,7 +380,7 @@ export default function RTTYTransmitPanel(props: Props): JSX.Element {
               fallback={
                 <button
                   onClick={() => tx.stop()}
-                  class="rounded-md bg-[#da3633] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#f85149]"
+                  class="rounded-md bg-ui-bad2 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-ui-bad"
                 >
                   Stop
                 </button>
@@ -390,7 +390,7 @@ export default function RTTYTransmitPanel(props: Props): JSX.Element {
                 <button
                   onClick={handleStage}
                   disabled={!message().trim() || staging() || slotsFull()}
-                  class="rounded-md bg-[#1f6feb] px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#388bfd] disabled:cursor-not-allowed disabled:opacity-40"
+                  class="rounded-md bg-ui-acc3 px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-ui-acc2 disabled:cursor-not-allowed disabled:opacity-40"
                   title={slotsFull()
                     ? 'All bridge slots are full — clear one first'
                     : 'Encode this message and upload it to a free bridge slot. It does not transmit yet.'}
@@ -398,7 +398,7 @@ export default function RTTYTransmitPanel(props: Props): JSX.Element {
                   {staging() ? 'Staging…' : 'Stage to bridge'}
                 </button>
                 <Show when={estimatedSeconds() > 0}>
-                  <span class="font-mono text-[10px] text-[#8b949e]">~{fmtDuration(estimatedSeconds())}</span>
+                  <span class="font-mono text-[10px] text-ui-t2">~{fmtDuration(estimatedSeconds())}</span>
                 </Show>
               </div>
             </Show>
@@ -407,10 +407,10 @@ export default function RTTYTransmitPanel(props: Props): JSX.Element {
         <Show
           when={!live()}
           fallback={
-            <Show when={isPlaying()} fallback={<span class="text-xs text-[#8b949e]">Live mode — start typing to transmit</span>}>
+            <Show when={isPlaying()} fallback={<span class="text-xs text-ui-t2">Live mode — start typing to transmit</span>}>
               <button
                 onClick={() => tx.stopLive()}
-                class="rounded-md bg-[#da3633] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#f85149]"
+                class="rounded-md bg-ui-bad2 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-ui-bad"
               >
                 Stop
               </button>
@@ -422,7 +422,7 @@ export default function RTTYTransmitPanel(props: Props): JSX.Element {
             fallback={
               <button
                 onClick={() => tx.stop()}
-                class="rounded-md bg-[#da3633] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#f85149]"
+                class="rounded-md bg-ui-bad2 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-ui-bad"
               >
                 Stop
               </button>
@@ -432,12 +432,12 @@ export default function RTTYTransmitPanel(props: Props): JSX.Element {
               <button
                 onClick={handleSend}
                 disabled={!message().trim()}
-                class="rounded-md bg-[#238636] px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#2ea043] disabled:cursor-not-allowed disabled:opacity-40"
+                class="rounded-md bg-ui-good3 px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-ui-good2 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 Send
               </button>
               <Show when={estimatedSeconds() > 0}>
-                <span class="font-mono text-[10px] text-[#8b949e]">~{fmtDuration(estimatedSeconds())}</span>
+                <span class="font-mono text-[10px] text-ui-t2">~{fmtDuration(estimatedSeconds())}</span>
               </Show>
             </div>
           </Show>
@@ -445,8 +445,8 @@ export default function RTTYTransmitPanel(props: Props): JSX.Element {
         </Show>
 
         <div class="flex flex-col gap-1">
-          <label class="text-[10px] text-[#8b949e]">
-            TX Level <span class="ml-1 font-mono text-[#c9d1d9]">{levelDb() === 0 ? '0 dB' : `${levelDb()} dB`}{bridgeTxLevel.active() ? ' · bridge DAC' : ''}</span>
+          <label class="text-[10px] text-ui-t2">
+            TX Level <span class="ml-1 font-mono text-ui-t1">{levelDb() === 0 ? '0 dB' : `${levelDb()} dB`}{bridgeTxLevel.active() ? ' · bridge DAC' : ''}</span>
           </label>
           <input
             type="range"
@@ -455,12 +455,12 @@ export default function RTTYTransmitPanel(props: Props): JSX.Element {
             step={1}
             value={levelDb()}
             onInput={e => setLevelDb(Number(e.currentTarget.value))}
-            class="w-28 accent-[#2ea043] cursor-pointer"
+            class="w-28 accent-ui-good2 cursor-pointer"
           />
         </div>
 
         <label
-          class="flex items-center gap-1.5 text-[10px] text-[#8b949e]"
+          class="flex items-center gap-1.5 text-[10px] text-ui-t2"
           title={props.onSetPTT ? 'Automatically key radio PTT via CAT while transmitting' : 'Auto-PTT requires CAT connection'}
         >
           Auto-PTT
@@ -470,7 +470,7 @@ export default function RTTYTransmitPanel(props: Props): JSX.Element {
             disabled={!props.onSetPTT}
             onClick={() => tx.setAutoPTT(!tx.state().autoPTT)}
             class={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full border transition-colors focus:outline-none disabled:cursor-not-allowed disabled:opacity-40 ${
-              tx.state().autoPTT ? 'border-[#2ea043] bg-[#238636]' : 'border-[#30363d] bg-[#21262d]'
+              tx.state().autoPTT ? 'border-ui-good2 bg-ui-good3' : 'border-ui-line2 bg-ui-raise'
             }`}
           >
             <span class={`inline-block h-3 w-3 transform rounded-full bg-white shadow-sm transition-transform ${tx.state().autoPTT ? 'translate-x-3' : 'translate-x-0.5'}`} />
@@ -478,7 +478,7 @@ export default function RTTYTransmitPanel(props: Props): JSX.Element {
         </label>
 
         <Show when={tx.state().error}>
-          <span class="text-xs text-[#f85149]">{tx.state().error}</span>
+          <span class="text-xs text-ui-bad">{tx.state().error}</span>
         </Show>
       </div>
 
@@ -489,26 +489,26 @@ export default function RTTYTransmitPanel(props: Props): JSX.Element {
           browser) can describe slots it never staged — including another
           mode's, since the pool is shared. */}
       <Show when={onBridge()}>
-        <div class="rounded border border-[#21262d] bg-[#0d1117] p-2">
+        <div class="rounded border border-ui-line bg-ui-page p-2">
           <div class="mb-1.5 flex items-center justify-between">
-            <span class="text-[10px] font-semibold uppercase tracking-wide text-[#8b949e]">Bridge TX Slots</span>
+            <span class="text-[10px] font-semibold uppercase tracking-wide text-ui-t2">Bridge TX Slots</span>
             <Show when={slotsFull()}>
-              <span class="text-[10px] text-[#e3b341]">All slots full — clear one to stage another</span>
+              <span class="text-[10px] text-ui-warn">All slots full — clear one to stage another</span>
             </Show>
           </div>
           <div class="space-y-1">
             <For each={tx.bridgeSlots()}>
               {(slot) => (
                 <div class={`flex items-center gap-2 rounded border px-1.5 py-1 ${
-                  slot.uploaded ? 'border-[#30363d]' : 'border-[#21262d] opacity-50'
+                  slot.uploaded ? 'border-ui-line2' : 'border-ui-line opacity-50'
                 }`}>
-                  <span class="w-3 shrink-0 font-mono text-[9px] text-[#484f58]">{slot.slot}</span>
+                  <span class="w-3 shrink-0 font-mono text-[9px] text-ui-t3">{slot.slot}</span>
                   <div class="min-w-0 flex-1">
-                    <div class="truncate font-mono text-[10px] text-[#c9d1d9]">
+                    <div class="truncate font-mono text-[10px] text-ui-t1">
                       {slot.uploaded ? (slot.description || slot.message) : '— empty —'}
                     </div>
                     <Show when={slot.uploaded}>
-                      <div class="truncate text-[9px] text-[#484f58]">
+                      <div class="truncate text-[9px] text-ui-t3">
                         {[slot.mode ?? 'unknown mode', fmtSlotDuration(slot.durationSec), phaseLabel(slot.phase)]
                           .filter(Boolean)
                           .join(' · ')}
@@ -524,7 +524,7 @@ export default function RTTYTransmitPanel(props: Props): JSX.Element {
                     <button
                       onClick={() => void tx.sendStagedSlot(slot.slot)}
                       disabled={!canSend(slot.mode) || isPlaying()}
-                      class="shrink-0 rounded bg-[#238636] px-2 py-0.5 text-[10px] font-semibold text-white transition-colors hover:bg-[#2ea043] disabled:cursor-not-allowed disabled:opacity-30"
+                      class="shrink-0 rounded bg-ui-good3 px-2 py-0.5 text-[10px] font-semibold text-white transition-colors hover:bg-ui-good2 disabled:cursor-not-allowed disabled:opacity-30"
                       title={canSend(slot.mode)
                         ? 'Transmit this staged message now (keys PTT)'
                         : `Staged by ${slot.mode}, not RTTY — send it from that mode's panel`}
@@ -534,7 +534,7 @@ export default function RTTYTransmitPanel(props: Props): JSX.Element {
                     <button
                       onClick={() => void tx.clearBridgeSlot(slot.slot)}
                       disabled={slot.phase === 'playing'}
-                      class="shrink-0 px-1 text-xs text-[#484f58] transition-colors hover:text-[#f85149] disabled:opacity-30"
+                      class="shrink-0 px-1 text-xs text-ui-t3 transition-colors hover:text-ui-bad disabled:opacity-30"
                       title="Remove from bridge"
                     >
                       ✕

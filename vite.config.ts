@@ -114,7 +114,7 @@ export default defineConfig({
       workbox: {
         // Precache the app shell + WASM decoder assets (~850 KB total —
         // small enough to bundle in, unlike e.g. a media library).
-        globPatterns: ['**/*.{js,css,html,svg,png,wasm}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,wasm,woff2}'],
         runtimeCaching: [
           {
             urlPattern: /^https:\/\/[a-d]\.basemaps\.cartocdn\.com\/.*/i,

@@ -399,9 +399,9 @@ export default function CalibrationWizard(props: { cat: RadioCATControls; onClos
 
   // ── Rendering helpers ──
   const btn = 'text-xs font-semibold px-3 py-1.5 rounded-md transition-colors'
-  const btnPrimary = `${btn} bg-[#238636] hover:bg-[#2ea043] text-white`
-  const btnGhost = `${btn} bg-[#21262d] border border-[#30363d] text-[#8b949e] hover:text-[#c9d1d9] hover:border-[#8b949e]`
-  const mono = 'font-mono tabular-nums text-[#79c0ff]'
+  const btnPrimary = `${btn} bg-ui-good3 hover:bg-ui-good2 text-white`
+  const btnGhost = `${btn} bg-ui-raise border border-ui-line2 text-ui-t2 hover:text-ui-t1 hover:border-ui-t3`
+  const mono = 'font-mono tabular-nums text-ui-acc-t'
 
   const snrOk = () => liveTone() !== null && liveTone()!.snrDb >= MIN_SNR_DB
 
@@ -412,29 +412,29 @@ export default function CalibrationWizard(props: { cat: RadioCATControls; onClos
   ensureRanking()
 
   return (
-    <div class="mt-2 bg-[#161b22] border border-[#30363d] rounded-lg p-4 flex flex-col gap-3">
+    <div class="mt-2 bg-ui-card border border-ui-line2 rounded-lg p-4 flex flex-col gap-3">
       <div class="flex items-center justify-between">
-        <span class="text-[10px] font-bold uppercase tracking-widest text-[#8b949e] select-none">
+        <span class="text-[10px] font-bold uppercase tracking-widest text-ui-t2 select-none">
           Frequency Calibration
         </span>
-        <button onClick={close} class="text-[#8b949e] hover:text-[#c9d1d9] text-xs" title="Close (restores previous frequency/mode)">✕</button>
+        <button onClick={close} class="text-ui-t2 hover:text-ui-t1 text-xs" title="Close (restores previous frequency/mode)">✕</button>
       </div>
 
       <Switch>
         {/* ── Step: intro / hardware checklist ── */}
         <Match when={step() === 'intro'}>
-          <p class="text-xs text-[#c9d1d9]">
+          <p class="text-xs text-ui-t1">
             This calibrates the radio&apos;s reference oscillator (&quot;Ref frq&quot;) against an off-air standard
             station, fixing any dial-vs-reality frequency offset.
           </p>
-          <ul class="text-xs text-[#8b949e] list-disc pl-5 flex flex-col gap-1">
+          <ul class="text-xs text-ui-t2 list-disc pl-5 flex flex-col gap-1">
             <li>
-              <span class="text-[#3fb950] font-semibold">Receive-only</span> — the radio never transmits during
-              this procedure, so <span class="text-[#c9d1d9]">no dummy load is needed</span>.
+              <span class="text-ui-good font-semibold">Receive-only</span> — the radio never transmits during
+              this procedure, so <span class="text-ui-t1">no dummy load is needed</span>.
             </li>
-            <li>Connect your normal <span class="text-[#c9d1d9]">receive antenna</span> — you need to actually hear the reference station.</li>
+            <li>Connect your normal <span class="text-ui-t1">receive antenna</span> — you need to actually hear the reference station.</li>
             <li>Radio audio must reach this computer&apos;s audio input (same hookup you use for decoding FT8).</li>
-            <li>Let the radio <span class="text-[#c9d1d9]">warm up for ~5 minutes</span> first — the oscillator drifts slightly until it reaches temperature.</li>
+            <li>Let the radio <span class="text-ui-t1">warm up for ~5 minutes</span> first — the oscillator drifts slightly until it reaches temperature.</li>
             <li>The wizard will retune the radio and switch it to USB; your current frequency, mode and NR are restored afterwards.</li>
           </ul>
           <div class="flex gap-2">
@@ -445,7 +445,7 @@ export default function CalibrationWizard(props: { cat: RadioCATControls; onClos
 
         {/* ── Step: pick reference station ── */}
         <Match when={step() === 'reference'}>
-          <p class="text-xs text-[#c9d1d9]">
+          <p class="text-xs text-ui-t1">
             Pick a reference you can receive right now — stations are ordered by how likely they are
             to be receivable{' '}
             {rankingBasis() === 'geo'
@@ -454,31 +454,31 @@ export default function CalibrationWizard(props: { cat: RadioCATControls; onClos
           </p>
           <div class="flex flex-col gap-1.5">
             {(ranking() ?? REFERENCE_STATIONS.map(station => ({ station, score: 0, distanceKm: null, daylight: true, reason: '' }))).map((r, i) => (
-              <label class="flex items-center gap-2 text-xs text-[#c9d1d9] cursor-pointer">
+              <label class="flex items-center gap-2 text-xs text-ui-t1 cursor-pointer">
                 <input
-                  type="radio" name="refstation" class="accent-[#388bfd]"
+                  type="radio" name="refstation" class="accent-ui-acc2"
                   checked={!useCustom() && refHz() === r.station.hz}
                   onChange={() => { userPicked = true; setUseCustom(false); setRefHz(r.station.hz) }}
                 />
                 <span class="w-28">{r.station.label}</span>
                 {i === 0 && ranking() && (
-                  <span class="text-[9px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded bg-[#1f6feb33] text-[#79c0ff] border border-[#388bfd]">
+                  <span class="text-[9px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded bg-ui-acc3/20 text-ui-acc-t border border-ui-acc2">
                     Suggested
                   </span>
                 )}
                 {!r.station.isPrecisionStandard && (
-                  <span class="text-[9px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded bg-[#3a2d1233] text-[#e3b341] border border-[#9e6a03]" title="An ordinary broadcast transmitter, not a referenced frequency/time standard like WWV/CHU — usually accurate to a few Hz, which is fine here, but less authoritative.">
+                  <span class="text-[9px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded bg-ui-warn/20 text-ui-warn border border-ui-warn3" title="An ordinary broadcast transmitter, not a referenced frequency/time standard like WWV/CHU — usually accurate to a few Hz, which is fine here, but less authoritative.">
                     Not a standard
                   </span>
                 )}
-                <span class="text-[#8b949e] text-[10px]">
+                <span class="text-ui-t2 text-[10px]">
                   {ranking() && r.reason ? `${r.reason} — ` : ''}{r.station.notes}
                 </span>
               </label>
             ))}
-            <label class="flex items-center gap-2 text-xs text-[#c9d1d9] cursor-pointer">
+            <label class="flex items-center gap-2 text-xs text-ui-t1 cursor-pointer">
               <input
-                type="radio" name="refstation" class="accent-[#388bfd]"
+                type="radio" name="refstation" class="accent-ui-acc2"
                 checked={useCustom()}
                 onChange={() => { userPicked = true; setUseCustom(true) }}
               />
@@ -487,13 +487,13 @@ export default function CalibrationWizard(props: { cat: RadioCATControls; onClos
                 value={customRef()}
                 onInput={e => { userPicked = true; setUseCustom(true); setCustomRef(e.currentTarget.value) }}
                 placeholder="carrier Hz, e.g. 9700000"
-                class="w-40 bg-[#0d1117] border border-[#30363d] text-[#c9d1d9] text-xs rounded px-2 py-1 focus:outline-none focus:border-[#388bfd] font-mono"
+                class="w-40 bg-ui-page border border-ui-line2 text-ui-t1 text-xs rounded px-2 py-1 focus:outline-none focus:border-ui-acc2 font-mono"
               />
-              <span class="text-[#8b949e] text-[10px]">any AM broadcast with an exactly-known carrier works</span>
+              <span class="text-ui-t2 text-[10px]">any AM broadcast with an exactly-known carrier works</span>
             </label>
           </div>
           <Show when={error()}>
-            <p class="text-xs text-[#f85149]">{error()}</p>
+            <p class="text-xs text-ui-bad">{error()}</p>
           </Show>
           <div class="flex gap-2">
             <button class={btnPrimary} onClick={() => beginMeasure()} disabled={busy()}>
@@ -508,25 +508,25 @@ export default function CalibrationWizard(props: { cat: RadioCATControls; onClos
 
         {/* ── Step: auto-scanning stations ── */}
         <Match when={step() === 'scan'}>
-          <p class="text-xs text-[#c9d1d9]">
+          <p class="text-xs text-ui-t1">
             Trying each reference station in turn — checking for a genuine locked carrier
             (not just band noise), ~2&nbsp;s each. Stops at the first one that locks.
           </p>
           <div class="flex flex-col gap-1">
             {scanAttempts().map(a => (
               <div class="flex items-center gap-2 text-xs">
-                <span class={a.locked ? 'text-[#3fb950]' : 'text-[#8b949e]'}>{a.locked ? '✓' : '✗'}</span>
-                <span class="text-[#c9d1d9] w-28">{a.station.label}</span>
-                <span class="text-[10px] text-[#8b949e] font-mono">prominence {isFinite(a.bestProminenceDb) ? `${a.bestProminenceDb.toFixed(0)} dB` : '—'}</span>
+                <span class={a.locked ? 'text-ui-good' : 'text-ui-t2'}>{a.locked ? '✓' : '✗'}</span>
+                <span class="text-ui-t1 w-28">{a.station.label}</span>
+                <span class="text-[10px] text-ui-t2 font-mono">prominence {isFinite(a.bestProminenceDb) ? `${a.bestProminenceDb.toFixed(0)} dB` : '—'}</span>
               </div>
             ))}
             <Show when={scanIdx() < (ranking() ?? REFERENCE_STATIONS.map(s => ({ station: s }))).length && scanAttempts().length === scanIdx()}>
               <div class="flex items-center gap-2 text-xs">
-                <span class="text-[#8b949e] animate-pulse">…</span>
-                <span class="text-[#c9d1d9] w-28">
+                <span class="text-ui-t2 animate-pulse">…</span>
+                <span class="text-ui-t1 w-28">
                   {(ranking() ?? REFERENCE_STATIONS.map(s => ({ station: s })))[scanIdx()]?.station.label}
                 </span>
-                <span class="text-[10px] text-[#8b949e]">
+                <span class="text-[10px] text-ui-t2">
                   tone {liveTone() ? `${liveTone()!.hz.toFixed(0)} Hz` : '—'}
                 </span>
               </div>
@@ -539,24 +539,24 @@ export default function CalibrationWizard(props: { cat: RadioCATControls; onClos
 
         {/* ── Step: measuring ── */}
         <Match when={step() === 'measure'}>
-          <p class="text-xs text-[#c9d1d9]">
+          <p class="text-xs text-ui-t1">
             Radio tuned to <span class={mono}>{((effectiveRefHz() ?? 0) - TONE_HZ).toLocaleString()} Hz</span> USB —
             the reference carrier should be audible as a steady ~1&nbsp;kHz tone.
           </p>
           <div class="flex items-center gap-4 text-xs">
-            <span class="text-[#8b949e]">Tone:</span>
+            <span class="text-ui-t2">Tone:</span>
             <span class={`${mono} text-sm`}>{liveTone() ? `${liveTone()!.hz.toFixed(2)} Hz` : '—'}</span>
-            <span class="text-[#8b949e]">SNR:</span>
-            <span class={`font-mono ${snrOk() ? 'text-[#3fb950]' : 'text-[#f0883e]'}`}>
+            <span class="text-ui-t2">SNR:</span>
+            <span class={`font-mono ${snrOk() ? 'text-ui-good' : 'text-ui-hot'}`}>
               {liveTone() ? `${liveTone()!.snrDb.toFixed(0)} dB` : '—'}
             </span>
-            <span class="text-[#8b949e]">{readCount()}/{TARGET_READINGS}</span>
+            <span class="text-ui-t2">{readCount()}/{TARGET_READINGS}</span>
           </div>
-          <div class="h-1.5 bg-[#21262d] rounded overflow-hidden">
-            <div class="h-full bg-[#388bfd] transition-all" style={{ width: `${(readCount() / TARGET_READINGS) * 100}%` }} />
+          <div class="h-1.5 bg-ui-raise rounded overflow-hidden">
+            <div class="h-full bg-ui-acc2 transition-all" style={{ width: `${(readCount() / TARGET_READINGS) * 100}%` }} />
           </div>
           <Show when={!snrOk() && liveTone() !== null}>
-            <p class="text-[10px] text-[#f0883e]">
+            <p class="text-[10px] text-ui-hot">
               Weak/absent tone — check that the station is audible and the audio input level is reasonable.
             </p>
           </Show>
@@ -570,7 +570,7 @@ export default function CalibrationWizard(props: { cat: RadioCATControls; onClos
               </Show>
             }
           >
-            <p class="text-xs text-[#f85149]">{summary()!.reason}</p>
+            <p class="text-xs text-ui-bad">{summary()!.reason}</p>
             <div class="flex gap-2">
               <button class={btnPrimary} onClick={() => beginMeasure()}>Retry</button>
               <button class={btnGhost} onClick={() => setStep('reference')}>Pick another reference</button>
@@ -580,21 +580,21 @@ export default function CalibrationWizard(props: { cat: RadioCATControls; onClos
 
         {/* ── Step: review & apply ── */}
         <Match when={step() === 'apply' && result() && summary() && fxtalBefore() !== null}>
-          <p class="text-xs text-[#c9d1d9]">
+          <p class="text-xs text-ui-t1">
             Measured tone <span class={mono}>{summary()!.toneHz.toFixed(2)} Hz</span>{' '}
             (±{summary()!.spreadHz.toFixed(2)} Hz over {summary()!.readings} readings) — expected exactly {TONE_HZ} Hz.
           </p>
-          <div class="text-xs text-[#c9d1d9] flex flex-col gap-1 bg-[#0d1117] border border-[#30363d] rounded p-3 font-mono tabular-nums">
+          <div class="text-xs text-ui-t1 flex flex-col gap-1 bg-ui-page border border-ui-line2 rounded p-3 font-mono tabular-nums">
             <span>Dial error: <span class={mono}>{result()!.errorHz >= 0 ? '+' : ''}{result()!.errorHz.toFixed(2)} Hz</span> ({result()!.errorPpm >= 0 ? '+' : ''}{result()!.errorPpm.toFixed(3)} ppm)</span>
             <span>Ref frq: <span class={mono}>{fxtalBefore()!.toLocaleString()}</span> → <span class={mono}>{result()!.newFxtal.toLocaleString()}</span> Hz (Δ {result()!.fxtalDeltaHz >= 0 ? '+' : ''}{result()!.fxtalDeltaHz})</span>
           </div>
           <Show when={Math.abs(result()!.errorPpm) > 20}>
-            <p class="text-[10px] text-[#f0883e]">
+            <p class="text-[10px] text-ui-hot">
               That&apos;s a large error for a TCXO — double-check that the reference frequency is correct before applying.
             </p>
           </Show>
           <Show when={error()}>
-            <p class="text-xs text-[#f85149]">{error()}</p>
+            <p class="text-xs text-ui-bad">{error()}</p>
           </Show>
           <div class="flex gap-2">
             <button class={btnPrimary} onClick={applyCorrection} disabled={busy() || result()!.fxtalDeltaHz === 0}>
@@ -607,14 +607,14 @@ export default function CalibrationWizard(props: { cat: RadioCATControls; onClos
 
         {/* ── Step: verifying ── */}
         <Match when={step() === 'verify'}>
-          <p class="text-xs text-[#c9d1d9]">Correction written — re-measuring to confirm…</p>
+          <p class="text-xs text-ui-t1">Correction written — re-measuring to confirm…</p>
           <div class="flex items-center gap-4 text-xs">
-            <span class="text-[#8b949e]">Tone:</span>
+            <span class="text-ui-t2">Tone:</span>
             <span class={`${mono} text-sm`}>{liveTone() ? `${liveTone()!.hz.toFixed(2)} Hz` : '—'}</span>
-            <span class="text-[#8b949e]">{readCount()}/{VERIFY_READINGS}</span>
+            <span class="text-ui-t2">{readCount()}/{VERIFY_READINGS}</span>
           </div>
-          <div class="h-1.5 bg-[#21262d] rounded overflow-hidden">
-            <div class="h-full bg-[#388bfd] transition-all" style={{ width: `${(readCount() / VERIFY_READINGS) * 100}%` }} />
+          <div class="h-1.5 bg-ui-raise rounded overflow-hidden">
+            <div class="h-full bg-ui-acc2 transition-all" style={{ width: `${(readCount() / VERIFY_READINGS) * 100}%` }} />
           </div>
         </Match>
 
@@ -633,12 +633,12 @@ export default function CalibrationWizard(props: { cat: RadioCATControls; onClos
                 <Show
                   when={verifyTone() && isFinite(verifyTone()!.toneHz) && summary() && isFinite(summary()!.toneHz)}
                   fallback={
-                    <p class="text-xs text-[#f0883e]">
+                    <p class="text-xs text-ui-hot">
                       Correction was written, but the verification {verifyTone() ? 'reading was inconclusive' : 'did not get a clean tone'}.
                     </p>
                   }
                 >
-                  <p class="text-xs text-[#f0883e]">
+                  <p class="text-xs text-ui-hot">
                     Verification tone came back at <span class="font-mono">{verifyTone()!.toneHz.toFixed(2)} Hz</span>{' '}
                     (residual {(verifyTone()!.toneHz - TONE_HZ) >= 0 ? '+' : ''}{(verifyTone()!.toneHz - TONE_HZ).toFixed(2)} Hz from the 1000&nbsp;Hz target) —
                     outside the &lt;2&nbsp;Hz confirmation threshold.{' '}
@@ -647,7 +647,7 @@ export default function CalibrationWizard(props: { cat: RadioCATControls; onClos
                       : <>It did NOT move closer to 1000&nbsp;Hz than the {summary()!.toneHz.toFixed(2)}&nbsp;Hz baseline — this correction likely did not take effect as expected.</>}
                   </p>
                 </Show>
-                <p class="text-[10px] text-[#8b949e]">
+                <p class="text-[10px] text-ui-t2">
                   If every run ends up here, the measurement is probably not hearing the radio at all — double-check
                   that the browser&apos;s selected microphone/input really is the radio&apos;s audio output (not the laptop&apos;s
                   built-in mic), and that the level isn&apos;t clipping or silent. A steady single tone should be visible/audible;
@@ -657,15 +657,15 @@ export default function CalibrationWizard(props: { cat: RadioCATControls; onClos
               </>
             }
           >
-            <p class="text-xs text-[#3fb950]">
+            <p class="text-xs text-ui-good">
               ✓ Calibrated. Verification tone: <span class="font-mono">{verifyTone()!.toneHz.toFixed(2)} Hz</span>{' '}
               (residual {(verifyTone()!.toneHz - TONE_HZ) >= 0 ? '+' : ''}{(verifyTone()!.toneHz - TONE_HZ).toFixed(2)} Hz).
             </p>
           </Show>
-          <div class="text-xs text-[#c9d1d9] flex flex-col gap-1 bg-[#0d1117] border border-[#30363d] rounded p-3 font-mono tabular-nums">
+          <div class="text-xs text-ui-t1 flex flex-col gap-1 bg-ui-page border border-ui-line2 rounded p-3 font-mono tabular-nums">
             <span>Ref frq now: <span class={mono}>{result()!.newFxtal.toLocaleString()}</span> Hz (was <span class={mono}>{fxtalBefore()!.toLocaleString()}</span>)</span>
           </div>
-          <p class="text-[10px] text-[#8b949e]">
+          <p class="text-[10px] text-ui-t2">
             Keep it only if you trust the measurement above. A factory reset restores the compile-time default and loses any kept calibration either way.
           </p>
           <div class="flex gap-2">

@@ -31,7 +31,7 @@ const PLOT_H = CANVAS_H - AXIS_H
 const MAX_TXT = 20_000 // max chars kept in the decoded text box
 
 // Single default tone color — user can change per-tone
-const DEFAULT_TONE_COLOR = '#79c0ff'
+const DEFAULT_TONE_COLOR = '#93c5fd'
 
 function makeId() {
   return Math.random().toString(36).slice(2, 9)
@@ -279,7 +279,7 @@ function hexToRgb(hex: string): [number, number, number] {
 
 function drawAxisLabels(ctx: CanvasRenderingContext2D, w: number, pH: number, minF: number, maxF: number) {
   const span = maxF - minF
-  ctx.strokeStyle = '#30363d'
+  ctx.strokeStyle = '#454e60'
   ctx.lineWidth = 1
   ctx.beginPath()
   ctx.moveTo(0, pH)
@@ -294,13 +294,13 @@ function drawAxisLabels(ctx: CanvasRenderingContext2D, w: number, pH: number, mi
     const x = ((f - minF) / span) * w
     const maj = f % majMult === 0,
       med = !maj && f % medMult === 0
-    ctx.strokeStyle = maj ? '#8b949e' : '#30363d'
+    ctx.strokeStyle = maj ? '#a3adbf' : '#454e60'
     ctx.beginPath()
     ctx.moveTo(x, pH)
     ctx.lineTo(x, pH + (maj ? 6 : med ? 4 : 2))
     ctx.stroke()
     if (maj) {
-      ctx.fillStyle = '#8b949e'
+      ctx.fillStyle = '#a3adbf'
       ctx.font = '10px monospace'
       ctx.textAlign = 'center'
       ctx.fillText(f >= 1000 ? `${f / 1000}k` : `${f}`, x, pH + 17)
@@ -341,7 +341,7 @@ function drawSqGrid(
       }
     }
   }
-  ctx.strokeStyle = 'rgba(48,54,61,.55)'
+  ctx.strokeStyle = 'rgba(69,78,96,.55)'
   ctx.lineWidth = 0.5
   ctx.setLineDash([])
   ctx.beginPath()
@@ -352,13 +352,13 @@ function drawSqGrid(
     const sY = pH * (1 - sqlF)
     ctx.lineWidth = 1.5
     ctx.setLineDash([4, 2])
-    ctx.strokeStyle = '#e3b341'
+    ctx.strokeStyle = '#eab308'
     ctx.beginPath()
     ctx.moveTo(0, sY)
     ctx.lineTo(cW, sY)
     ctx.stroke()
     ctx.setLineDash([])
-    ctx.fillStyle = '#e3b341'
+    ctx.fillStyle = '#eab308'
     ctx.beginPath()
     ctx.moveTo(0, sY - 5)
     ctx.lineTo(9, sY)
@@ -373,7 +373,7 @@ function drawSqGrid(
     ctx.fill()
     ctx.font = '9px monospace'
     ctx.textAlign = 'left'
-    ctx.fillStyle = '#e3b341'
+    ctx.fillStyle = '#eab308'
     ctx.fillText(`SQL ${sql}%`, 12, sY > 12 ? sY - 3 : sY + 12)
   }
 }
@@ -424,7 +424,7 @@ function drawBitGrid(
   showWord: boolean, showBit: boolean, showFrame: boolean,
   completedRows: number, bufOffset: number,
 ) {
-  ctx.fillStyle = '#0d1117'
+  ctx.fillStyle = '#0a0d14'
   ctx.fillRect(0, 0, cW, cH)
   if (!syms.length || frameWidth <= 0 || bps <= 0 || completedRows <= 0) return
   const cpl = Math.round(frameWidth * bps)
@@ -460,12 +460,12 @@ function drawBitGrid(
         isS = p < stSz
         isSt = spSz > 0 && p >= wSz - spSz
       }
-      if (isS) { ctx.fillStyle = 'rgba(86,211,100,.09)'; ctx.fillRect(x, y, cWc, cHc) }
-      else if (isSt) { ctx.fillStyle = 'rgba(255,123,114,.09)'; ctx.fillRect(x, y, cWc, cHc) }
+      if (isS) { ctx.fillStyle = 'rgba(74,222,128,.09)'; ctx.fillRect(x, y, cWc, cHc) }
+      else if (isSt) { ctx.fillStyle = 'rgba(252,165,165,.09)'; ctx.fillRect(x, y, cWc, cHc) }
       if (!sym.squelched && bit) {
-        if (isS) ctx.fillStyle = 'rgba(86,211,100,.90)'
-        else if (isSt) ctx.fillStyle = 'rgba(255,123,114,.90)'
-        else { const [r, g, b] = hexToRgb(sym.winnerChannel?.color ?? '#e3b341'); ctx.fillStyle = `rgba(${r},${g},${b},.88)` }
+        if (isS) ctx.fillStyle = 'rgba(74,222,128,.90)'
+        else if (isSt) ctx.fillStyle = 'rgba(252,165,165,.90)'
+        else { const [r, g, b] = hexToRgb(sym.winnerChannel?.color ?? '#eab308'); ctx.fillStyle = `rgba(${r},${g},${b},.88)` }
         ctx.fillRect(x + 0.5, y + 0.5, cWc - 1, cHc - 1)
       } else if (!sym.squelched) {
         ctx.fillStyle = '#151c28'
@@ -556,7 +556,7 @@ function Toggle(props: { checked: boolean; onChange: () => void }) {
       aria-checked={props.checked}
       onClick={props.onChange}
       class={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors focus:outline-none ${
-        props.checked ? 'border-[#2ea043] bg-[#238636]' : 'border-[#30363d] bg-[#21262d]'
+        props.checked ? 'border-ui-good2 bg-ui-good3' : 'border-ui-line2 bg-ui-raise'
       }`}
     >
       <span
@@ -576,13 +576,13 @@ function SegBtn<T extends string | number>(props: {
   onChange: (v: T) => void
 }) {
   return (
-    <div class="flex overflow-hidden rounded border border-[#30363d]">
+    <div class="flex overflow-hidden rounded border border-ui-line2">
       <For each={props.options}>
         {(o) => (
           <button
             onClick={() => props.onChange(o.value)}
             class={`px-2 py-0.5 text-xs transition-colors ${
-              o.value === props.value ? 'bg-[#238636] text-white' : 'bg-[#0d1117] text-[#8b949e] hover:text-[#c9d1d9]'
+              o.value === props.value ? 'bg-ui-good3 text-white' : 'bg-ui-page text-ui-t2 hover:text-ui-t1'
             }`}
           >
             {o.label}
@@ -609,11 +609,11 @@ function ToneRow(props: {
   const [expanded, setExpanded] = createSignal(false)
 
   return (
-    <div class="rounded border border-[#30363d]" style={{ 'border-left-color': props.ch.color, 'border-left-width': '3px' }}>
+    <div class="rounded border border-ui-line2" style={{ 'border-left-color': props.ch.color, 'border-left-width': '3px' }}>
       {/* Collapsed row */}
-      <div class="flex items-center gap-1.5 rounded bg-[#0d1117] px-2 py-1">
+      <div class="flex items-center gap-1.5 rounded bg-ui-page px-2 py-1">
         {/* expand toggle */}
-        <button onClick={() => setExpanded((v) => !v)} class="w-3 shrink-0 text-[#484f58] transition-colors hover:text-[#8b949e]">
+        <button onClick={() => setExpanded((v) => !v)} class="w-3 shrink-0 text-ui-t3 transition-colors hover:text-ui-t2">
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class={`h-3 w-3 transition-transform ${expanded() ? 'rotate-90' : ''}`}>
             <path
               fill-rule="evenodd"
@@ -627,18 +627,18 @@ function ToneRow(props: {
           {props.ch.label}
         </span>
         {/* freq inline */}
-        <span class="min-w-0 flex-1 truncate font-mono text-[10px] text-[#8b949e]">
+        <span class="min-w-0 flex-1 truncate font-mono text-[10px] text-ui-t2">
           {props.vfoFrequency ? `${fmtAbsHz(props.vfoFrequency + props.ch.freq)} Hz` : `${props.ch.freq} Hz`}
         </span>
         {/* power bar */}
-        <div class="h-1 w-12 shrink-0 overflow-hidden rounded-full bg-[#21262d]">
+        <div class="h-1 w-12 shrink-0 overflow-hidden rounded-full bg-ui-raise">
           <div ref={props.pwrRef} class="h-full rounded-full" style={{ width: '0%', 'background-color': props.ch.color }} />
         </div>
         {/* remove */}
         <button
           onClick={props.onRemove}
           disabled={props.total <= 1}
-          class="shrink-0 text-[#484f58] transition-colors hover:text-[#f85149] disabled:opacity-20"
+          class="shrink-0 text-ui-t3 transition-colors hover:text-ui-bad disabled:opacity-20"
         >
           <svg xmlns="http://www.w3.org/2000/svg" class="h-3 w-3" viewBox="0 0 20 20" fill="currentColor">
             <path
@@ -652,10 +652,10 @@ function ToneRow(props: {
 
       {/* Expanded detail */}
       <Show when={expanded()}>
-        <div class="space-y-1.5 border-t border-[#1c2128] bg-[#0d1117] px-2 pt-1 pb-2">
+        <div class="space-y-1.5 border-t border-ui-line bg-ui-page px-2 pt-1 pb-2">
           {/* Color + freq */}
           <div class="flex items-center gap-2">
-            <label class="w-8 shrink-0 text-[10px] text-[#484f58]">Color</label>
+            <label class="w-8 shrink-0 text-[10px] text-ui-t3">Color</label>
             <input
               type="color"
               value={props.ch.color}
@@ -667,7 +667,7 @@ function ToneRow(props: {
             </span>
           </div>
           <div class="flex items-center gap-2">
-            <label class="w-8 shrink-0 text-[10px] text-[#484f58]">Freq</label>
+            <label class="w-8 shrink-0 text-[10px] text-ui-t3">Freq</label>
             {/* Shared NumberField: commits every valid keystroke and its ▲▼
                 step buttons apply immediately — the old number input only
                 committed on blur/Enter, so the native spinner arrows appeared
@@ -681,19 +681,19 @@ function ToneRow(props: {
                   max={props.maxHz}
                   step={5}
                   onCommit={(f) => props.onFreqChange(Math.round(f))}
-                  class="min-w-0 flex-1 rounded border border-[#30363d] bg-[#161b22] px-1.5 py-0.5 font-mono text-[10px] focus:border-[#2ea043] focus:outline-none"
+                  class="min-w-0 flex-1 rounded border border-ui-line2 bg-ui-card px-1.5 py-0.5 font-mono text-[10px] focus:border-ui-good2 focus:outline-none"
                   style={{ color: props.ch.color }}
                 />
               }
             >
               <span
-                class="min-w-0 flex-1 rounded border border-[#30363d] bg-[#161b22] px-1.5 py-0.5 font-mono text-[10px]"
+                class="min-w-0 flex-1 rounded border border-ui-line2 bg-ui-card px-1.5 py-0.5 font-mono text-[10px]"
                 style={{ color: props.ch.color }}
               >
                 {fmtAbsHz(props.vfoFrequency! + props.ch.freq)}
               </span>
             </Show>
-            <span class="shrink-0 text-[10px] text-[#484f58]">Hz</span>
+            <span class="shrink-0 text-[10px] text-ui-t3">Hz</span>
           </div>
           <input
             type="range"
@@ -1043,14 +1043,14 @@ export default function MFSKDecoder(props: DecoderProps): JSX.Element {
     const th = 20
     const tx = Math.min(mx + 12, cW - tw - 4)
     const ty = my < th + 8 ? my + 8 : my - th - 4
-    ctx.fillStyle = 'rgba(13,17,23,0.93)'
+    ctx.fillStyle = 'rgba(10,13,20,0.93)'
     ctx.strokeStyle = 'rgba(180,195,255,0.35)'
     ctx.lineWidth = 1
     ctx.beginPath()
     ctx.roundRect(tx, ty, tw, th, 3)
     ctx.fill()
     ctx.stroke()
-    ctx.fillStyle = '#c9d1d9'
+    ctx.fillStyle = '#e6e9f0'
     ctx.fillText(label, tx + 7, ty + 14)
   }
 
@@ -1204,15 +1204,15 @@ export default function MFSKDecoder(props: DecoderProps): JSX.Element {
       {/* ── Two panels ── */}
       <div ref={containerEl} class="flex flex-col gap-4 lg:flex-row lg:items-stretch lg:gap-0" style={{ height: 'calc(100vh - 260px)', 'min-height': '520px' }}>
         {/* ── Panel 1: Output ── */}
-        <div class="flex min-h-[340px] min-w-0 flex-col rounded-lg border border-[#30363d] bg-[#161b22] p-3 sm:p-4 lg:min-h-0" style={{ flex: pW()[0] }}>
+        <div class="flex min-h-[340px] min-w-0 flex-col rounded-lg border border-ui-line2 bg-ui-card p-3 sm:p-4 lg:min-h-0" style={{ flex: pW()[0] }}>
           {/* Header + decode badges */}
           <div class="mb-2 shrink-0">
             <div class="mb-1.5 flex items-center justify-between">
-              <h2 class="text-sm font-semibold text-[#c9d1d9]">Output</h2>
-              <div class="flex items-center gap-2 font-mono text-xs text-[#8b949e]">
-                <span class="text-[#79c0ff]">{bps()} bit/symbol</span>
+              <h2 class="text-sm font-semibold text-ui-t1">Output</h2>
+              <div class="flex items-center gap-2 font-mono text-xs text-ui-t2">
+                <span class="text-ui-acc-t">{bps()} bit/symbol</span>
                 <span>·</span>
-                <span class="text-[#56d364]">{(baudRate() * bps()).toFixed(1)} bit/s</span>
+                <span class="text-ui-good-t">{(baudRate() * bps()).toFixed(1)} bit/s</span>
               </div>
             </div>
             {/* Decode option badges */}
@@ -1220,15 +1220,15 @@ export default function MFSKDecoder(props: DecoderProps): JSX.Element {
               <span
                 class={`rounded border px-1.5 py-0.5 font-mono ${
                   (decoderOpts().bitOrder ?? 'msb') === 'lsb'
-                    ? 'border-[#ffa657]/40 bg-[#ffa657]/10 text-[#ffa657]'
-                    : 'border-[#79c0ff]/40 bg-[#79c0ff]/10 text-[#79c0ff]'
+                    ? 'border-ui-hot2/40 bg-ui-hot2/10 text-ui-hot2'
+                    : 'border-ui-acc-t/40 bg-ui-acc-t/10 text-ui-acc-t'
                 }`}
               >
                 {(decoderOpts().bitOrder ?? 'msb').toUpperCase()}-first
               </span>
               <span
                 class={`rounded border px-1.5 py-0.5 font-mono ${
-                  isSyncMode() ? 'border-[#56d364]/40 bg-[#56d364]/10 text-[#56d364]' : 'border-[#484f58]/60 text-[#484f58]'
+                  isSyncMode() ? 'border-ui-good-t/40 bg-ui-good-t/10 text-ui-good-t' : 'border-ui-line3/60 text-ui-t3'
                 }`}
               >
                 {isSyncMode() ? `sync · ${decoderOpts().stopBitSymbols ?? 1} stop` : 'free-run'}
@@ -1236,36 +1236,36 @@ export default function MFSKDecoder(props: DecoderProps): JSX.Element {
               <span
                 class={`rounded border px-1.5 py-0.5 font-mono ${
                   encoding() === 'baudot'
-                    ? 'border-[#d2a8ff]/40 bg-[#d2a8ff]/10 text-[#d2a8ff]'
+                    ? 'border-ui-vio/40 bg-ui-vio/10 text-ui-vio'
                     : encoding() === 'varicode'
-                      ? 'border-[#79c0ff]/40 bg-[#79c0ff]/10 text-[#79c0ff]'
+                      ? 'border-ui-acc-t/40 bg-ui-acc-t/10 text-ui-acc-t'
                       : encoding() === 'ccir476'
-                        ? 'border-[#f0883e]/40 bg-[#f0883e]/10 text-[#f0883e]'
-                        : 'border-[#484f58]/60 text-[#484f58]'
+                        ? 'border-ui-hot/40 bg-ui-hot/10 text-ui-hot'
+                        : 'border-ui-line3/60 text-ui-t3'
                 }`}
               >
                 {encoding() === 'baudot' ? 'Baudot ITA2' : encoding() === 'varicode' ? 'Varicode' : encoding() === 'ccir476' ? 'CCIR476 SITOR' : 'ASCII'}
               </span>
               <Show when={decoderOpts().useGrayCode ?? false}>
-                <span class="rounded border border-[#56d364]/40 bg-[#56d364]/10 px-1.5 py-0.5 font-mono text-[#56d364]">Gray</span>
+                <span class="rounded border border-ui-good-t/40 bg-ui-good-t/10 px-1.5 py-0.5 font-mono text-ui-good-t">Gray</span>
               </Show>
               <Show when={(decoderOpts().oversampleFactor ?? 1) > 1}>
-                <span class="rounded border border-[#e3b341]/40 bg-[#e3b341]/10 px-1.5 py-0.5 font-mono text-[#e3b341]">{decoderOpts().oversampleFactor}× OVS</span>
+                <span class="rounded border border-ui-warn/40 bg-ui-warn/10 px-1.5 py-0.5 font-mono text-ui-warn">{decoderOpts().oversampleFactor}× OVS</span>
               </Show>
               <Show when={isSyncMode()}>
-                <span class="rounded border border-[#8b949e]/40 bg-[#8b949e]/10 px-1.5 py-0.5 font-mono text-[#8b949e]">
+                <span class="rounded border border-ui-t3/40 bg-ui-t3/10 px-1.5 py-0.5 font-mono text-ui-t2">
                   {(decoderOpts().reverseShift ?? false) ? 'LSB' : 'USB'}
                 </span>
               </Show>
               <Show when={fec() === 'k7r12'}>
-                <span class="rounded border border-[#ffa657]/40 bg-[#ffa657]/10 px-1.5 py-0.5 font-mono text-[#ffa657]">FEC K7R½</span>
+                <span class="rounded border border-ui-hot2/40 bg-ui-hot2/10 px-1.5 py-0.5 font-mono text-ui-hot2">FEC K7R½</span>
               </Show>
             </div>
           </div>
 
           {/* Frame + word controls */}
           <div class="mb-1.5 shrink-0 space-y-1.5">
-            <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#8b949e]">
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ui-t2">
               <label class="flex items-center gap-1.5">
                 Row width
                 <NumberField
@@ -1277,7 +1277,7 @@ export default function MFSKDecoder(props: DecoderProps): JSX.Element {
                     return Math.min(512, Math.max(step, Math.round(v / step) * step))
                   }}
                   onCommit={setFrameWidth}
-                  class="w-14 rounded border border-[#30363d] bg-[#0d1117] px-1.5 py-0.5 font-mono text-[#c9d1d9] focus:border-[#2ea043] focus:outline-none"
+                  class="w-14 rounded border border-ui-line2 bg-ui-page px-1.5 py-0.5 font-mono text-ui-t1 focus:border-ui-good2 focus:outline-none"
                 />
                 cols
               </label>
@@ -1288,25 +1288,25 @@ export default function MFSKDecoder(props: DecoderProps): JSX.Element {
                   min={2}
                   max={128}
                   onCommit={setFrameHeight}
-                  class="w-12 rounded border border-[#30363d] bg-[#0d1117] px-1.5 py-0.5 font-mono text-[#c9d1d9] focus:border-[#2ea043] focus:outline-none"
+                  class="w-12 rounded border border-ui-line2 bg-ui-page px-1.5 py-0.5 font-mono text-ui-t1 focus:border-ui-good2 focus:outline-none"
                 />
                 rows
               </label>
-              <span class="text-[10px] text-[#484f58]">= {frameWidth() * frameHeight()} cols/frame</span>
+              <span class="text-[10px] text-ui-t3">= {frameWidth() * frameHeight()} cols/frame</span>
             </div>
             <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-              <label class="flex items-center gap-1.5 text-[#8b949e]">
+              <label class="flex items-center gap-1.5 text-ui-t2">
                 Word
                 <NumberField
                   value={wordWidth()}
                   min={2}
                   max={64}
                   onCommit={setWordWidth}
-                  class="w-20 rounded border border-[#30363d] bg-[#0d1117] px-2 py-0.5 font-mono text-[#c9d1d9] focus:border-[#2ea043] focus:outline-none"
+                  class="w-20 rounded border border-ui-line2 bg-ui-page px-2 py-0.5 font-mono text-ui-t1 focus:border-ui-good2 focus:outline-none"
                 />
                 cols
               </label>
-              <label class={`flex items-center gap-1.5 ${isSyncMode() ? 'text-[#39d353]' : 'text-[#56d364]'}`}>
+              <label class={`flex items-center gap-1.5 ${isSyncMode() ? 'text-ui-good-t' : 'text-ui-good-t'}`}>
                 Start
                 <NumberField
                   value={startBits()}
@@ -1315,32 +1315,32 @@ export default function MFSKDecoder(props: DecoderProps): JSX.Element {
                   onCommit={setStartBits}
                   class={`w-16 rounded border px-2 py-0.5 font-mono focus:outline-none ${
                     isSyncMode()
-                      ? 'border-[#39d353] text-[#39d353] shadow-[0_0_0_1px_rgba(57,211,83,0.25)] focus:border-[#39d353]'
-                      : 'border-[#30363d] text-[#56d364] focus:border-[#56d364]'
+                      ? 'border-ui-good-t text-ui-good-t shadow-[0_0_0_1px_rgba(74,222,128,0.25)] focus:border-ui-good-t'
+                      : 'border-ui-line2 text-ui-good-t focus:border-ui-good-t'
                   }`}
                 />
                 <Show when={isSyncMode()}>
-                  <span class="h-2 w-2 shrink-0 animate-pulse rounded-full bg-[#39d353]" />
+                  <span class="h-2 w-2 shrink-0 animate-pulse rounded-full bg-ui-good-t" />
                 </Show>
               </label>
-              <label class="flex items-center gap-1.5 text-[#ff7b72]">
+              <label class="flex items-center gap-1.5 text-ui-bad-t">
                 Stop
                 <NumberField
                   value={stopBits()}
                   min={0}
                   max={8}
                   onCommit={setStopBits}
-                  class="w-16 rounded border border-[#30363d] bg-[#0d1117] px-2 py-0.5 font-mono text-[#ff7b72] focus:border-[#ff7b72] focus:outline-none"
+                  class="w-16 rounded border border-ui-line2 bg-ui-page px-2 py-0.5 font-mono text-ui-bad-t focus:border-ui-bad-t focus:outline-none"
                 />
               </label>
-              <span class="text-[10px] text-[#484f58]">{dataBits()} data bits</span>
+              <span class="text-[10px] text-ui-t3">{dataBits()} data bits</span>
             </div>
             <Show when={wordWidth() > 0}>
-              <div class="flex h-5 overflow-hidden rounded border border-[#30363d]/60 font-mono text-[9px]">
+              <div class="flex h-5 overflow-hidden rounded border border-ui-line2/60 font-mono text-[9px]">
                 <Show when={startBits() > 0}>
                   <div
-                    class={`flex shrink-0 items-center justify-center border-r border-[#30363d]/40 ${
-                      isSyncMode() ? 'bg-[#39d353]/25 text-[#39d353]' : 'bg-[#56d364]/15 text-[#56d364]'
+                    class={`flex shrink-0 items-center justify-center border-r border-ui-line2/40 ${
+                      isSyncMode() ? 'bg-ui-good-t/25 text-ui-good-t' : 'bg-ui-good-t/15 text-ui-good-t'
                     }`}
                     style={{ width: `${(startBits() / wordWidth()) * 100}%`, 'min-width': '2px' }}
                   >
@@ -1350,12 +1350,12 @@ export default function MFSKDecoder(props: DecoderProps): JSX.Element {
                     {startBits() > 1 ? `St×${startBits()}` : 'St'}
                   </div>
                 </Show>
-                <div class="flex flex-1 items-center justify-center overflow-hidden bg-[#30363d]/20 text-[#8b949e]">
+                <div class="flex flex-1 items-center justify-center overflow-hidden bg-ui-hover/20 text-ui-t2">
                   {Math.max(0, wordWidth() - startBits() - stopBits())} data
                 </div>
                 <Show when={stopBits() > 0}>
                   <div
-                    class="flex shrink-0 items-center justify-center border-l border-[#30363d]/40 bg-[#ff7b72]/15 text-[#ff7b72]"
+                    class="flex shrink-0 items-center justify-center border-l border-ui-line2/40 bg-ui-bad-t/15 text-ui-bad-t"
                     style={{ width: `${(stopBits() / wordWidth()) * 100}%`, 'min-width': '2px' }}
                   >
                     {stopBits() !== 1 ? `Sp×${stopBits()}` : 'Sp'}
@@ -1372,7 +1372,7 @@ export default function MFSKDecoder(props: DecoderProps): JSX.Element {
                 <button
                   onClick={() => s((x) => !x)}
                   class={`rounded border px-2 py-0.5 text-xs transition-colors ${
-                    v() ? 'border-[#2ea043]/50 bg-[#238636]/20 text-[#2ea043]' : 'border-[#30363d] text-[#484f58]'
+                    v() ? 'border-ui-good2/50 bg-ui-good3/20 text-ui-good2' : 'border-ui-line2 text-ui-t3'
                   }`}
                 >
                   {l}
@@ -1383,7 +1383,7 @@ export default function MFSKDecoder(props: DecoderProps): JSX.Element {
 
           {/* Bit grid */}
           <div class="relative min-h-0 flex-1" style={{ 'min-height': '60px' }}>
-            <canvas ref={bitEl} class="absolute inset-0 h-full w-full rounded bg-[#0d1117]" width={640} height={400} />
+            <canvas ref={bitEl} class="absolute inset-0 h-full w-full rounded bg-ui-page" width={640} height={400} />
             <canvas
               ref={hoverCanvEl}
               width={640}
@@ -1403,27 +1403,27 @@ export default function MFSKDecoder(props: DecoderProps): JSX.Element {
           <Show when={encoding() === 'varicode' && fec() === 'k7r12'}>
             <div class="mt-2 shrink-0">
               <div class="mb-1 flex items-center justify-between">
-                <span class="font-mono text-[10px] text-[#484f58]">Multi-stream candidates</span>
-                <span class="text-[10px] text-[#484f58]">click row to select</span>
+                <span class="font-mono text-[10px] text-ui-t3">Multi-stream candidates</span>
+                <span class="text-[10px] text-ui-t3">click row to select</span>
               </div>
-              <div class="overflow-hidden overflow-y-auto rounded border border-[#30363d]" style={{ 'max-height': '8rem' }}>
+              <div class="overflow-hidden overflow-y-auto rounded border border-ui-line2" style={{ 'max-height': '8rem' }}>
                 <For each={candidateOffsets()}>
                   {(off, i) => (
                     <div
                       onClick={() => setSelectedCandidate(i())}
-                      class={`flex cursor-pointer items-center gap-2 border-b border-[#30363d]/50 px-2 py-1 transition-colors last:border-b-0 ${
-                        i() === selectedCandidate() ? 'border-l-2 border-l-[#2ea043] bg-[#238636]/20' : 'bg-[#0d1117] hover:bg-[#161b22]'
+                      class={`flex cursor-pointer items-center gap-2 border-b border-ui-line2/50 px-2 py-1 transition-colors last:border-b-0 ${
+                        i() === selectedCandidate() ? 'border-l-2 border-l-ui-good2 bg-ui-good3/20' : 'bg-ui-page hover:bg-ui-card'
                       }`}
                     >
-                      <span class={`w-14 shrink-0 font-mono text-[9px] ${i() === selectedCandidate() ? 'text-[#2ea043]' : 'text-[#484f58]'}`}>
+                      <span class={`w-14 shrink-0 font-mono text-[9px] ${i() === selectedCandidate() ? 'text-ui-good2' : 'text-ui-t3'}`}>
                         {off >= 0 ? '+' : ''}
                         {off.toFixed(1)} Hz
                       </span>
-                      <span class="flex-1 overflow-hidden font-mono text-[10px] whitespace-nowrap text-[#8b949e]" style={{ direction: 'rtl', 'text-align': 'left' }}>
+                      <span class="flex-1 overflow-hidden font-mono text-[10px] whitespace-nowrap text-ui-t2" style={{ direction: 'rtl', 'text-align': 'left' }}>
                         {candidateTexts()[i()] ?? '—'}
                       </span>
                       <Show when={i() === selectedCandidate()}>
-                        <span class="shrink-0 text-[9px] text-[#2ea043]">▶</span>
+                        <span class="shrink-0 text-[9px] text-ui-good2">▶</span>
                       </Show>
                     </div>
                   )}
@@ -1435,7 +1435,7 @@ export default function MFSKDecoder(props: DecoderProps): JSX.Element {
           {/* Decoded text */}
           <div class="mt-2 shrink-0">
             <div class="mb-1 flex items-center justify-between">
-              <span class="text-xs font-semibold text-[#8b949e]">
+              <span class="text-xs font-semibold text-ui-t2">
                 Decoded ·{' '}
                 {encoding() === 'ccir476'
                   ? 'CCIR476 SITOR-B'
@@ -1452,7 +1452,7 @@ export default function MFSKDecoder(props: DecoderProps): JSX.Element {
                     if (t) navigator.clipboard.writeText(t).catch(() => {})
                   }}
                   title="Copy decoded text"
-                  class="rounded border border-[#30363d] px-1.5 py-0.5 text-xs text-[#484f58] transition-colors hover:border-[#484f58] hover:text-[#c9d1d9]"
+                  class="rounded border border-ui-line2 px-1.5 py-0.5 text-xs text-ui-t3 transition-colors hover:border-ui-line3 hover:text-ui-t1"
                 >
                   copy
                 </button>
@@ -1467,7 +1467,7 @@ export default function MFSKDecoder(props: DecoderProps): JSX.Element {
                     processor.clearSymbols()
                   }}
                   title="Clear text and buffer"
-                  class="rounded border border-[#30363d] px-1.5 py-0.5 text-xs text-[#484f58] transition-colors hover:border-[#484f58] hover:text-[#c9d1d9]"
+                  class="rounded border border-ui-line2 px-1.5 py-0.5 text-xs text-ui-t3 transition-colors hover:border-ui-line3 hover:text-ui-t1"
                 >
                   ×
                 </button>
@@ -1475,7 +1475,7 @@ export default function MFSKDecoder(props: DecoderProps): JSX.Element {
             </div>
             <pre
               ref={txtEl}
-              class="overflow-auto rounded border border-[#30363d] bg-[#0d1117] px-2 py-1.5 font-mono text-xs break-all whitespace-pre-wrap text-[#c9d1d9]"
+              class="overflow-auto rounded border border-ui-line2 bg-ui-page px-2 py-1.5 font-mono text-xs break-all whitespace-pre-wrap text-ui-t1"
               style={{ height: '6rem' }}
             ></pre>
           </div>
@@ -1483,7 +1483,7 @@ export default function MFSKDecoder(props: DecoderProps): JSX.Element {
 
         {/* Drag handle 0<->1 */}
         <div class="group hidden w-3 shrink-0 cursor-col-resize items-center justify-center self-stretch lg:flex" onMouseDown={(e) => startDrag(e, 0)}>
-          <div class="h-full w-px bg-[#30363d] transition-colors group-hover:bg-[#2ea043]/50" />
+          <div class="h-full w-px bg-ui-hover transition-colors group-hover:bg-ui-good2/50" />
         </div>
 
         {/* ── Panel 2: Audio Analysis. In I/Q mode (see audioSourceKind()
@@ -1582,16 +1582,16 @@ export default function MFSKDecoder(props: DecoderProps): JSX.Element {
 
         {/* Drag handle 1<->2 */}
         <div class="group hidden w-3 shrink-0 cursor-col-resize items-center justify-center self-stretch lg:flex" onMouseDown={(e) => startDrag(e, 1)}>
-          <div class="h-full w-px bg-[#30363d] transition-colors group-hover:bg-[#2ea043]/50" />
+          <div class="h-full w-px bg-ui-hover transition-colors group-hover:bg-ui-good2/50" />
         </div>
 
         {/* ── Panel 3: Decoder ── */}
-        <div class="flex min-h-[280px] min-w-0 flex-col rounded-lg border border-[#30363d] bg-[#161b22] p-3 sm:p-4 lg:min-h-0" style={{ flex: pW()[2] }}>
-          <h2 class="mb-2.5 shrink-0 text-sm font-semibold text-[#c9d1d9]">Decoder</h2>
+        <div class="flex min-h-[280px] min-w-0 flex-col rounded-lg border border-ui-line2 bg-ui-card p-3 sm:p-4 lg:min-h-0" style={{ flex: pW()[2] }}>
+          <h2 class="mb-2.5 shrink-0 text-sm font-semibold text-ui-t1">Decoder</h2>
 
           {/* Preset */}
-          <div class="mb-3 shrink-0 border-b border-[#30363d] pb-3">
-            <label class="mb-1 block text-xs text-[#8b949e]">Preset</label>
+          <div class="mb-3 shrink-0 border-b border-ui-line2 pb-3">
+            <label class="mb-1 block text-xs text-ui-t2">Preset</label>
             <select
               value=""
               onChange={(e) => {
@@ -1600,7 +1600,7 @@ export default function MFSKDecoder(props: DecoderProps): JSX.Element {
                   e.currentTarget.value = ''
                 }
               }}
-              class="w-full cursor-pointer rounded border border-[#30363d] bg-[#0d1117] px-2 py-1.5 text-sm text-[#c9d1d9] focus:border-[#2ea043] focus:outline-none"
+              class="w-full cursor-pointer rounded border border-ui-line2 bg-ui-page px-2 py-1.5 text-sm text-ui-t1 focus:border-ui-good2 focus:outline-none"
             >
               <option value="">— load preset —</option>
               <optgroup label="── RTTY ──">
@@ -1632,9 +1632,9 @@ export default function MFSKDecoder(props: DecoderProps): JSX.Element {
           </div>
 
           {/* Decoder params */}
-          <div class="mb-3 shrink-0 space-y-2 border-b border-[#30363d] pb-3">
+          <div class="mb-3 shrink-0 space-y-2 border-b border-ui-line2 pb-3">
             <div class="flex items-center gap-2 text-xs">
-              <span class="w-16 shrink-0 text-[#8b949e]">Baud rate</span>
+              <span class="w-16 shrink-0 text-ui-t2">Baud rate</span>
               <NumberField
                 value={baudRate()}
                 parse={(raw) => {
@@ -1642,23 +1642,23 @@ export default function MFSKDecoder(props: DecoderProps): JSX.Element {
                   return Number.isFinite(v) && v > 0 ? v : null
                 }}
                 onCommit={setBaudRate}
-                class="min-w-0 flex-1 rounded border border-[#30363d] bg-[#0d1117] px-2 py-1 font-mono text-[#c9d1d9] focus:border-[#2ea043] focus:outline-none"
+                class="min-w-0 flex-1 rounded border border-ui-line2 bg-ui-page px-2 py-1 font-mono text-ui-t1 focus:border-ui-good2 focus:outline-none"
               />
-              <span class="shrink-0 text-[#484f58]">Bd</span>
+              <span class="shrink-0 text-ui-t3">Bd</span>
             </div>
             <div class="flex items-center gap-2 text-xs">
-              <span class="w-16 shrink-0 text-[#8b949e]">Band width</span>
+              <span class="w-16 shrink-0 text-ui-t2">Band width</span>
               <NumberField
                 value={channelBw()}
                 min={5}
                 max={1000}
                 onCommit={setChannelBw}
-                class="min-w-0 flex-1 rounded border border-[#30363d] bg-[#0d1117] px-2 py-1 font-mono text-[#c9d1d9] focus:border-[#2ea043] focus:outline-none"
+                class="min-w-0 flex-1 rounded border border-ui-line2 bg-ui-page px-2 py-1 font-mono text-ui-t1 focus:border-ui-good2 focus:outline-none"
               />
-              <span class="shrink-0 text-[#484f58]">Hz</span>
+              <span class="shrink-0 text-ui-t3">Hz</span>
             </div>
             <div class="flex items-center gap-2 text-xs">
-              <span class="w-16 shrink-0 text-[#8b949e]">Squelch</span>
+              <span class="w-16 shrink-0 text-ui-t2">Squelch</span>
               <input
                 type="range"
                 min={0}
@@ -1666,16 +1666,16 @@ export default function MFSKDecoder(props: DecoderProps): JSX.Element {
                 step={1}
                 value={squelch()}
                 onInput={(e) => setSquelch(parseInt(e.currentTarget.value))}
-                class="flex-1 accent-[#e3b341]"
+                class="flex-1 accent-ui-warn"
               />
-              <span class="w-8 shrink-0 text-right font-mono text-[#e3b341]">{squelch()}%</span>
+              <span class="w-8 shrink-0 text-right font-mono text-ui-warn">{squelch()}%</span>
             </div>
             <div class="flex items-center gap-2 text-xs">
-              <span class="w-16 shrink-0 text-[#8b949e]">Sq. grid</span>
+              <span class="w-16 shrink-0 text-ui-t2">Sq. grid</span>
               <Toggle checked={showGrid()} onChange={() => setShowGrid((v) => !v)} />
               <Show when={showGrid()}>
-                <input type="range" min={6} max={96} step={2} value={gridSize()} onInput={(e) => setGridSize(parseInt(e.currentTarget.value))} class="flex-1 accent-[#e3b341]" />
-                <span class="w-10 shrink-0 text-right font-mono text-[10px] text-[#484f58]">
+                <input type="range" min={6} max={96} step={2} value={gridSize()} onInput={(e) => setGridSize(parseInt(e.currentTarget.value))} class="flex-1 accent-ui-warn" />
+                <span class="w-10 shrink-0 text-right font-mono text-[10px] text-ui-t3">
                   {gridSize() * 2}×{gridSize()}
                 </span>
               </Show>
@@ -1683,11 +1683,11 @@ export default function MFSKDecoder(props: DecoderProps): JSX.Element {
           </div>
 
           {/* Decode options */}
-          <div class="mb-3 shrink-0 space-y-2 border-b border-[#30363d] pb-3">
-            <p class="text-[10px] font-semibold tracking-wide text-[#484f58] uppercase">Decode Options</p>
+          <div class="mb-3 shrink-0 space-y-2 border-b border-ui-line2 pb-3">
+            <p class="text-[10px] font-semibold tracking-wide text-ui-t3 uppercase">Decode Options</p>
 
             <div class="flex items-center gap-2 text-xs">
-              <span class="w-16 shrink-0 text-[#8b949e]">Bit order</span>
+              <span class="w-16 shrink-0 text-ui-t2">Bit order</span>
               <SegBtn
                 options={[{ label: 'MSB', value: 'msb' }, { label: 'LSB', value: 'lsb' }]}
                 value={decoderOpts().bitOrder ?? 'msb'}
@@ -1696,7 +1696,7 @@ export default function MFSKDecoder(props: DecoderProps): JSX.Element {
             </div>
 
             <div class="flex items-center gap-2 text-xs">
-              <span class="w-16 shrink-0 text-[#8b949e]">Oversample</span>
+              <span class="w-16 shrink-0 text-ui-t2">Oversample</span>
               <SegBtn
                 options={[{ label: '1×', value: 1 }, { label: '2×', value: 2 }, { label: '4×', value: 4 }]}
                 value={decoderOpts().oversampleFactor ?? 1}
@@ -1705,7 +1705,7 @@ export default function MFSKDecoder(props: DecoderProps): JSX.Element {
             </div>
 
             <div class="flex items-center gap-2 text-xs">
-              <span class="w-16 shrink-0 text-[#8b949e]">Sync mode</span>
+              <span class="w-16 shrink-0 text-ui-t2">Sync mode</span>
               <SegBtn
                 options={[{ label: 'Free', value: 'free' }, { label: 'Start-bit', value: 'start-bit' }]}
                 value={decoderOpts().syncMode ?? 'free'}
@@ -1715,7 +1715,7 @@ export default function MFSKDecoder(props: DecoderProps): JSX.Element {
 
             <Show when={isSyncMode()}>
               <div class="flex items-center gap-2 text-xs">
-                <span class="w-16 shrink-0 text-[#8b949e]">Stop bits</span>
+                <span class="w-16 shrink-0 text-ui-t2">Stop bits</span>
                 <SegBtn
                   options={[{ label: '1', value: 1 }, { label: '1.5', value: 1.5 }, { label: '2', value: 2 }]}
                   value={decoderOpts().stopBitSymbols ?? 1}
@@ -1723,29 +1723,29 @@ export default function MFSKDecoder(props: DecoderProps): JSX.Element {
                 />
               </div>
               <div class="flex items-center gap-2 text-xs">
-                <span class="w-16 shrink-0 text-[#8b949e]">Char bits</span>
+                <span class="w-16 shrink-0 text-ui-t2">Char bits</span>
                 <NumberField
                   value={decoderOpts().charBits ?? 8}
                   min={5}
                   max={8}
                   onCommit={(n) => setDecoderOpts((o) => ({ ...o, charBits: n }))}
-                  class="w-16 rounded border border-[#30363d] bg-[#0d1117] px-2 py-0.5 font-mono text-[#c9d1d9] focus:border-[#2ea043] focus:outline-none"
+                  class="w-16 rounded border border-ui-line2 bg-ui-page px-2 py-0.5 font-mono text-ui-t1 focus:border-ui-good2 focus:outline-none"
                 />
-                <span class="text-[#484f58]">bits</span>
+                <span class="text-ui-t3">bits</span>
               </div>
               <div class="flex items-center gap-2 text-xs">
-                <span class="w-16 shrink-0 text-[#8b949e]">Sideband</span>
+                <span class="w-16 shrink-0 text-ui-t2">Sideband</span>
                 <SegBtn
                   options={[{ label: 'USB', value: 0 }, { label: 'LSB', value: 1 }]}
                   value={(decoderOpts().reverseShift ?? false) ? 1 : 0}
                   onChange={(v) => setDecoderOpts((o) => ({ ...o, reverseShift: v === 1 }))}
                 />
-                <span class="text-[10px] text-[#484f58]">{(decoderOpts().reverseShift ?? false) ? 'ch0=Sp' : 'ch0=Mk'}</span>
+                <span class="text-[10px] text-ui-t3">{(decoderOpts().reverseShift ?? false) ? 'ch0=Sp' : 'ch0=Mk'}</span>
               </div>
             </Show>
 
             <div class="flex items-center gap-2 text-xs">
-              <span class="w-16 shrink-0 text-[#8b949e]">Encoding</span>
+              <span class="w-16 shrink-0 text-ui-t2">Encoding</span>
               <SegBtn
                 options={[
                   { label: 'ASCII', value: 'ascii' },
@@ -1760,20 +1760,20 @@ export default function MFSKDecoder(props: DecoderProps): JSX.Element {
 
             <Show when={!isSyncMode()}>
               <div class="flex items-center gap-2 text-xs">
-                <span class="w-16 shrink-0 text-[#8b949e]">Gray code</span>
+                <span class="w-16 shrink-0 text-ui-t2">Gray code</span>
                 <Toggle checked={decoderOpts().useGrayCode ?? false} onChange={() => setDecoderOpts((o) => ({ ...o, useGrayCode: !(o.useGrayCode ?? false) }))} />
-                <span class="text-[10px] text-[#484f58]">MFSK tone→bits</span>
+                <span class="text-[10px] text-ui-t3">MFSK tone→bits</span>
               </div>
             </Show>
 
             <Show when={encoding() === 'varicode' && !isSyncMode()}>
               <div class="flex items-center gap-2 text-xs">
-                <span class="w-16 shrink-0 text-[#8b949e]">FEC</span>
+                <span class="w-16 shrink-0 text-ui-t2">FEC</span>
                 <SegBtn options={[{ label: 'None', value: 'none' }, { label: 'K7 R½', value: 'k7r12' }]} value={fec()} onChange={(v) => setFec(v as FECMode)} />
               </div>
               <Show when={fec() === 'k7r12'}>
                 <div class="flex items-center gap-2 text-xs">
-                  <span class="w-16 shrink-0 text-[#8b949e]">IL depth</span>
+                  <span class="w-16 shrink-0 text-ui-t2">IL depth</span>
                   <NumberField
                     value={interleaverDepth()}
                     parse={(raw) => {
@@ -1781,9 +1781,9 @@ export default function MFSKDecoder(props: DecoderProps): JSX.Element {
                       return Number.isFinite(v) && v > 0 ? Math.min(100, v) : null
                     }}
                     onCommit={setInterleaverDepth}
-                    class="w-16 rounded border border-[#30363d] bg-[#0d1117] px-2 py-0.5 font-mono text-[#c9d1d9] focus:border-[#2ea043] focus:outline-none"
+                    class="w-16 rounded border border-ui-line2 bg-ui-page px-2 py-0.5 font-mono text-ui-t1 focus:border-ui-good2 focus:outline-none"
                   />
-                  <span class="text-[10px] text-[#484f58]">symbols</span>
+                  <span class="text-[10px] text-ui-t3">symbols</span>
                 </div>
               </Show>
             </Show>
@@ -1791,11 +1791,11 @@ export default function MFSKDecoder(props: DecoderProps): JSX.Element {
 
           {/* Tones */}
           <div class="mb-1.5 flex shrink-0 items-center justify-between">
-            <span class="text-xs font-semibold text-[#8b949e]">Tones ({channels().length})</span>
+            <span class="text-xs font-semibold text-ui-t2">Tones ({channels().length})</span>
             <button
               onClick={addChannel}
               disabled={channels().length >= 128}
-              class="flex items-center gap-1 rounded bg-[#238636] px-2 py-0.5 text-xs text-white transition-colors hover:bg-[#2ea043] disabled:cursor-not-allowed disabled:opacity-40"
+              class="flex items-center gap-1 rounded bg-ui-good3 px-2 py-0.5 text-xs text-white transition-colors hover:bg-ui-good2 disabled:cursor-not-allowed disabled:opacity-40"
             >
               <svg xmlns="http://www.w3.org/2000/svg" class="h-3 w-3" viewBox="0 0 20 20" fill="currentColor">
                 <path fill-rule="evenodd" d="M10 3a1 1 0 011 1v5h5a1 1 0 110 2h-5v5a1 1 0 11-2 0v-5H4a1 1 0 110-2h5V4a1 1 0 011-1z" clip-rule="evenodd" />
@@ -1806,7 +1806,7 @@ export default function MFSKDecoder(props: DecoderProps): JSX.Element {
 
           {/* Group geometry — move/space the whole tone set at once */}
           <Show when={channels().length > 0}>
-            <div class="mb-1 flex shrink-0 items-center gap-1.5 text-[10px] text-[#8b949e]">
+            <div class="mb-1 flex shrink-0 items-center gap-1.5 text-[10px] text-ui-t2">
               <span class="shrink-0">Center</span>
               <NumberField
                 value={toneCenter()}
@@ -1815,9 +1815,9 @@ export default function MFSKDecoder(props: DecoderProps): JSX.Element {
                 step={10}
                 onCommit={applyToneCenter}
                 title="Center of the tone group — shifts all tones together"
-                class="w-14 rounded border border-[#30363d] bg-[#0d1117] px-1.5 py-0.5 font-mono text-[#c9d1d9] focus:border-[#2ea043] focus:outline-none"
+                class="w-14 rounded border border-ui-line2 bg-ui-page px-1.5 py-0.5 font-mono text-ui-t1 focus:border-ui-good2 focus:outline-none"
               />
-              <span class="shrink-0 text-[#484f58]">Hz</span>
+              <span class="shrink-0 text-ui-t3">Hz</span>
               <span class="ml-1 shrink-0">Spacing</span>
               <NumberField
                 value={toneSpacing()}
@@ -1827,16 +1827,16 @@ export default function MFSKDecoder(props: DecoderProps): JSX.Element {
                 onCommit={applyToneSpacing}
                 disabled={channels().length < 2}
                 title="Gap between adjacent tones — re-lays the group out evenly around the center"
-                class="w-12 rounded border border-[#30363d] bg-[#0d1117] px-1.5 py-0.5 font-mono text-[#c9d1d9] focus:border-[#2ea043] focus:outline-none disabled:opacity-40"
+                class="w-12 rounded border border-ui-line2 bg-ui-page px-1.5 py-0.5 font-mono text-ui-t1 focus:border-ui-good2 focus:outline-none disabled:opacity-40"
               />
-              <span class="shrink-0 text-[#484f58]">Hz</span>
+              <span class="shrink-0 text-ui-t3">Hz</span>
             </div>
-            <p class="mb-1.5 shrink-0 text-[9px] text-[#484f58]">marker drag moves all tones · shift+drag moves one</p>
+            <p class="mb-1.5 shrink-0 text-[9px] text-ui-t3">marker drag moves all tones · shift+drag moves one</p>
           </Show>
 
           <div class="flex-1 space-y-0.5 overflow-y-auto pr-0.5">
             <Show when={channels().length === 0}>
-              <p class="py-3 text-center text-xs text-[#484f58]">Add a tone to start decoding.</p>
+              <p class="py-3 text-center text-xs text-ui-t3">Add a tone to start decoding.</p>
             </Show>
             <For each={channels()}>
               {(ch, i) => (
@@ -1855,8 +1855,8 @@ export default function MFSKDecoder(props: DecoderProps): JSX.Element {
             </For>
           </div>
 
-          <div class="mt-2 shrink-0 border-t border-[#30363d] pt-2">
-            <div class="text-center font-mono text-[10px] text-[#484f58]">
+          <div class="mt-2 shrink-0 border-t border-ui-line2 pt-2">
+            <div class="text-center font-mono text-[10px] text-ui-t3">
               {channels().length} tones · {bps()} bit/symbol · {(baudRate() * bps()).toFixed(1)} bit/s
             </div>
           </div>

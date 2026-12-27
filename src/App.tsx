@@ -173,14 +173,14 @@ function MemDebugBar(props: { contacts: Map<string, Contact> }) {
   })
   const heapColor = createMemo(() => {
     const pct = heapPct()
-    return pct === null ? '#484f58' : pct > 75 ? '#f85149' : pct > 50 ? '#e3b341' : '#2ea043'
+    return pct === null ? '#6f7a8e' : pct > 75 ? '#ef4444' : pct > 50 ? '#eab308' : '#16a34a'
   })
 
   return (
     <Show when={snap()}>
-      <div class="shrink-0 border-t border-[#21262d] bg-[#0d1117]/80 px-4 py-1 sm:px-6 lg:px-8">
-        <div class="flex flex-wrap items-center gap-x-4 gap-y-0.5 font-mono text-[10px] text-[#484f58]">
-          <span class="text-[#30363d] select-none">⬡ mem</span>
+      <div class="shrink-0 border-t border-ui-line bg-ui-page/80 px-4 py-1 sm:px-6 lg:px-8">
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-0.5 font-mono text-[10px] text-ui-t3">
+          <span class="text-ui-t4 select-none">⬡ mem</span>
           <Show
             when={snap()!.heapMB !== null}
             fallback={<span title="Chrome only — enable chrome://flags/#enable-precise-memory-info for accuracy">heap n/a</span>}
@@ -190,37 +190,37 @@ function MemDebugBar(props: { contacts: Map<string, Contact> }) {
             </span>
           </Show>
           <span>
-            contacts <span class="text-[#8b949e]">{snap()!.contacts}</span>
+            contacts <span class="text-ui-t2">{snap()!.contacts}</span>
           </span>
           <span>
-            msgs <span class="text-[#8b949e]">{snap()!.totalMsgs}</span>
+            msgs <span class="text-ui-t2">{snap()!.totalMsgs}</span>
           </span>
           <span>
-            DOM <span class="text-[#8b949e]">{snap()!.domNodes}</span>
+            DOM <span class="text-ui-t2">{snap()!.domNodes}</span>
           </span>
           <Show when={wasmStatus() && wasmStatus()!.generation > 0}>
-            <span class="text-[#30363d] select-none">· ⬡ wasm</span>
+            <span class="text-ui-t4 select-none">· ⬡ wasm</span>
             <span title="active decode engine">{wasmStats()?.engine ?? (wasmStatus()!.engines.length ? wasmStatus()!.engines.join('+') : 'loading…')}</span>
             <Show when={wasmStats()}>
               <span title="WASM memory: live allocations / reserved linear memory">
                 heap{' '}
-                <span class="text-[#8b949e]">
+                <span class="text-ui-t2">
                   {(wasmStats()!.heapUsedBytes / 1024 / 1024).toFixed(1)}/{Math.round(wasmStats()!.heapBytes / 1024 / 1024)} MB
                 </span>
               </span>
               <span title="last decode time inside the worker">
-                dec <span class="text-[#8b949e]">{(wasmStats()!.decodeMs / 1000).toFixed(1)}s</span>
+                dec <span class="text-ui-t2">{(wasmStats()!.decodeMs / 1000).toFixed(1)}s</span>
               </span>
             </Show>
             <Show when={wasmStatus()!.generation > 1}>
               <span title="worker respawn count">
-                gen <span class="text-[#8b949e]">{wasmStatus()!.generation}</span>
+                gen <span class="text-ui-t2">{wasmStatus()!.generation}</span>
               </span>
             </Show>
           </Show>
           <span class="ml-auto flex items-center gap-2">
             <span title="app version">v{__APP_VERSION__}</span>
-            <a href="https://github.com/acesso/Signal-Decoder" target="_blank" rel="noopener noreferrer" class="text-[#8b949e] transition-colors hover:text-[#58a6ff]" title="source code on GitHub">
+            <a href="https://github.com/acesso/Signal-Decoder" target="_blank" rel="noopener noreferrer" class="text-ui-t2 transition-colors hover:text-ui-acc" title="source code on GitHub">
               GitHub ↗
             </a>
           </span>
@@ -311,12 +311,12 @@ function TopBar(props: {
   const recHasAudio = createMemo(() => recStatus().inputSec > 0 || recStatus().outputSec > 0)
 
   return (
-    <div class="shrink-0 rounded-lg border border-[#30363d] bg-[#161b22] px-4 py-3">
+    <div class="shrink-0 rounded-lg border border-ui-line2 bg-ui-card px-4 py-3">
       <div class="flex flex-wrap items-center gap-3">
         <Show
           when={!isRecording()}
           fallback={
-            <button onClick={() => props.controls?.stop()} class="flex items-center gap-2 rounded-md bg-[#da3633] px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#f85149]">
+            <button onClick={() => props.controls?.stop()} class="flex items-center gap-2 rounded-md bg-ui-bad2 px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-ui-bad">
               <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
                 <path
                   fill-rule="evenodd"
@@ -331,7 +331,7 @@ function TopBar(props: {
           <button
             onClick={() => props.controls?.start()}
             disabled={!isSupported() || !props.controls}
-            class="flex items-center gap-2 rounded-md bg-[#238636] px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#2ea043] disabled:cursor-not-allowed disabled:opacity-50"
+            class="flex items-center gap-2 rounded-md bg-ui-good3 px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-ui-good2 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
               <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clip-rule="evenodd" />
@@ -342,7 +342,7 @@ function TopBar(props: {
 
         <Show when={props.bridgeReconnecting}>
           <span
-            class="flex items-center gap-1.5 text-xs font-semibold text-[#d29922]"
+            class="flex items-center gap-1.5 text-xs font-semibold text-ui-warn2"
             title="The bridge's audio/I-Q connection dropped (Wi-Fi hiccup or bridge reboot) — retrying automatically"
           >
             <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5 animate-spin" viewBox="0 0 20 20" fill="currentColor">
@@ -355,7 +355,7 @@ function TopBar(props: {
         <button
           onClick={() => props.controls?.reset()}
           disabled={!props.controls}
-          class="flex items-center gap-1.5 rounded-md border border-[#30363d] bg-[#21262d] px-4 py-2 text-sm font-semibold text-[#c9d1d9] transition-colors hover:bg-[#30363d] disabled:cursor-not-allowed disabled:opacity-40"
+          class="flex items-center gap-1.5 rounded-md border border-ui-line2 bg-ui-raise px-4 py-2 text-sm font-semibold text-ui-t1 transition-colors hover:bg-ui-hover disabled:cursor-not-allowed disabled:opacity-40"
         >
           <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
             <path
@@ -377,10 +377,10 @@ function TopBar(props: {
               ? `Download the last ${recDurationLabel(recStatus().durationSec)} of audio as WAV (input ${recStatus().inputSec}s buffered${recStatus().outputSec > 0 ? `, TX out ${recStatus().outputSec}s` : ''})`
               : 'Nothing buffered yet — audio is captured while decoding runs'
           }
-          class="flex items-center gap-1.5 rounded-md border border-[#30363d] bg-[#21262d] px-4 py-2 text-sm font-semibold text-[#c9d1d9] transition-colors hover:bg-[#30363d] disabled:cursor-not-allowed disabled:opacity-40"
+          class="flex items-center gap-1.5 rounded-md border border-ui-line2 bg-ui-raise px-4 py-2 text-sm font-semibold text-ui-t1 transition-colors hover:bg-ui-hover disabled:cursor-not-allowed disabled:opacity-40"
         >
           <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
-            <circle cx="10" cy="10" r="6" fill={isRecording() ? '#f85149' : 'currentColor'} />
+            <circle cx="10" cy="10" r="6" fill={isRecording() ? '#ef4444' : 'currentColor'} />
           </svg>
           Rec
         </button>
@@ -389,7 +389,7 @@ function TopBar(props: {
           onClick={() => setShowGlobals((v) => !v)}
           title="Global settings"
           aria-expanded={showGlobals()}
-          class={`flex items-center rounded-md border bg-[#21262d] px-3 py-2 text-sm font-semibold text-[#c9d1d9] transition-colors hover:bg-[#30363d] ${showGlobals() ? 'border-[#58a6ff]' : 'border-[#30363d]'}`}
+          class={`flex items-center rounded-md border bg-ui-raise px-3 py-2 text-sm font-semibold text-ui-t1 transition-colors hover:bg-ui-hover ${showGlobals() ? 'border-ui-acc' : 'border-ui-line2'}`}
         >
           <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
             <path
@@ -402,19 +402,19 @@ function TopBar(props: {
 
         {/* FT sub-mode selector — inline in the bar when FT is active */}
         <Show when={props.mode === 'ft'}>
-          <div class="ml-2 border-l border-[#30363d] pl-3">
+          <div class="ml-2 border-l border-ui-line2 pl-3">
             <FTModeSelector mode={props.ftMode} onChange={props.onFTModeChange} />
           </div>
         </Show>
 
-        <div class="ml-auto flex flex-col items-end gap-0.5 text-[10px] text-[#8b949e] whitespace-nowrap">
+        <div class="ml-auto flex flex-col items-end gap-0.5 text-[10px] text-ui-t2 whitespace-nowrap">
           <div class="flex items-center gap-1.5">
             <span class="shrink-0">I/Q</span>
             <select
               value={props.rxIQSource}
               onChange={(e) => props.onRxSourcesChange(e.currentTarget.value as RxIQSource, props.rxAudioSource)}
               title="Where the I/Q (waterfall and I/Q demodulation) comes from. Auto uses the bridge when it's set to carry I/Q."
-              class="cursor-pointer rounded border border-[#30363d] bg-[#0d1117] px-1.5 py-0.5 font-mono text-[#c9d1d9] focus:border-[#2ea043] focus:outline-none"
+              class="cursor-pointer rounded border border-ui-line2 bg-ui-page px-1.5 py-0.5 font-mono text-ui-t1 focus:border-ui-good2 focus:outline-none"
             >
               <option value="auto">Auto</option>
               <option value="off">Off</option>
@@ -429,7 +429,7 @@ function TopBar(props: {
               value={props.rxAudioSource}
               onChange={(e) => props.onRxSourcesChange(props.rxIQSource, e.currentTarget.value as RxAudioSource)}
               title="What the decoders listen to. Auto: the demodulated I/Q when I/Q is running, else the bridge's audio, else the sound card."
-              class="cursor-pointer rounded border border-[#30363d] bg-[#0d1117] px-1.5 py-0.5 font-mono text-[#c9d1d9] focus:border-[#2ea043] focus:outline-none"
+              class="cursor-pointer rounded border border-ui-line2 bg-ui-page px-1.5 py-0.5 font-mono text-ui-t1 focus:border-ui-good2 focus:outline-none"
             >
               <option value="auto">Auto</option>
               <option value="iq">Demodulated I/Q</option>
@@ -441,7 +441,7 @@ function TopBar(props: {
               what's being used; showing this in that case would just
               repeat the selector's own value back at the operator. */}
           <Show when={props.audioSourceOverride === 'auto' && isRecording() && props.audioSource}>
-            <span class="text-[#c9d1d9] font-semibold">
+            <span class="text-ui-t1 font-semibold">
               {props.audioSource === 'bridge-iq'
                 ? 'ESP32 Bridge (I/Q, demodulated)'
                 : props.audioSource === 'bridge'
@@ -452,13 +452,13 @@ function TopBar(props: {
         </div>
 
         <Show when={error()}>
-          <span class="font-mono text-xs text-[#f85149]">{error()}</span>
+          <span class="font-mono text-xs text-ui-bad">{error()}</span>
         </Show>
       </div>
 
       <Show when={showGlobals()}>
-        <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-[#30363d] pt-3 text-xs text-[#8b949e]">
-          <span class="font-semibold text-[#c9d1d9]">Audio ring buffer</span>
+        <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-ui-line2 pt-3 text-xs text-ui-t2">
+          <span class="font-semibold text-ui-t1">Audio ring buffer</span>
           <label class="flex items-center gap-1.5">
             keep last
             <select
@@ -467,7 +467,7 @@ function TopBar(props: {
                 audioRecorder.setDurationSec(Number(e.currentTarget.value))
                 setRecStatus(audioRecorder.status())
               }}
-              class="rounded border border-[#30363d] bg-[#0d1117] px-2 py-1 text-[#c9d1d9]"
+              class="rounded border border-ui-line2 bg-ui-page px-2 py-1 text-ui-t1"
             >
               <For each={REC_DURATION_CHOICES_SEC}>{(sec) => <option value={sec}>{recDurationLabel(sec)}</option>}</For>
             </select>
@@ -481,7 +481,7 @@ function TopBar(props: {
               setRecStatus(audioRecorder.status())
             }}
             disabled={!recHasAudio()}
-            class="rounded border border-[#30363d] bg-[#21262d] px-2.5 py-1 text-[#c9d1d9] transition-colors hover:bg-[#30363d] disabled:cursor-not-allowed disabled:opacity-40"
+            class="rounded border border-ui-line2 bg-ui-raise px-2.5 py-1 text-ui-t1 transition-colors hover:bg-ui-hover disabled:cursor-not-allowed disabled:opacity-40"
           >
             Clear
           </button>
@@ -489,14 +489,14 @@ function TopBar(props: {
           {/* Diagnostics — separated from the ring-buffer controls above by a
               full-width break so it reads as its own concern rather than
               another recording setting. */}
-          <div class="flex w-full items-center gap-x-4 gap-y-2 border-t border-[#30363d] pt-3">
-            <span class="font-semibold text-[#c9d1d9]">Diagnostics</span>
+          <div class="flex w-full items-center gap-x-4 gap-y-2 border-t border-ui-line2 pt-3">
+            <span class="font-semibold text-ui-t1">Diagnostics</span>
             <label class="flex cursor-pointer items-center gap-1.5 select-none">
               <input
                 type="checkbox"
                 checked={debugMode()}
                 onChange={(e) => setDebugMode(e.currentTarget.checked)}
-                class="accent-[#58a6ff]"
+                class="accent-ui-acc"
               />
               Debug mode
             </label>
@@ -507,15 +507,15 @@ function TopBar(props: {
               Selecting the device here is separate from USING it: the
               "Soundcard (I/Q)" entry in the Audio source selector is what
               actually routes decoding through it. */}
-          <div class="flex w-full flex-wrap items-center gap-x-4 gap-y-2 border-t border-[#30363d] pt-3">
-            <span class="font-semibold text-[#c9d1d9]">Soundcard I/Q input</span>
+          <div class="flex w-full flex-wrap items-center gap-x-4 gap-y-2 border-t border-ui-line2 pt-3">
+            <span class="font-semibold text-ui-t1">Soundcard I/Q input</span>
             <label class="flex items-center gap-1.5">
               device
               <select
                 value={props.soundcardIQDeviceId}
                 onFocus={() => void refreshDevices()}
                 onChange={(e) => props.onSoundcardIQDeviceIdChange(e.currentTarget.value)}
-                class="max-w-[22rem] rounded border border-[#30363d] bg-[#0d1117] px-2 py-1 text-[#c9d1d9]"
+                class="max-w-[22rem] rounded border border-ui-line2 bg-ui-page px-2 py-1 text-ui-t1"
               >
                 <option value="">System default input</option>
                 <For each={devices()}>{(d) => <option value={d.deviceId}>{d.label}</option>}</For>
@@ -534,15 +534,15 @@ function TopBar(props: {
               panel of its own: its device picker is here, so its controls
               belong beside it. All persist via useIQBridge's own
               localStorage keys. */}
-          <div class="flex w-full flex-wrap items-center gap-x-4 gap-y-2 border-t border-[#30363d] pt-3">
-            <span class="font-semibold text-[#c9d1d9]">I/Q signal</span>
+          <div class="flex w-full flex-wrap items-center gap-x-4 gap-y-2 border-t border-ui-line2 pt-3">
+            <span class="font-semibold text-ui-t1">I/Q signal</span>
 
             <label class="flex items-center gap-1.5" title="Swaps or inverts the I and Q channels. A receiver wired the other way round, or a soundcard with reversed channels, mirrors the spectrum — signals appear on the wrong side of centre. Fix it here rather than rewiring.">
               invert
               <select
                 value={props.iqCorrection}
                 onChange={(e) => props.onIQCorrectionChange(e.currentTarget.value as IQCorrection)}
-                class="rounded border border-[#30363d] bg-[#0d1117] px-2 py-1 text-[#c9d1d9]"
+                class="rounded border border-ui-line2 bg-ui-page px-2 py-1 text-ui-t1"
               >
                 <option value="none">None</option>
                 <option value="swap">Swap I/Q</option>
@@ -555,7 +555,7 @@ function TopBar(props: {
               <select
                 value={props.iqSoundcardRateHz}
                 onChange={(e) => props.onIQSoundcardRateChange(Number(e.currentTarget.value))}
-                class="rounded border border-[#30363d] bg-[#0d1117] px-2 py-1 text-[#c9d1d9]"
+                class="rounded border border-ui-line2 bg-ui-page px-2 py-1 text-ui-t1"
               >
                 <option value="0">Browser default</option>
                 <For each={props.iqSoundcardRateOptions}>
@@ -569,7 +569,7 @@ function TopBar(props: {
                 type="checkbox"
                 checked={props.iqNoiseReducer}
                 onChange={(e) => props.onIQNoiseReducerChange(e.currentTarget.checked)}
-                class="accent-[#58a6ff]"
+                class="accent-ui-acc"
               />
               noise reduction
             </label>
@@ -579,14 +579,14 @@ function TopBar(props: {
                 type="checkbox"
                 checked={props.iqHighpassEnabled}
                 onChange={(e) => props.onIQHighpassEnabledChange(e.currentTarget.checked)}
-                class="accent-[#58a6ff]"
+                class="accent-ui-acc"
               />
               highpass
               <select
                 value={props.iqHighpassHz}
                 disabled={!props.iqHighpassEnabled}
                 onChange={(e) => props.onIQHighpassHzChange(Number(e.currentTarget.value))}
-                class="rounded border border-[#30363d] bg-[#0d1117] px-2 py-1 text-[#c9d1d9] disabled:opacity-40"
+                class="rounded border border-ui-line2 bg-ui-page px-2 py-1 text-ui-t1 disabled:opacity-40"
               >
                 <For each={[20, 50, 100, 150, 200, 300, 400, 500, 700, 1000]}>
                   {(hz) => <option value={hz}>{hz} Hz</option>}
@@ -602,7 +602,7 @@ function TopBar(props: {
 
 // ── TX collapsed summary chips ───────────────────────────────────────────────
 
-const TX_STATUS_COLOR: Record<string, string> = { idle: '#484f58', waiting: '#e3b341', encoding: '#58a6ff', playing: '#2ea043' }
+const TX_STATUS_COLOR: Record<string, string> = { idle: '#6f7a8e', waiting: '#eab308', encoding: '#60a5fa', playing: '#16a34a' }
 const TX_STATUS_LABEL: Record<string, string> = { idle: 'IDLE', waiting: 'WAIT', encoding: 'ENC', playing: 'TX' }
 
 // Miniature rAF-driven progress ring — pure SVG DOM mutations, no re-renders
@@ -651,7 +651,7 @@ function TxRingMini(props: { status: string; windowSec: number; playing: boolean
         return
       }
       prevSecVal = secVal
-      const color = TX_STATUS_COLOR[status] ?? '#484f58'
+      const color = TX_STATUS_COLOR[status] ?? '#6f7a8e'
       const filled = circ * progress
       svg.querySelector<SVGCircleElement>('.mring-arc')?.setAttribute('stroke', color)
       svg.querySelector<SVGCircleElement>('.mring-arc')?.setAttribute('stroke-dasharray', `${filled} ${circ - filled}`)
@@ -663,13 +663,13 @@ function TxRingMini(props: { status: string; windowSec: number; playing: boolean
     })
   })
 
-  const initColor = TX_STATUS_COLOR[props.status] ?? '#484f58'
+  const initColor = TX_STATUS_COLOR[props.status] ?? '#6f7a8e'
   return (
     <svg ref={svgEl} width={28} height={28} viewBox="0 0 72 72" class="shrink-0">
       <Show when={props.playing}>
-        <circle cx={cx} cy={cy} r={r + 6} fill="none" stroke="#2ea043" stroke-width="3" opacity={0.35} class="animate-ping" style={{ 'animation-duration': '1s' }} />
+        <circle cx={cx} cy={cy} r={r + 6} fill="none" stroke="#16a34a" stroke-width="3" opacity={0.35} class="animate-ping" style={{ 'animation-duration': '1s' }} />
       </Show>
-      <circle cx={cx} cy={cy} r={r} fill="none" stroke="#21262d" stroke-width="7" />
+      <circle cx={cx} cy={cy} r={r} fill="none" stroke="#171d2b" stroke-width="7" />
       <circle class="mring-arc" cx={cx} cy={cy} r={r} fill="none" stroke={initColor} stroke-width="7" stroke-dasharray={`0 ${circ}`} stroke-dashoffset={circ * 0.25} />
     </svg>
   )
@@ -680,54 +680,54 @@ function TxSummaryChips(props: { s: TxStatus | null }): JSX.Element {
     <Show when={props.s}>
       <span class="tx-summary-chips ml-3 inline-flex items-center gap-2 align-middle" style={{ 'line-height': '1' }}>
         <TxRingMini status={props.s!.isRunning ? props.s!.status : 'idle'} windowSec={props.s!.windowSec} playing={props.s!.status === 'playing'} />
-        <span class="font-mono text-[10px] font-bold" style={{ color: props.s!.isRunning ? (TX_STATUS_COLOR[props.s!.status] ?? '#484f58') : '#484f58' }}>
+        <span class="font-mono text-[10px] font-bold" style={{ color: props.s!.isRunning ? (TX_STATUS_COLOR[props.s!.status] ?? '#6f7a8e') : '#6f7a8e' }}>
           {TX_STATUS_LABEL[props.s!.status] ?? props.s!.status.toUpperCase()}
         </span>
         <span
           class="inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[10px]"
           style={{
-            'border-color': props.s!.queueLen > 0 ? 'rgba(88,166,255,0.4)' : '#30363d',
-            color: props.s!.queueLen > 0 ? '#58a6ff' : '#484f58',
-            background: props.s!.queueLen > 0 ? 'rgba(88,166,255,0.08)' : 'transparent',
+            'border-color': props.s!.queueLen > 0 ? 'rgba(96,165,250,0.4)' : '#454e60',
+            color: props.s!.queueLen > 0 ? '#60a5fa' : '#6f7a8e',
+            background: props.s!.queueLen > 0 ? 'rgba(96,165,250,0.08)' : 'transparent',
           }}
         >
-          <span style={{ color: props.s!.queueLen > 0 ? '#8b949e' : '#30363d' }}>Queue</span>
+          <span style={{ color: props.s!.queueLen > 0 ? '#a3adbf' : '#454e60' }}>Queue</span>
           <span class="font-bold">{props.s!.queueLen}</span>
         </span>
         <span
           class="inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[10px]"
           style={{
-            'border-color': props.s!.pendingReplies > 0 ? 'rgba(227,179,65,0.4)' : '#30363d',
-            color: props.s!.pendingReplies > 0 ? '#e3b341' : '#484f58',
-            background: props.s!.pendingReplies > 0 ? 'rgba(227,179,65,0.08)' : 'transparent',
+            'border-color': props.s!.pendingReplies > 0 ? 'rgba(234,179,8,0.4)' : '#454e60',
+            color: props.s!.pendingReplies > 0 ? '#eab308' : '#6f7a8e',
+            background: props.s!.pendingReplies > 0 ? 'rgba(234,179,8,0.08)' : 'transparent',
           }}
         >
-          <span style={{ color: props.s!.pendingReplies > 0 ? '#8b949e' : '#30363d' }}>Replies</span>
+          <span style={{ color: props.s!.pendingReplies > 0 ? '#a3adbf' : '#454e60' }}>Replies</span>
           <span class="font-bold">{props.s!.pendingReplies}</span>
         </span>
         <Show when={props.s!.autoReply}>
-          <span class="rounded border px-1.5 py-0.5 font-mono text-[10px]" style={{ color: '#58a6ff', 'border-color': 'rgba(88,166,255,0.3)', background: 'rgba(88,166,255,0.08)' }}>
+          <span class="rounded border px-1.5 py-0.5 font-mono text-[10px]" style={{ color: '#60a5fa', 'border-color': 'rgba(96,165,250,0.3)', background: 'rgba(96,165,250,0.08)' }}>
             auto
           </span>
         </Show>
         <span class="inline-flex items-center gap-1">
           <span
             class="rounded px-1 py-0.5 font-mono text-[9px] font-bold"
-            style={{ color: props.s!.autoCQ ? '#3fb950' : '#484f58', background: props.s!.autoCQ ? 'rgba(46,160,67,0.12)' : 'transparent' }}
+            style={{ color: props.s!.autoCQ ? '#22c55e' : '#6f7a8e', background: props.s!.autoCQ ? 'rgba(22,163,74,0.12)' : 'transparent' }}
             title={`Auto-CQ · every ${props.s!.autoCQIntervalMin} min`}
           >
             CQ {props.s!.autoCQIntervalMin}m
           </span>
           <span
             class="rounded px-1 py-0.5 font-mono text-[9px] font-bold"
-            style={{ color: props.s!.autoPTT ? '#e3b341' : '#484f58', background: props.s!.autoPTT ? 'rgba(227,179,65,0.12)' : 'transparent' }}
+            style={{ color: props.s!.autoPTT ? '#eab308' : '#6f7a8e', background: props.s!.autoPTT ? 'rgba(234,179,8,0.12)' : 'transparent' }}
             title="Auto-PTT"
           >
             PTT
           </span>
           <span
             class="rounded px-1 py-0.5 font-mono text-[9px] font-bold"
-            style={{ color: props.s!.allowConsecutiveTx ? '#f85149' : '#484f58', background: props.s!.allowConsecutiveTx ? 'rgba(248,81,73,0.12)' : 'transparent' }}
+            style={{ color: props.s!.allowConsecutiveTx ? '#ef4444' : '#6f7a8e', background: props.s!.allowConsecutiveTx ? 'rgba(239,68,68,0.12)' : 'transparent' }}
             title="Consecutive TX"
           >
             TX×N
@@ -743,7 +743,7 @@ function TxSummaryChips(props: { s: TxStatus | null }): JSX.Element {
 // transmits are one-shot, variable-length), just a pulsing dot + phase label
 // + live percentage/remaining time, shown only while the panel is collapsed.
 
-const SSTV_TX_STATUS_COLOR: Record<SSTVTxStatus['phase'], string> = { idle: '#484f58', encoding: '#58a6ff', playing: '#2ea043' }
+const SSTV_TX_STATUS_COLOR: Record<SSTVTxStatus['phase'], string> = { idle: '#6f7a8e', encoding: '#60a5fa', playing: '#16a34a' }
 const SSTV_TX_STATUS_LABEL: Record<SSTVTxStatus['phase'], string> = { idle: 'IDLE', encoding: 'ENC', playing: 'TX' }
 
 function SSTVTxSummaryChip(props: { s: SSTVTxStatus | null }): JSX.Element {
@@ -756,14 +756,14 @@ function SSTVTxSummaryChip(props: { s: SSTVTxStatus | null }): JSX.Element {
         />
         <span style={{ color: SSTV_TX_STATUS_COLOR[props.s!.phase] }}>{SSTV_TX_STATUS_LABEL[props.s!.phase]}</span>
         <Show when={props.s!.phase === 'playing'}>
-          <span class="text-[#8b949e]">{props.s!.remainingSec}s left</span>
+          <span class="text-ui-t2">{props.s!.remainingSec}s left</span>
         </Show>
       </span>
     </Show>
   )
 }
 
-const RTTY_TX_STATUS_COLOR: Record<RTTYTxStatus['phase'], string> = { idle: '#484f58', encoding: '#58a6ff', playing: '#2ea043' }
+const RTTY_TX_STATUS_COLOR: Record<RTTYTxStatus['phase'], string> = { idle: '#6f7a8e', encoding: '#60a5fa', playing: '#16a34a' }
 const RTTY_TX_STATUS_LABEL: Record<RTTYTxStatus['phase'], string> = { idle: 'IDLE', encoding: 'ENC', playing: 'TX' }
 
 function RTTYTxSummaryChip(props: { s: RTTYTxStatus | null }): JSX.Element {
@@ -1233,19 +1233,19 @@ function App(): JSX.Element {
       <div class="shrink-0 px-4 pt-4 pb-3 sm:px-6 sm:pt-6 lg:px-8 lg:pt-8">
         <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div>
-            <h1 class="mb-1 text-2xl font-bold text-[#c9d1d9] sm:text-3xl lg:text-4xl">Radio Signal Decoder</h1>
-            <p class="text-sm text-[#8b949e] sm:text-base">{meta().description}</p>
+            <h1 class="mb-1 text-2xl font-bold text-ui-t1 sm:text-3xl lg:text-4xl">Radio Signal Decoder</h1>
+            <p class="text-sm text-ui-t2 sm:text-base">{meta().description}</p>
           </div>
 
           <div class="flex shrink-0 items-start gap-2 self-start sm:self-auto">
           <LcdMenu />
           {/* Mode selector */}
-          <div class="flex shrink-0 items-center gap-1 self-start rounded-lg border border-[#30363d] bg-[#0d1117] p-1 sm:self-auto">
+          <div class="flex shrink-0 items-center gap-1 self-start rounded-lg border border-ui-line2 bg-ui-page p-1 sm:self-auto">
             <For each={VALID_MODES}>
               {(m) => (
                 <button
                   onClick={() => handleModeChange(m)}
-                  class={`rounded-md px-4 py-1.5 text-sm font-semibold transition-colors ${mode() === m ? 'bg-[#238636] text-white' : 'text-[#8b949e] hover:text-[#c9d1d9]'}`}
+                  class={`rounded-md px-4 py-1.5 text-sm font-semibold transition-colors ${mode() === m ? 'bg-ui-good3 text-white' : 'text-ui-t2 hover:text-ui-t1'}`}
                 >
                   {MODE_META[m].label}
                 </button>
@@ -1302,7 +1302,7 @@ function App(): JSX.Element {
             unreachable) — see catSubpanelOpen's own comment for the real
             bug this caused. Scrolling normally while a sub-panel is open
             lets its full content actually be reached. */}
-        <div class={`${catSubpanelOpen() ? '' : 'sticky top-0 z-10'} bg-[#0d1117] pb-3`}>
+        <div class={`${catSubpanelOpen() ? '' : 'sticky top-0 z-10'} bg-ui-page pb-3`}>
           <RadioCATPanel
             cat={cat}
             audioBridge={audioBridge}
@@ -1319,8 +1319,8 @@ function App(): JSX.Element {
           <div class="pb-3">
             {/* chips hidden via CSS when panel is open */}
             <style>{`details[open] .tx-summary-chips { display: none !important; }`}</style>
-            <details class="rounded-lg border border-[#30363d] bg-[#161b22]">
-              <summary class="flex cursor-pointer items-center rounded-lg px-4 py-3 text-sm font-semibold transition-colors select-none hover:bg-[#21262d] sm:px-5">
+            <details class="rounded-lg border border-ui-line2 bg-ui-card">
+              <summary class="flex cursor-pointer items-center rounded-lg px-4 py-3 text-sm font-semibold transition-colors select-none hover:bg-ui-raise sm:px-5">
                 Transmit
                 <TxSummaryChips s={txStatus()} />
               </summary>
@@ -1359,8 +1359,8 @@ function App(): JSX.Element {
           <div class="pb-3">
             {/* chip hidden via CSS when panel is open, same trick as the FT panel's tx-summary-chips */}
             <style>{`details[open] .sstv-tx-summary-chip { display: none !important; }`}</style>
-            <details ref={sstvComposerDetailsEl} class="rounded-lg border border-[#30363d] bg-[#161b22]">
-              <summary class="flex cursor-pointer items-center rounded-lg px-4 py-3 text-sm font-semibold transition-colors select-none hover:bg-[#21262d] sm:px-5">
+            <details ref={sstvComposerDetailsEl} class="rounded-lg border border-ui-line2 bg-ui-card">
+              <summary class="flex cursor-pointer items-center rounded-lg px-4 py-3 text-sm font-semibold transition-colors select-none hover:bg-ui-raise sm:px-5">
                 Compose &amp; Transmit QSO Card
                 <SSTVTxSummaryChip s={sstvTxStatus()} />
               </summary>
@@ -1381,8 +1381,8 @@ function App(): JSX.Element {
         <Show when={mode() === 'rtty' && rttyActiveConfig()}>
           <div class="pb-3">
             <style>{`details[open] .rtty-tx-summary-chip { display: none !important; }`}</style>
-            <details class="rounded-lg border border-[#30363d] bg-[#161b22]">
-              <summary class="flex cursor-pointer items-center rounded-lg px-4 py-3 text-sm font-semibold transition-colors select-none hover:bg-[#21262d] sm:px-5">
+            <details class="rounded-lg border border-ui-line2 bg-ui-card">
+              <summary class="flex cursor-pointer items-center rounded-lg px-4 py-3 text-sm font-semibold transition-colors select-none hover:bg-ui-raise sm:px-5">
                 Transmit
                 <RTTYTxSummaryChip s={rttyTxStatus()} />
               </summary>

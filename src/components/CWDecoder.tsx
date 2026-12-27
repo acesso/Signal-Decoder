@@ -12,8 +12,8 @@ const DEFAULT_PANEL_WEIGHTS = [1, 1, 0.75]
 const LS_PANEL_WEIGHTS = 'cw_panel_weights'
 
 const CH_COLORS = {
-  0: { primary: '#79c0ff', dot: '#79c0ff', dash: '#2ea043', recv: '#e3b341', text: '#c9d1d9', flash: '#f0f6fc' },
-  1: { primary: '#ffa657', dot: '#ffa657', dash: '#d2a8ff', recv: '#ff7b72', text: '#ffa657', flash: '#ffa657' },
+  0: { primary: '#93c5fd', dot: '#93c5fd', dash: '#16a34a', recv: '#eab308', text: '#e6e9f0', flash: '#f4f6fa' },
+  1: { primary: '#fdba74', dot: '#fdba74', dash: '#c4b5fd', recv: '#fca5a5', text: '#fdba74', flash: '#fdba74' },
 } as const
 
 function Toggle(props: { checked: boolean; onChange: () => void }) {
@@ -23,7 +23,7 @@ function Toggle(props: { checked: boolean; onChange: () => void }) {
       aria-checked={props.checked}
       onClick={props.onChange}
       class={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors focus:outline-none ${
-        props.checked ? 'border-[#2ea043] bg-[#238636]' : 'border-[#30363d] bg-[#21262d]'
+        props.checked ? 'border-ui-good2 bg-ui-good3' : 'border-ui-line2 bg-ui-raise'
       }`}
     >
       <span
@@ -86,14 +86,14 @@ function MorseVisualizer(props: {
             {props.label}
           </h3>
         ) : (
-          <h3 class="text-sm font-medium text-[#8b949e]">Morse Display</h3>
+          <h3 class="text-sm font-medium text-ui-t2">Morse Display</h3>
         )}
-        <span class="font-mono text-[10px] text-[#484f58]">
+        <span class="font-mono text-[10px] text-ui-t3">
           {props.isReceiving ? '⏺ receiving' : props.elements.length > 0 ? 'building…' : 'monitoring'}
         </span>
       </div>
 
-      <div class="space-y-2.5 rounded-lg border border-[#30363d] bg-[#0d1117] px-3 py-2.5">
+      <div class="space-y-2.5 rounded-lg border border-ui-line2 bg-ui-page px-3 py-2.5">
         <div class="flex min-h-[24px] flex-wrap items-center justify-center gap-2.5">
           <For each={props.elements}>
             {(el) =>
@@ -129,7 +129,7 @@ function MorseVisualizer(props: {
             />
           </Show>
           <Show when={props.elements.length === 0 && !props.isReceiving}>
-            <span class="text-xs font-mono tracking-[0.4em] text-[#30363d] select-none">· · ·</span>
+            <span class="text-xs font-mono tracking-[0.4em] text-ui-t4 select-none">· · ·</span>
           </Show>
         </div>
 
@@ -140,21 +140,21 @@ function MorseVisualizer(props: {
                 props.flashChar.char.startsWith('<') ? 'text-xl' : props.flashChar.char === '?' ? 'text-3xl' : 'text-4xl'
               }`}
               style={{
-                color: props.flashChar.char === '?' ? '#da3633' : c().flash,
+                color: props.flashChar.char === '?' ? '#dc2626' : c().flash,
                 'text-shadow':
-                  props.flashChar.char === '?' ? '0 0 16px rgba(218,54,51,0.8)' : `0 0 18px ${c().flash}88, 0 0 36px ${c().primary}44`,
+                  props.flashChar.char === '?' ? '0 0 16px rgba(220,38,38,0.8)' : `0 0 18px ${c().flash}88, 0 0 36px ${c().primary}44`,
                 animation: 'cwCharReveal 1.8s ease-in-out forwards',
               }}
             >
               {props.flashChar.char}
             </span>
           ) : (
-            <div class="h-px w-6 bg-[#21262d]" />
+            <div class="h-px w-6 bg-ui-raise" />
           )}
         </div>
 
         <Show when={props.recentChars.length > 0}>
-          <div class="flex flex-wrap items-end justify-center gap-x-2.5 gap-y-1 border-t border-[#21262d] pt-2">
+          <div class="flex flex-wrap items-end justify-center gap-x-2.5 gap-y-1 border-t border-ui-line pt-2">
             <For each={props.recentChars}>
               {(rc, i) => (
                 <div
@@ -168,11 +168,11 @@ function MorseVisualizer(props: {
                     class={`leading-none font-mono font-semibold ${
                       rc.char.startsWith('<') ? 'text-sm' : rc.char === '?' ? 'text-base' : 'text-lg'
                     }`}
-                    style={{ color: rc.char === '?' ? '#da3633' : c().text }}
+                    style={{ color: rc.char === '?' ? '#dc2626' : c().text }}
                   >
                     {rc.char}
                   </span>
-                  <span class="font-mono text-[8px] tracking-wide text-[#484f58]">{rc.symbol}</span>
+                  <span class="font-mono text-[8px] tracking-wide text-ui-t3">{rc.symbol}</span>
                 </div>
               )}
             </For>
@@ -393,10 +393,10 @@ export default function CWDecoder(props: DecoderProps): JSX.Element {
 
   const snrColor = createMemo(() => {
     const snr = processor.state().stats?.snrDb
-    if (snr == null) return 'text-[#8b949e]'
-    if (snr < 6) return 'text-[#da3633]'
-    if (snr < 15) return 'text-[#e3b341]'
-    return 'text-[#2ea043]'
+    if (snr == null) return 'text-ui-t2'
+    if (snr < 6) return 'text-ui-bad2'
+    if (snr < 15) return 'text-ui-warn'
+    return 'text-ui-good2'
   })
 
   const hasText = createMemo(() => processor.state().tokens.length > 0)
@@ -461,32 +461,32 @@ export default function CWDecoder(props: DecoderProps): JSX.Element {
     <div class="space-y-4 sm:space-y-6">
       <div ref={containerEl} class="flex flex-col gap-4 lg:flex-row lg:items-stretch lg:gap-0">
         {/* Panel 1 — CW Output */}
-        <div class="flex min-w-0 flex-col rounded-lg border border-[#30363d] bg-[#161b22] p-3 sm:p-4" style={{ flex: panelWeights()[0] }}>
+        <div class="flex min-w-0 flex-col rounded-lg border border-ui-line2 bg-ui-card p-3 sm:p-4" style={{ flex: panelWeights()[0] }}>
           <div class="mb-2 flex items-center justify-between sm:mb-3">
             <h2 class="text-lg font-semibold sm:text-xl">CW Output</h2>
             <div class="flex items-center gap-3">
               <div class={`flex items-center gap-2 font-mono text-xs transition-opacity ${dualMode() ? 'opacity-100' : 'pointer-events-none opacity-0'}`}>
                 <span class="flex items-center gap-1">
-                  <span class="inline-block h-2 w-2 rounded-full bg-[#79c0ff]" />
+                  <span class="inline-block h-2 w-2 rounded-full bg-ui-acc-t" />
                   Ch A
                 </span>
                 <span class="flex items-center gap-1">
-                  <span class="inline-block h-2 w-2 rounded-full bg-[#ffa657]" />
+                  <span class="inline-block h-2 w-2 rounded-full bg-ui-hot2" />
                   Ch B
                 </span>
               </div>
-              <span class="font-mono text-xs text-[#8b949e]">{charCount()} chars</span>
+              <span class="font-mono text-xs text-ui-t2">{charCount()} chars</span>
               <button
                 onClick={handleCopyText}
                 disabled={!hasText()}
-                class="rounded border border-[#30363d] px-2 py-0.5 text-xs text-[#8b949e] transition-colors hover:border-[#79c0ff]/40 hover:text-[#79c0ff] disabled:cursor-not-allowed disabled:opacity-30"
+                class="rounded border border-ui-line2 px-2 py-0.5 text-xs text-ui-t2 transition-colors hover:border-ui-acc-t/40 hover:text-ui-acc-t disabled:cursor-not-allowed disabled:opacity-30"
               >
                 Copy
               </button>
               <button
                 onClick={processor.clearText}
                 disabled={!hasText()}
-                class="rounded border border-[#30363d] px-2 py-0.5 text-xs text-[#8b949e] transition-colors hover:border-[#f85149]/40 hover:text-[#f85149] disabled:cursor-not-allowed disabled:opacity-30"
+                class="rounded border border-ui-line2 px-2 py-0.5 text-xs text-ui-t2 transition-colors hover:border-ui-bad/40 hover:text-ui-bad disabled:cursor-not-allowed disabled:opacity-30"
               >
                 Clear
               </button>
@@ -495,13 +495,13 @@ export default function CWDecoder(props: DecoderProps): JSX.Element {
 
           <div
             ref={textDivEl}
-            class="min-h-[200px] w-full flex-1 overflow-y-auto rounded border border-[#30363d] bg-[#0d1117] p-3 font-mono text-sm leading-snug break-words whitespace-pre-wrap focus:outline-none"
+            class="min-h-[200px] w-full flex-1 overflow-y-auto rounded border border-ui-line2 bg-ui-page p-3 font-mono text-sm leading-snug break-words whitespace-pre-wrap focus:outline-none"
             tabIndex={0}
             aria-label="Decoded CW text"
             aria-live="polite"
           >
             {coalescedTokens().length === 0 ? (
-              <span class="text-[#30363d]">Decoded CW text will appear here{dualMode() ? ' — Ch A blue · Ch B orange' : '…'}</span>
+              <span class="text-ui-t4">Decoded CW text will appear here{dualMode() ? ' — Ch A blue · Ch B orange' : '…'}</span>
             ) : (
               <For each={coalescedTokens()}>{(tok) => <span style={{ color: CH_COLORS[tok.channel].text }}>{tok.text}</span>}</For>
             )}
@@ -536,7 +536,7 @@ export default function CWDecoder(props: DecoderProps): JSX.Element {
           class="group hidden w-3 shrink-0 cursor-col-resize items-center justify-center self-stretch lg:flex"
           onMouseDown={(e) => startDrag(e, 0)}
         >
-          <div class="h-full w-px bg-[#30363d] transition-colors group-hover:bg-[#2ea043]/50" />
+          <div class="h-full w-px bg-ui-hover transition-colors group-hover:bg-ui-good2/50" />
         </div>
 
         {/* Panel 2 — Audio Analysis. In I/Q mode (see audioSourceKind()
@@ -554,8 +554,8 @@ export default function CWDecoder(props: DecoderProps): JSX.Element {
               isRecording={processor.state().isRecording}
               storageKeyPrefix="cw"
               markers={[
-                { freq: toneFreq(), color: '#f85149', label: 'T', bandwidthHz: filterBandwidth() },
-                ...(dualMode() ? [{ freq: toneFreq2(), color: '#ffa657', label: 'T2', bandwidthHz: filterBandwidth() }] : []),
+                { freq: toneFreq(), color: '#ef4444', label: 'T', bandwidthHz: filterBandwidth() },
+                ...(dualMode() ? [{ freq: toneFreq2(), color: '#fdba74', label: 'T2', bandwidthHz: filterBandwidth() }] : []),
               ]}
               onMarkerDrag={(idx, newHz) => {
                 const f = Math.max(50, newHz)
@@ -593,8 +593,8 @@ export default function CWDecoder(props: DecoderProps): JSX.Element {
                effectiveMarkers/handleMarkerDrag in SignalAnalysisPanel
                already only surface these on the processed tap. */
             markers={[
-              { freq: toneFreq(), color: '#f85149', label: 'T', bandwidthHz: filterBandwidth() },
-              ...(dualMode() ? [{ freq: toneFreq2(), color: '#ffa657', label: 'T2', bandwidthHz: filterBandwidth() }] : []),
+              { freq: toneFreq(), color: '#ef4444', label: 'T', bandwidthHz: filterBandwidth() },
+              ...(dualMode() ? [{ freq: toneFreq2(), color: '#fdba74', label: 'T2', bandwidthHz: filterBandwidth() }] : []),
             ]}
             onMarkerDrag={(idx, newHz) => {
               const f = Math.max(50, newHz)
@@ -613,23 +613,23 @@ export default function CWDecoder(props: DecoderProps): JSX.Element {
           class="group hidden w-3 shrink-0 cursor-col-resize items-center justify-center self-stretch lg:flex"
           onMouseDown={(e) => startDrag(e, 1)}
         >
-          <div class="h-full w-px bg-[#30363d] transition-colors group-hover:bg-[#2ea043]/50" />
+          <div class="h-full w-px bg-ui-hover transition-colors group-hover:bg-ui-good2/50" />
         </div>
 
         {/* Panel 3 — Decoder Options */}
         <div
-          class="flex min-w-0 flex-col gap-3 rounded-lg border border-[#30363d] bg-[#161b22] p-3 sm:p-4"
+          class="flex min-w-0 flex-col gap-3 rounded-lg border border-ui-line2 bg-ui-card p-3 sm:p-4"
           style={{ flex: panelWeights()[2] }}
         >
           <h2 class="text-lg font-semibold sm:text-xl">Decoder Options</h2>
 
           <Show when={processor.state().error}>
-            <div class="rounded-md border border-[#f85149]/30 bg-[#da3633]/10 p-3 text-xs text-[#f85149]">{processor.state().error}</div>
+            <div class="rounded-md border border-ui-bad/30 bg-ui-bad2/10 p-3 text-xs text-ui-bad">{processor.state().error}</div>
           </Show>
 
           <div class="flex items-center gap-2.5">
             <Toggle checked={dualMode()} onChange={() => setDualMode((v) => !v)} />
-            <span class="cursor-default text-sm text-[#c9d1d9] select-none">A/B Mode</span>
+            <span class="cursor-default text-sm text-ui-t1 select-none">A/B Mode</span>
           </div>
 
           <div class="flex flex-wrap items-center gap-2.5">
@@ -640,11 +640,11 @@ export default function CWDecoder(props: DecoderProps): JSX.Element {
                 setAdaptiveDitLength((v) => !v)
               }}
             />
-            <span class="cursor-default text-sm text-[#c9d1d9] select-none">Adaptive WPM</span>
+            <span class="cursor-default text-sm text-ui-t1 select-none">Adaptive WPM</span>
             {adaptiveDitLength() ? (
               <div class="flex items-center gap-1.5">
-                <span class="min-w-[2.5ch] font-mono text-sm text-[#2ea043] tabular-nums">{processor.state().stats?.adaptiveWpm ?? '—'}</span>
-                <span class="text-xs text-[#484f58]">WPM</span>
+                <span class="min-w-[2.5ch] font-mono text-sm text-ui-good2 tabular-nums">{processor.state().stats?.adaptiveWpm ?? '—'}</span>
+                <span class="text-xs text-ui-t3">WPM</span>
               </div>
             ) : (
               <div class="flex flex-wrap items-center gap-2">
@@ -653,13 +653,13 @@ export default function CWDecoder(props: DecoderProps): JSX.Element {
                   min={3}
                   max={70}
                   onCommit={setManualWpm}
-                  class="w-14 rounded border border-[#30363d] bg-[#0d1117] px-2 py-0.5 font-mono text-sm text-[#c9d1d9] transition-colors focus:border-[#79c0ff] focus:outline-none"
+                  class="w-14 rounded border border-ui-line2 bg-ui-page px-2 py-0.5 font-mono text-sm text-ui-t1 transition-colors focus:border-ui-acc-t focus:outline-none"
                 />
-                <span class="text-xs text-[#8b949e]">WPM</span>
+                <span class="text-xs text-ui-t2">WPM</span>
                 <Show when={processor.state().stats?.adaptiveWpm != null}>
-                  <span class="text-xs text-[#484f58]">
+                  <span class="text-xs text-ui-t3">
                     (suggest{' '}
-                    <button class="font-mono text-[#2ea043] hover:underline" onClick={() => setManualWpm(processor.state().stats!.adaptiveWpm!)}>
+                    <button class="font-mono text-ui-good2 hover:underline" onClick={() => setManualWpm(processor.state().stats!.adaptiveWpm!)}>
                       {processor.state().stats?.adaptiveWpm}
                     </button>
                     )
@@ -670,10 +670,10 @@ export default function CWDecoder(props: DecoderProps): JSX.Element {
           </div>
 
           <div class="space-y-1">
-            <div class="text-xs text-[#8b949e]">Center Ch A</div>
+            <div class="text-xs text-ui-t2">Center Ch A</div>
             <div class="flex items-center gap-2">
               {props.vfoFrequency ? (
-                <span class="block w-24 rounded border border-[#30363d] bg-[#0d1117] px-2 py-0.5 font-mono text-sm text-[#79c0ff]">
+                <span class="block w-24 rounded border border-ui-line2 bg-ui-page px-2 py-0.5 font-mono text-sm text-ui-acc-t">
                   {fmtAbsHz(props.vfoFrequency + toneFreq())}
                 </span>
               ) : (
@@ -684,18 +684,18 @@ export default function CWDecoder(props: DecoderProps): JSX.Element {
                     return Number.isFinite(v) && v >= 50 ? v : null
                   }}
                   onCommit={setToneFreq}
-                  class="w-20 rounded border border-[#30363d] bg-[#0d1117] px-2 py-0.5 font-mono text-sm text-[#79c0ff] transition-colors focus:border-[#79c0ff] focus:outline-none"
+                  class="w-20 rounded border border-ui-line2 bg-ui-page px-2 py-0.5 font-mono text-sm text-ui-acc-t transition-colors focus:border-ui-acc-t focus:outline-none"
                 />
               )}
-              <span class="text-xs text-[#8b949e]">Hz</span>
+              <span class="text-xs text-ui-t2">Hz</span>
             </div>
           </div>
 
           <div class={`space-y-1 transition-opacity ${dualMode() ? 'opacity-100' : 'opacity-30'}`}>
-            <div class="text-xs text-[#8b949e]">Center Ch B</div>
+            <div class="text-xs text-ui-t2">Center Ch B</div>
             <div class="flex items-center gap-2">
               {props.vfoFrequency ? (
-                <span class="block w-24 rounded border border-[#30363d] bg-[#0d1117] px-2 py-0.5 font-mono text-sm text-[#ffa657]">
+                <span class="block w-24 rounded border border-ui-line2 bg-ui-page px-2 py-0.5 font-mono text-sm text-ui-hot2">
                   {fmtAbsHz(props.vfoFrequency + toneFreq2())}
                 </span>
               ) : (
@@ -707,76 +707,76 @@ export default function CWDecoder(props: DecoderProps): JSX.Element {
                   }}
                   disabled={!dualMode()}
                   onCommit={setToneFreq2}
-                  class="w-20 rounded border border-[#30363d] bg-[#0d1117] px-2 py-0.5 font-mono text-sm text-[#ffa657] transition-colors focus:border-[#ffa657] focus:outline-none disabled:cursor-not-allowed"
+                  class="w-20 rounded border border-ui-line2 bg-ui-page px-2 py-0.5 font-mono text-sm text-ui-hot2 transition-colors focus:border-ui-hot2 focus:outline-none disabled:cursor-not-allowed"
                 />
               )}
-              <span class="text-xs text-[#8b949e]">Hz</span>
+              <span class="text-xs text-ui-t2">Hz</span>
             </div>
           </div>
 
           <div class="space-y-1">
-            <div class="text-xs text-[#8b949e]">Bandwidth</div>
+            <div class="text-xs text-ui-t2">Bandwidth</div>
             <div class="flex items-center gap-2">
               <NumberField
                 value={filterBandwidth()}
                 min={30}
                 max={500}
                 onCommit={setFilterBandwidth}
-                class="w-20 rounded border border-[#30363d] bg-[#0d1117] px-2 py-0.5 font-mono text-sm text-[#c9d1d9] transition-colors focus:border-[#2ea043] focus:outline-none"
+                class="w-20 rounded border border-ui-line2 bg-ui-page px-2 py-0.5 font-mono text-sm text-ui-t1 transition-colors focus:border-ui-good2 focus:outline-none"
               />
-              <span class="text-xs text-[#8b949e]">Hz</span>
+              <span class="text-xs text-ui-t2">Hz</span>
             </div>
           </div>
 
           <div class={`mt-auto grid grid-cols-2 gap-2 text-sm transition-opacity ${!processor.state().isRecording ? 'opacity-40' : ''}`}>
-            <div class="rounded-lg border border-[#30363d] bg-[#0d1117] p-2.5">
-              <div class="mb-0.5 text-[10px] text-[#8b949e]">Speed A</div>
-              <div class="font-mono text-xs font-semibold text-[#79c0ff]">
-                {processor.state().stats?.wpm ?? '—'} <span class="font-normal text-[#8b949e]">WPM</span>
+            <div class="rounded-lg border border-ui-line2 bg-ui-page p-2.5">
+              <div class="mb-0.5 text-[10px] text-ui-t2">Speed A</div>
+              <div class="font-mono text-xs font-semibold text-ui-acc-t">
+                {processor.state().stats?.wpm ?? '—'} <span class="font-normal text-ui-t2">WPM</span>
               </div>
             </div>
-            <div class={`rounded-lg border border-[#30363d] bg-[#0d1117] p-2.5 transition-opacity ${dualMode() ? 'opacity-100' : 'opacity-40'}`}>
-              <div class="mb-0.5 text-[10px] text-[#8b949e]">Speed B</div>
-              <div class="font-mono text-xs font-semibold text-[#ffa657]">
-                {processor.state().stats2?.wpm ?? '—'} <span class="font-normal text-[#8b949e]">WPM</span>
+            <div class={`rounded-lg border border-ui-line2 bg-ui-page p-2.5 transition-opacity ${dualMode() ? 'opacity-100' : 'opacity-40'}`}>
+              <div class="mb-0.5 text-[10px] text-ui-t2">Speed B</div>
+              <div class="font-mono text-xs font-semibold text-ui-hot2">
+                {processor.state().stats2?.wpm ?? '—'} <span class="font-normal text-ui-t2">WPM</span>
               </div>
             </div>
-            <div class="rounded-lg border border-[#30363d] bg-[#0d1117] p-2.5">
-              <div class="mb-0.5 text-[10px] text-[#8b949e]">Ch A State</div>
+            <div class="rounded-lg border border-ui-line2 bg-ui-page p-2.5">
+              <div class="mb-0.5 text-[10px] text-ui-t2">Ch A State</div>
               <div class="font-mono text-xs font-semibold">
                 {processor.state().stats?.squelched ? (
-                  <span class="text-[#e3b341]">Squelched</span>
+                  <span class="text-ui-warn">Squelched</span>
                 ) : processor.state().stats?.toneDetected ? (
-                  <span class="flex items-center gap-1 text-[#79c0ff]">
-                    <span class="inline-block h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-[#79c0ff]" />
+                  <span class="flex items-center gap-1 text-ui-acc-t">
+                    <span class="inline-block h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-ui-acc-t" />
                     Mark
                   </span>
                 ) : (
-                  <span class="text-[#8b949e]">Space</span>
+                  <span class="text-ui-t2">Space</span>
                 )}
               </div>
             </div>
-            <div class={`rounded-lg border border-[#30363d] bg-[#0d1117] p-2.5 transition-opacity ${dualMode() ? 'opacity-100' : 'opacity-40'}`}>
-              <div class="mb-0.5 text-[10px] text-[#8b949e]">Ch B State</div>
+            <div class={`rounded-lg border border-ui-line2 bg-ui-page p-2.5 transition-opacity ${dualMode() ? 'opacity-100' : 'opacity-40'}`}>
+              <div class="mb-0.5 text-[10px] text-ui-t2">Ch B State</div>
               <div class="font-mono text-xs font-semibold">
                 {processor.state().stats2?.squelched ? (
-                  <span class="text-[#e3b341]">Squelched</span>
+                  <span class="text-ui-warn">Squelched</span>
                 ) : processor.state().stats2?.toneDetected ? (
-                  <span class="flex items-center gap-1 text-[#ffa657]">
-                    <span class="inline-block h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-[#ffa657]" />
+                  <span class="flex items-center gap-1 text-ui-hot2">
+                    <span class="inline-block h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-ui-hot2" />
                     Mark
                   </span>
                 ) : (
-                  <span class="text-[#8b949e]">Space</span>
+                  <span class="text-ui-t2">Space</span>
                 )}
               </div>
             </div>
-            <div class="rounded-lg border border-[#30363d] bg-[#0d1117] p-2.5">
-              <div class="mb-0.5 text-[10px] text-[#8b949e]">Chars</div>
+            <div class="rounded-lg border border-ui-line2 bg-ui-page p-2.5">
+              <div class="mb-0.5 text-[10px] text-ui-t2">Chars</div>
               <div class="font-mono text-xs font-semibold">{charCount()}</div>
             </div>
-            <div class="rounded-lg border border-[#30363d] bg-[#0d1117] p-2.5">
-              <div class="mb-0.5 text-[10px] text-[#8b949e]">SNR (Ch A)</div>
+            <div class="rounded-lg border border-ui-line2 bg-ui-page p-2.5">
+              <div class="mb-0.5 text-[10px] text-ui-t2">SNR (Ch A)</div>
               <div class={`font-mono text-xs font-semibold ${snrColor()}`}>
                 {processor.state().stats?.snrDb != null ? `${processor.state().stats!.snrDb!.toFixed(1)} dB` : '-- dB'}
               </div>
@@ -785,7 +785,7 @@ export default function CWDecoder(props: DecoderProps): JSX.Element {
 
           <button
             onClick={handleReset}
-            class="self-start rounded border border-[#30363d] px-3 py-1.5 text-xs text-[#8b949e] transition-colors hover:border-[#e3b341]/40 hover:text-[#e3b341]"
+            class="self-start rounded border border-ui-line2 px-3 py-1.5 text-xs text-ui-t2 transition-colors hover:border-ui-warn/40 hover:text-ui-warn"
           >
             Reset Decoder
           </button>
@@ -793,12 +793,12 @@ export default function CWDecoder(props: DecoderProps): JSX.Element {
       </div>
 
       {/* How to Use */}
-      <details class="rounded-lg border border-[#30363d] bg-[#161b22]">
-        <summary class="cursor-pointer rounded-lg p-4 text-lg font-semibold transition-colors select-none hover:bg-[#21262d] sm:p-6 sm:text-xl">
+      <details class="rounded-lg border border-ui-line2 bg-ui-card">
+        <summary class="cursor-pointer rounded-lg p-4 text-lg font-semibold transition-colors select-none hover:bg-ui-raise sm:p-6 sm:text-xl">
           How to Use
         </summary>
         <div class="px-4 pb-4 sm:px-6 sm:pb-6">
-          <ol class="list-inside list-decimal space-y-2 text-sm text-[#c9d1d9] sm:text-base">
+          <ol class="list-inside list-decimal space-y-2 text-sm text-ui-t1 sm:text-base">
             <li>
               Click <strong>Start Decoding</strong> and allow microphone access
             </li>
@@ -814,22 +814,22 @@ export default function CWDecoder(props: DecoderProps): JSX.Element {
               Enable <strong>A/B Mode</strong> to decode two simultaneous CW stations — set each center frequency separately
             </li>
             <li>
-              In A/B mode, <span class="text-[#79c0ff]">Ch A text is blue</span> and{' '}
-              <span class="text-[#ffa657]">Ch B text is orange</span> in the output panel
+              In A/B mode, <span class="text-ui-acc-t">Ch A text is blue</span> and{' '}
+              <span class="text-ui-hot2">Ch B text is orange</span> in the output panel
             </li>
           </ol>
         </div>
       </details>
 
       {/* Privacy */}
-      <details class="rounded-lg border border-[#30363d] bg-[#161b22]">
-        <summary class="cursor-pointer rounded-lg p-4 text-lg font-semibold transition-colors select-none hover:bg-[#21262d] sm:p-6 sm:text-xl">
+      <details class="rounded-lg border border-ui-line2 bg-ui-card">
+        <summary class="cursor-pointer rounded-lg p-4 text-lg font-semibold transition-colors select-none hover:bg-ui-raise sm:p-6 sm:text-xl">
           Privacy
         </summary>
-        <div class="space-y-3 px-4 pb-4 text-sm text-[#c9d1d9] sm:px-6 sm:pb-6 sm:text-base">
+        <div class="space-y-3 px-4 pb-4 text-sm text-ui-t1 sm:px-6 sm:pb-6 sm:text-base">
           <p>This application runs entirely in your browser. No audio data or decoded text is ever transmitted to any server.</p>
           <p>The microphone permission is only used to capture and process the audio signal in real-time for CW decoding using the Web Audio API.</p>
-          <p class="text-xs text-[#8b949e] sm:text-sm">Your privacy is fully protected — we don't collect, store, or transmit any of your data.</p>
+          <p class="text-xs text-ui-t2 sm:text-sm">Your privacy is fully protected — we don't collect, store, or transmit any of your data.</p>
         </div>
       </details>
     </div>

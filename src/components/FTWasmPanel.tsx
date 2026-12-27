@@ -75,10 +75,10 @@ function DecodeProgress(props: { startedAt: number; budgetSec: number; decoded: 
       if (barEl) {
         barEl.style.width = `${pct}%`
         barEl.style.background = reachedAvg() // hit the rolling average
-          ? '#2ea043'
+          ? '#16a34a'
           : pct >= 100 // over budget, still below average
-            ? '#e3b341'
-            : '#1f6feb'
+            ? '#eab308'
+            : '#2563eb'
       }
       if (lblEl) lblEl.textContent = `${elapsed.toFixed(1)}s`
       raf = requestAnimationFrame(tick)
@@ -95,14 +95,14 @@ function DecodeProgress(props: { startedAt: number; budgetSec: number; decoded: 
 
   return (
     <span class="flex items-center gap-1.5 min-w-0" title={avgTitle()}>
-      <span class="text-[#e3b341] animate-pulse text-[10px] shrink-0">DEC</span>
-      <span class="relative w-16 h-1 rounded bg-[#21262d] overflow-hidden shrink-0">
-        <div ref={barEl} class="absolute inset-y-0 left-0 rounded" style={{ width: '0', background: '#1f6feb' }} />
+      <span class="text-ui-warn animate-pulse text-[10px] shrink-0">DEC</span>
+      <span class="relative w-16 h-1 rounded bg-ui-raise overflow-hidden shrink-0">
+        <div ref={barEl} class="absolute inset-y-0 left-0 rounded" style={{ width: '0', background: '#2563eb' }} />
       </span>
-      <span ref={lblEl} class="font-mono text-[#8b949e] text-[10px] shrink-0" />
+      <span ref={lblEl} class="font-mono text-ui-t2 text-[10px] shrink-0" />
       <Show when={props.decoded > 0}>
         <span
-          class={`font-mono text-[10px] shrink-0 ${reachedAvg() ? 'text-[#2ea043]' : 'text-[#8b949e]'}`}
+          class={`font-mono text-[10px] shrink-0 ${reachedAvg() ? 'text-ui-good2' : 'text-ui-t2'}`}
           title="messages decoded so far in this window"
         >
           {props.decoded} msg{props.decoded === 1 ? '' : 's'}
@@ -191,21 +191,21 @@ export default function FTWasmPanel(props: {
   const loading = createMemo(() => status().engines.length === 0)
 
   return (
-    <div class="bg-[#0d1117] border border-[#21262d] rounded-md text-xs">
+    <div class="bg-ui-page border border-ui-line rounded-md text-xs">
       {/* status strip */}
       <div class="flex items-center gap-2 px-2 py-1.5 flex-wrap">
-        <span class="text-[#484f58] uppercase text-[9px] tracking-wider shrink-0">WASM</span>
+        <span class="text-ui-t3 uppercase text-[9px] tracking-wider shrink-0">WASM</span>
 
-        <span class={`font-mono font-semibold ${loading() ? 'text-[#e3b341]' : 'text-[#c9d1d9]'}`}>{loading() ? 'loading…' : engine()}</span>
+        <span class={`font-mono font-semibold ${loading() ? 'text-ui-warn' : 'text-ui-t1'}`}>{loading() ? 'loading…' : engine()}</span>
 
-        <span class="text-[#484f58]">·</span>
+        <span class="text-ui-t3">·</span>
         <Show
           when={activity().inFlight > 0 && activity().startedAt !== null}
           fallback={
-            <span class="font-mono text-[#8b949e]" title="last decode time inside WASM">
+            <span class="font-mono text-ui-t2" title="last decode time inside WASM">
               {decodeS()}s
               <Show when={budgetPct() !== null}>
-                <span class="text-[#484f58]"> /{params().budgetSec}s ({budgetPct()}%)</span>
+                <span class="text-ui-t3"> /{params().budgetSec}s ({budgetPct()}%)</span>
               </Show>
             </span>
           }
@@ -219,7 +219,7 @@ export default function FTWasmPanel(props: {
         </Show>
 
         <Show when={status().generation > 1}>
-          <span class="font-mono text-[#484f58]" title="worker respawn count">
+          <span class="font-mono text-ui-t3" title="worker respawn count">
             gen {status().generation}
           </span>
         </Show>
@@ -229,8 +229,8 @@ export default function FTWasmPanel(props: {
             onClick={() => setOpen((o) => !o)}
             class={`px-1.5 py-0.5 rounded border text-[10px] transition-colors ${
               open()
-                ? 'bg-[#1f6feb]/20 border-[#1f6feb]/50 text-[#58a6ff]'
-                : 'bg-transparent border-[#30363d] text-[#8b949e] hover:text-[#c9d1d9] hover:border-[#484f58]'
+                ? 'bg-ui-acc3/20 border-ui-acc3/50 text-ui-acc'
+                : 'bg-transparent border-ui-line2 text-ui-t2 hover:text-ui-t1 hover:border-ui-line3'
             }`}
             title="decoder tuning"
           >
@@ -238,7 +238,7 @@ export default function FTWasmPanel(props: {
           </button>
           <button
             onClick={() => reloadDecoder()}
-            class="px-1.5 py-0.5 rounded border border-[#30363d] text-[10px] text-[#8b949e] hover:text-[#c9d1d9] hover:border-[#484f58] transition-colors"
+            class="px-1.5 py-0.5 rounded border border-ui-line2 text-[10px] text-ui-t2 hover:text-ui-t1 hover:border-ui-line3 transition-colors"
             title="terminate worker and reload WASM modules (no page reload)"
           >
             ⟳ WASM
@@ -248,9 +248,9 @@ export default function FTWasmPanel(props: {
 
       {/* tuning controls */}
       <Show when={open()}>
-        <div class="border-t border-[#21262d] px-2 py-2">
+        <div class="border-t border-ui-line px-2 py-2">
           <Show when={props.ftMode !== 'FT8'}>
-            <div class="mb-2 text-[10px] text-[#e3b341]">Tuning applies to the ft8mon engine (FT8 mode). {props.ftMode} decodes on ft8_lib.</div>
+            <div class="mb-2 text-[10px] text-ui-warn">Tuning applies to the ft8mon engine (FT8 mode). {props.ftMode} decodes on ft8_lib.</div>
           </Show>
           <div class="grid grid-cols-1 gap-y-1.5">
             <For each={SLIDERS}>
@@ -258,7 +258,7 @@ export default function FTWasmPanel(props: {
                 const suggested = createMemo(() => (key === 'budgetSec' ? stats()?.suggestedBudgetSec ?? null : null))
                 return (
                   <label class="flex items-center gap-2 min-w-0" title={hint}>
-                    <span class="text-[#8b949e] w-24 shrink-0 text-[10px]">{label}</span>
+                    <span class="text-ui-t2 w-24 shrink-0 text-[10px]">{label}</span>
                     <span class="relative flex-1 flex items-center">
                       <input
                         type="range"
@@ -267,25 +267,25 @@ export default function FTWasmPanel(props: {
                         step={step}
                         value={params()[key]}
                         onInput={(e) => update(key, Number(e.currentTarget.value))}
-                        class="w-full h-1 accent-[#1f6feb] cursor-pointer"
+                        class="w-full h-1 accent-ui-acc3 cursor-pointer"
                       />
                       <Show when={suggested() !== null}>
                         {/* marker: latest message in recent windows arrived by here (+margin) */}
                         <span
-                          class="absolute top-1/2 -translate-y-1/2 w-0.5 h-3 bg-[#2ea043] rounded pointer-events-none"
+                          class="absolute top-1/2 -translate-y-1/2 w-0.5 h-3 bg-ui-good2 rounded pointer-events-none"
                           style={{ left: `${((suggested()! - min) / (max - min)) * 100}%` }}
                           title={`suggested ${suggested()}s — last message in recent windows arrived by here`}
                         />
                       </Show>
                     </span>
-                    <span class="font-mono text-[#c9d1d9] w-10 text-right shrink-0">{params()[key]}</span>
+                    <span class="font-mono text-ui-t1 w-10 text-right shrink-0">{params()[key]}</span>
                     <Show when={suggested() !== null && suggested() !== params()[key]}>
                       <button
                         onClick={(e) => {
                           e.preventDefault()
                           update('budgetSec', suggested()!)
                         }}
-                        class="font-mono text-[10px] text-[#2ea043] hover:underline shrink-0"
+                        class="font-mono text-[10px] text-ui-good2 hover:underline shrink-0"
                         title="apply suggested budget (max observed last-message time + 0.5s, last 10 windows)"
                       >
                         →{suggested()}s
@@ -299,7 +299,7 @@ export default function FTWasmPanel(props: {
               class="flex items-center gap-2 min-w-0"
               title="How long before the window's real UTC boundary to start decoding — a real transmission has already finished by then (12.64s of 15s for FT8, 5.04s of 7.5s for FT4), so this loses nothing but trailing silence and results land sooner. Lower it if a message's tail seems clipped; raise it if results feel too early relative to the window shown. Applies to FT8 and FT4 both — it's a capture-scheduling setting, not a WASM engine tuning."
             >
-              <span class="text-[#8b949e] w-24 shrink-0 text-[10px]">Early decode</span>
+              <span class="text-ui-t2 w-24 shrink-0 text-[10px]">Early decode</span>
               <span class="relative flex-1 flex items-center">
                 <input
                   type="range"
@@ -308,18 +308,18 @@ export default function FTWasmPanel(props: {
                   step={100}
                   value={props.earlyDecodeMs}
                   onInput={(e) => props.onEarlyDecodeMsChange(Number(e.currentTarget.value))}
-                  class="w-full h-1 accent-[#1f6feb] cursor-pointer"
+                  class="w-full h-1 accent-ui-acc3 cursor-pointer"
                 />
               </span>
-              <span class="font-mono text-[#c9d1d9] w-10 text-right shrink-0">{(props.earlyDecodeMs / 1000).toFixed(1)}s</span>
+              <span class="font-mono text-ui-t1 w-10 text-right shrink-0">{(props.earlyDecodeMs / 1000).toFixed(1)}s</span>
             </label>
           </div>
-          <div class="mt-2 pt-2 border-t border-[#21262d] flex items-center justify-between gap-2">
+          <div class="mt-2 pt-2 border-t border-ui-line flex items-center justify-between gap-2">
             <label
               class="flex items-center gap-2 min-w-0"
               title="Independent decoder workers running in parallel. FT8: each window's frequency band is split into this many slices, decoded concurrently (matches WSJT-X Improved/JTDX's approach — ft8mon has no interference-subtraction loop to parallelize otherwise). FT4 falls back to one window per worker, since ft8_lib's single-pass decoder has no per-slice work to split. Changing this reloads WASM."
             >
-              <span class="text-[#8b949e] text-[10px] whitespace-nowrap">Parallel workers</span>
+              <span class="text-ui-t2 text-[10px] whitespace-nowrap">Parallel workers</span>
               <input
                 type="range"
                 min={1}
@@ -327,13 +327,13 @@ export default function FTWasmPanel(props: {
                 step={1}
                 value={poolSize()}
                 onInput={(e) => updatePoolSize(Number(e.currentTarget.value))}
-                class="w-20 h-1 accent-[#1f6feb] cursor-pointer"
+                class="w-20 h-1 accent-ui-acc3 cursor-pointer"
               />
-              <span class="font-mono text-[#c9d1d9] w-4 text-right shrink-0">{poolSize()}</span>
+              <span class="font-mono text-ui-t1 w-4 text-right shrink-0">{poolSize()}</span>
             </label>
             <button
               onClick={resetDefaults}
-              class="px-1.5 py-0.5 rounded border border-[#30363d] text-[10px] text-[#8b949e] hover:text-[#c9d1d9] hover:border-[#484f58] transition-colors shrink-0"
+              class="px-1.5 py-0.5 rounded border border-ui-line2 text-[10px] text-ui-t2 hover:text-ui-t1 hover:border-ui-line3 transition-colors shrink-0"
             >
               Reset defaults
             </button>

@@ -26,7 +26,7 @@ describe('callColor', () => {
   });
 
   it('gives an empty call the neutral text colour', () => {
-    expect(callColor('')).toBe('#8b949e');
+    expect(callColor('')).toBe('#a3adbf');
   });
 
   it('gives close stations similar colours and far ones different colours', () => {

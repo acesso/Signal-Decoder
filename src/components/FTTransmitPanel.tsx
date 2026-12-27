@@ -98,10 +98,10 @@ function latLonToGrid(lat: number, lon: number): string {
 }
 
 const STATUS_COLOR: Record<string, string> = {
-  idle:     '#484f58',
-  waiting:  '#e3b341',
-  encoding: '#58a6ff',
-  playing:  '#2ea043',
+  idle:     '#6f7a8e',
+  waiting:  '#eab308',
+  encoding: '#60a5fa',
+  playing:  '#16a34a',
 }
 const STATUS_LABEL: Record<string, string> = {
   idle:     'IDLE',
@@ -155,7 +155,7 @@ function TxRing(props: { status: string; windowSec: number; playing: boolean }) 
       if (secVal === prev) { raf = requestAnimationFrame(tick); return }
       prev = secVal
 
-      const color  = STATUS_COLOR[status] ?? '#484f58'
+      const color  = STATUS_COLOR[status] ?? '#6f7a8e'
       const filled = circ * progress
 
       svg.querySelector<SVGCircleElement>('.tx-arc')?.setAttribute('stroke', color)
@@ -171,16 +171,16 @@ function TxRing(props: { status: string; windowSec: number; playing: boolean }) 
     onCleanup(() => cancelAnimationFrame(raf))
   })
 
-  const initColor = () => STATUS_COLOR[props.status] ?? '#484f58'
+  const initColor = () => STATUS_COLOR[props.status] ?? '#6f7a8e'
 
   return (
     <svg ref={svgEl} width={72} height={72} viewBox="0 0 72 72" class="shrink-0">
       {/* Pulsing outer ring when actively transmitting */}
       <Show when={props.playing}>
-        <circle cx={cx} cy={cy} r={r + 6} fill="none" stroke="#2ea043" stroke-width={2}
+        <circle cx={cx} cy={cy} r={r + 6} fill="none" stroke="#16a34a" stroke-width={2}
           opacity={0.4} class="animate-ping" style={{ 'animation-duration': '1s' }} />
       </Show>
-      <circle cx={cx} cy={cy} r={r} fill="none" stroke="#21262d" stroke-width={5} />
+      <circle cx={cx} cy={cy} r={r} fill="none" stroke="#171d2b" stroke-width={5} />
       <circle class="tx-arc" cx={cx} cy={cy} r={r} fill="none"
         stroke={initColor()} stroke-width={5}
         stroke-dasharray={`0 ${circ}`} stroke-dashoffset={circ * 0.25} />
@@ -188,11 +188,11 @@ function TxRing(props: { status: string; windowSec: number; playing: boolean }) 
         fill={initColor()} font-family="monospace" font-weight="bold">
         {STATUS_LABEL[props.status] ?? props.status.toUpperCase()}
       </text>
-      <text x={cx} y={cy + 7} text-anchor="middle" font-size="11" fill="#c9d1d9"
+      <text x={cx} y={cy + 7} text-anchor="middle" font-size="11" fill="#e6e9f0"
         font-family="monospace" font-weight="bold">
         <tspan class="tx-sec">{props.status === 'idle' ? '--' : '0.0'}</tspan>
       </text>
-      <text x={cx} y={cy + 16} text-anchor="middle" font-size="7" fill="#484f58" font-family="monospace">
+      <text x={cx} y={cy + 16} text-anchor="middle" font-size="7" fill="#6f7a8e" font-family="monospace">
         {props.status !== 'idle' ? `/${props.windowSec}s` : ''}
       </text>
     </svg>
@@ -218,7 +218,7 @@ function OutputSelector(props: { value: string; onChange: (id: string) => void; 
     // already the behavior when there's no device selection at all.
     <Show when={props.supported}>
       <select value={props.value} onChange={e => props.onChange(e.target.value)}
-        class="bg-[#0d1117] border border-[#30363d] rounded px-2 py-1 text-xs text-[#c9d1d9] font-mono focus:outline-none focus:border-[#388bfd]">
+        class="bg-ui-page border border-ui-line2 rounded px-2 py-1 text-xs text-ui-t1 font-mono focus:outline-none focus:border-ui-acc2">
         <option value="">System default</option>
         <For each={devices()}>
           {d => (
@@ -1153,47 +1153,47 @@ export default function FTTransmitPanel(props: FTTransmitPanelProps): JSX.Elemen
 
         {/* Callsign */}
         <div class="flex flex-col gap-1">
-          <label class="text-[#8b949e] text-[10px] font-semibold tracking-wide">My Callsign</label>
+          <label class="text-ui-t2 text-[10px] font-semibold tracking-wide">My Callsign</label>
           <input value={myCall()} onInput={e => setMyCall(e.currentTarget.value.toUpperCase())}
             placeholder="PU7FWT" maxLength={12}
-            class={`bg-[#0d1117] border rounded px-2 py-1.5 text-sm font-mono text-[#c9d1d9] w-28 focus:outline-none focus:border-[#388bfd] ${callErr() ? 'border-[#f85149]' : 'border-[#30363d]'}`} />
-          <Show when={callErr()}><span class="text-[#f85149] text-[10px]">Invalid callsign</span></Show>
+            class={`bg-ui-page border rounded px-2 py-1.5 text-sm font-mono text-ui-t1 w-28 focus:outline-none focus:border-ui-acc2 ${callErr() ? 'border-ui-bad' : 'border-ui-line2'}`} />
+          <Show when={callErr()}><span class="text-ui-bad text-[10px]">Invalid callsign</span></Show>
         </div>
 
         {/* Grid */}
         <div class="flex flex-col gap-1">
-          <label class="text-[#8b949e] text-[10px] font-semibold tracking-wide">
+          <label class="text-ui-t2 text-[10px] font-semibold tracking-wide">
             My Grid
-            <Show when={geoStatus() === 'loading'}><span class="ml-1 text-[#484f58]">locating…</span></Show>
-            <Show when={geoStatus() === 'done'}><span class="ml-1 text-[#2ea043]">✓ GPS</span></Show>
+            <Show when={geoStatus() === 'loading'}><span class="ml-1 text-ui-t3">locating…</span></Show>
+            <Show when={geoStatus() === 'done'}><span class="ml-1 text-ui-good2">✓ GPS</span></Show>
           </label>
           <input value={myGrid()} onInput={e => setMyGrid(e.currentTarget.value.toUpperCase())}
             placeholder="GG54" maxLength={6}
-            class={`bg-[#0d1117] border rounded px-2 py-1.5 text-sm font-mono text-[#c9d1d9] w-20 focus:outline-none focus:border-[#388bfd] ${gridErr() ? 'border-[#f85149]' : 'border-[#30363d]'}`} />
-          <Show when={gridErr()}><span class="text-[#f85149] text-[10px]">Invalid grid</span></Show>
+            class={`bg-ui-page border rounded px-2 py-1.5 text-sm font-mono text-ui-t1 w-20 focus:outline-none focus:border-ui-acc2 ${gridErr() ? 'border-ui-bad' : 'border-ui-line2'}`} />
+          <Show when={gridErr()}><span class="text-ui-bad text-[10px]">Invalid grid</span></Show>
         </div>
 
         {/* Audio offset */}
         <div class="flex flex-col gap-1">
-          <label class="text-[#8b949e] text-[10px] font-semibold tracking-wide">Audio Hz</label>
+          <label class="text-ui-t2 text-[10px] font-semibold tracking-wide">Audio Hz</label>
           <NumberField value={baseFreq()}
             parse={nonNegativeFreqParse}
             onCommit={setBaseFreq}
-            class="bg-[#0d1117] border border-[#30363d] rounded px-2 py-1.5 text-sm font-mono text-[#c9d1d9] w-24 focus:outline-none focus:border-[#388bfd]" />
+            class="bg-ui-page border border-ui-line2 rounded px-2 py-1.5 text-sm font-mono text-ui-t1 w-24 focus:outline-none focus:border-ui-acc2" />
         </div>
 
         {/* TX gain */}
         <div class="flex flex-col gap-1">
-          <label class="text-[#8b949e] text-[10px] font-semibold tracking-wide">
+          <label class="text-ui-t2 text-[10px] font-semibold tracking-wide">
             TX Level
-            <span class="ml-1.5 font-mono text-[#c9d1d9]">{levelDb() === 0 ? '0 dB' : `${levelDb()} dB`}{bridgeTxLevel.active() ? ' · bridge DAC' : ''}</span>
+            <span class="ml-1.5 font-mono text-ui-t1">{levelDb() === 0 ? '0 dB' : `${levelDb()} dB`}{bridgeTxLevel.active() ? ' · bridge DAC' : ''}</span>
           </label>
           <div class="flex items-center gap-2">
             <input type="range"
               min={-60} max={0} step={1}
               value={levelDb()}
               onInput={e => setLevelDb(Number(e.currentTarget.value))}
-              class="w-28 accent-[#388bfd] cursor-pointer"
+              class="w-28 accent-ui-acc2 cursor-pointer"
             />
           </div>
         </div>
@@ -1205,7 +1205,7 @@ export default function FTTransmitPanel(props: FTTransmitPanelProps): JSX.Elemen
             one thing still allowed to wrap onto its own line below, since
             it's real text that needs room, not a compact control. */}
         <div class="flex flex-col gap-1">
-          <label class="text-[#8b949e] text-[10px] font-semibold tracking-wide">Output</label>
+          <label class="text-ui-t2 text-[10px] font-semibold tracking-wide">Output</label>
           <div class="flex items-center gap-2 flex-wrap">
             <Show when={props.audioBridge}>
               {/* The Bridge panel's own "Send Mic to Radio" and this TX sink both
@@ -1219,7 +1219,7 @@ export default function FTTransmitPanel(props: FTTransmitPanelProps): JSX.Elemen
                 value={audioSinkKind()}
                 onChange={(e) => setAudioSinkKind(e.currentTarget.value as AudioSinkKind)}
                 disabled={audioSinkKind() === 'speaker' && micHeldByManual()}
-                class="bg-[#0d1117] border border-[#30363d] rounded px-2 py-1 text-xs text-[#c9d1d9] font-mono focus:outline-none focus:border-[#388bfd] disabled:opacity-50"
+                class="bg-ui-page border border-ui-line2 rounded px-2 py-1 text-xs text-ui-t1 font-mono focus:outline-none focus:border-ui-acc2 disabled:opacity-50"
               >
                 <option value="speaker">Local sound card (live)</option>
                 <option value="bridge">Bridge (slotted)</option>
@@ -1229,7 +1229,7 @@ export default function FTTransmitPanel(props: FTTransmitPanelProps): JSX.Elemen
               <OutputSelector value={tx.state().outputDeviceId} onChange={tx.setOutputDevice} supported={tx.state().sinkIdSupported} />
             </div>
             <Show when={bridgeTxLevel.active()}>
-              <label class="flex items-center gap-1.5 text-[10px] text-[#8b949e] whitespace-nowrap"
+              <label class="flex items-center gap-1.5 text-[10px] text-ui-t2 whitespace-nowrap"
                 title="Follow: after each transmission, at most one small TX level step from the radio's report (+2 dB when the carrier was gated off or below full power, −3 dB when the mic input passed 80%, −1 dB when the envelope was more than 12 dB above full power), between −40 and −6 dB, never during a transmission. TUNE also sets the level, in a dry run after the carrier.">
                 <input type="checkbox" checked={txLevelFollow()} onChange={(e) => setTxLevelFollow(e.currentTarget.checked)} />
                 Follow TX level
@@ -1237,7 +1237,7 @@ export default function FTTransmitPanel(props: FTTransmitPanelProps): JSX.Elemen
             </Show>
           </div>
           <Show when={audioSinkKind() === 'speaker' && micHeldByManual()}>
-            <p class="text-[9px] text-[#f0883e] max-w-[24rem]">
+            <p class="text-[9px] text-ui-hot max-w-[24rem]">
               "Send Mic to Radio" is active in the Bridge panel &mdash; stop it there first to free up the bridge's mic-send session for TX.
             </p>
           </Show>
@@ -1250,36 +1250,36 @@ export default function FTTransmitPanel(props: FTTransmitPanelProps): JSX.Elemen
         <div class="flex flex-1 items-end gap-2 flex-wrap">
           <Show when={!isRunning()} fallback={
             <button onClick={handleStop}
-              class="px-3 py-1.5 rounded text-xs font-semibold bg-[#da3633] text-white hover:bg-[#f85149] transition-colors">
+              class="px-3 py-1.5 rounded text-xs font-semibold bg-ui-bad2 text-white hover:bg-ui-bad transition-colors">
               Stop TX
             </button>
           }>
             <button onClick={handleStart} disabled={!canOperate()}
-              class="px-3 py-1.5 rounded text-xs font-semibold bg-[#238636] text-white hover:bg-[#2ea043] disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
+              class="px-3 py-1.5 rounded text-xs font-semibold bg-ui-good3 text-white hover:bg-ui-good2 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
               Start TX
             </button>
           </Show>
           {/* Pre-key (warm-up) delay — only meaningful with Auto-PTT */}
           <div class={`flex items-center gap-1 ${!tx.state().autoPTT ? 'opacity-40' : ''}`}
             title="Key PTT this many ms before the transmission starts, to let an external PA/relay warm up">
-            <span class="text-[10px] text-[#8b949e] whitespace-nowrap">Pre-key</span>
+            <span class="text-[10px] text-ui-t2 whitespace-nowrap">Pre-key</span>
             <NumberField value={tx.state().preKeyMs}
               onCommit={tx.setPreKeyMs}
               disabled={!tx.state().autoPTT}
               min={0} max={2000} step={10}
-              class="bg-[#0d1117] border border-[#30363d] rounded px-1.5 py-1 text-xs font-mono text-[#c9d1d9] w-14 focus:outline-none focus:border-[#388bfd] disabled:cursor-not-allowed" />
-            <span class="text-[10px] text-[#8b949e] whitespace-nowrap">ms</span>
+              class="bg-ui-page border border-ui-line2 rounded px-1.5 py-1 text-xs font-mono text-ui-t1 w-14 focus:outline-none focus:border-ui-acc2 disabled:cursor-not-allowed" />
+            <span class="text-[10px] text-ui-t2 whitespace-nowrap">ms</span>
           </div>
           {/* Post-key (cool-down/hang) delay — only meaningful with Auto-PTT */}
           <div class={`flex items-center gap-1 ${!tx.state().autoPTT ? 'opacity-40' : ''}`}
             title="Hold PTT this many ms after the transmission ends before unkeying, to let an external PA/relay settle">
-            <span class="text-[10px] text-[#8b949e] whitespace-nowrap">Post-key</span>
+            <span class="text-[10px] text-ui-t2 whitespace-nowrap">Post-key</span>
             <NumberField value={tx.state().postKeyMs}
               onCommit={tx.setPostKeyMs}
               disabled={!tx.state().autoPTT}
               min={0} max={2000} step={10}
-              class="bg-[#0d1117] border border-[#30363d] rounded px-1.5 py-1 text-xs font-mono text-[#c9d1d9] w-14 focus:outline-none focus:border-[#388bfd] disabled:cursor-not-allowed" />
-            <span class="text-[10px] text-[#8b949e] whitespace-nowrap">ms</span>
+              class="bg-ui-page border border-ui-line2 rounded px-1.5 py-1 text-xs font-mono text-ui-t1 w-14 focus:outline-none focus:border-ui-acc2 disabled:cursor-not-allowed" />
+            <span class="text-[10px] text-ui-t2 whitespace-nowrap">ms</span>
           </div>
           {/* Auto-CQ interval — minimum minutes between unattended CQ
               transmissions. Was unlabeled and sat right after Start TX,
@@ -1287,7 +1287,7 @@ export default function FTTransmitPanel(props: FTTransmitPanelProps): JSX.Elemen
               right) — labeled and moved to the end of this row instead. */}
           <div class={`flex items-center gap-1 ${!tx.state().autoCQ ? 'opacity-40' : ''}`}
             title="Minimum time between automatic CQ transmissions">
-            <span class="text-[10px] text-[#8b949e] whitespace-nowrap">Auto-CQ every</span>
+            <span class="text-[10px] text-ui-t2 whitespace-nowrap">Auto-CQ every</span>
             {/* commitOnBlur for the same reason as Sweet Spot below:
                 setAutoCQIntervalMin clamps to a minimum of 1, so typing the
                 first digit of "10" committed 1 and snapped the field back.
@@ -1297,8 +1297,8 @@ export default function FTTransmitPanel(props: FTTransmitPanelProps): JSX.Elemen
               disabled={!tx.state().autoCQ}
               commitOnBlur
               min={1} max={60} step={1}
-              class="bg-[#0d1117] border border-[#30363d] rounded px-1.5 py-1 text-xs font-mono text-[#c9d1d9] w-12 focus:outline-none focus:border-[#388bfd] disabled:cursor-not-allowed" />
-            <span class="text-[10px] text-[#8b949e] whitespace-nowrap">min</span>
+              class="bg-ui-page border border-ui-line2 rounded px-1.5 py-1 text-xs font-mono text-ui-t1 w-12 focus:outline-none focus:border-ui-acc2 disabled:cursor-not-allowed" />
+            <span class="text-[10px] text-ui-t2 whitespace-nowrap">min</span>
           </div>
           {/* Fake Split sweet-spot tone — the fixed frequency TX audio is
               always encoded at while Fake Split is on (see useFTTransmit.ts's
@@ -1310,7 +1310,7 @@ export default function FTTransmitPanel(props: FTTransmitPanelProps): JSX.Elemen
               audio chains enforce. */}
           <div class={`flex items-center gap-1 ${!tx.state().fakeSplit ? 'opacity-40' : ''}`}
             title="Fixed audio tone Fake Split always encodes at — the VFO shifts to compensate so your chosen TX frequency still goes out over the air">
-            <span class="text-[10px] text-[#8b949e] whitespace-nowrap">Sweet Spot</span>
+            <span class="text-[10px] text-ui-t2 whitespace-nowrap">Sweet Spot</span>
             {/* commitOnBlur: setFakeSplitSweetSpotHz CLAMPS (via
                 saveFakeSplitSweetSpotHz), so committing per keystroke made
                 the field impossible to type in — the first digit of "1000"
@@ -1321,8 +1321,8 @@ export default function FTTransmitPanel(props: FTTransmitPanelProps): JSX.Elemen
               onCommit={tx.setFakeSplitSweetSpotHz}
               disabled={!tx.state().fakeSplit}
               commitOnBlur
-              class="bg-[#0d1117] border border-[#30363d] rounded px-1.5 py-1 text-xs font-mono text-[#c9d1d9] w-16 focus:outline-none focus:border-[#388bfd] disabled:cursor-not-allowed" />
-            <span class="text-[10px] text-[#8b949e] whitespace-nowrap">Hz</span>
+              class="bg-ui-page border border-ui-line2 rounded px-1.5 py-1 text-xs font-mono text-ui-t1 w-16 focus:outline-none focus:border-ui-acc2 disabled:cursor-not-allowed" />
+            <span class="text-[10px] text-ui-t2 whitespace-nowrap">Hz</span>
           </div>
         </div>
 
@@ -1338,26 +1338,26 @@ export default function FTTransmitPanel(props: FTTransmitPanelProps): JSX.Elemen
             title="Automatically send CQ when the queue is empty"
             class="flex items-center gap-1.5 cursor-pointer select-none px-2 py-1 rounded border transition-colors"
             style={{
-              'border-color': tx.state().autoCQ ? 'rgba(46,160,67,0.5)' : 'rgba(48,54,61,1)',
-              background:  tx.state().autoCQ ? 'rgba(46,160,67,0.08)' : 'transparent',
+              'border-color': tx.state().autoCQ ? 'rgba(22,163,74,0.5)' : 'rgba(69,78,96,1)',
+              background:  tx.state().autoCQ ? 'rgba(22,163,74,0.08)' : 'transparent',
             }}>
-            <div class={`w-6 h-3 rounded-full transition-colors relative shrink-0 ${tx.state().autoCQ ? 'bg-[#238636]' : 'bg-[#30363d]'}`}>
+            <div class={`w-6 h-3 rounded-full transition-colors relative shrink-0 ${tx.state().autoCQ ? 'bg-ui-good3' : 'bg-ui-hover'}`}>
               <div class={`absolute top-0.5 w-2 h-2 rounded-full bg-white transition-transform ${tx.state().autoCQ ? 'translate-x-3' : 'translate-x-0.5'}`} />
             </div>
-            <span class="text-[10px] text-[#8b949e] whitespace-nowrap">Auto-CQ</span>
+            <span class="text-[10px] text-ui-t2 whitespace-nowrap">Auto-CQ</span>
           </div>
           {/* Auto-PTT */}
           <div onClick={() => tx.setAutoPTT(!tx.state().autoPTT)}
             title={props.onSetPTT ? 'Automatically key radio PTT via CAT while transmitting' : 'Auto-PTT requires CAT connection'}
             class={`flex items-center gap-1.5 cursor-pointer select-none px-2 py-1 rounded border transition-colors ${!props.onSetPTT ? 'opacity-40' : ''}`}
             style={{
-              'border-color': tx.state().autoPTT ? 'rgba(227,179,65,0.5)' : 'rgba(48,54,61,1)',
-              background:  tx.state().autoPTT ? 'rgba(227,179,65,0.08)' : 'transparent',
+              'border-color': tx.state().autoPTT ? 'rgba(234,179,8,0.5)' : 'rgba(69,78,96,1)',
+              background:  tx.state().autoPTT ? 'rgba(234,179,8,0.08)' : 'transparent',
             }}>
-            <div class={`w-6 h-3 rounded-full transition-colors relative shrink-0 ${tx.state().autoPTT ? 'bg-[#e3b341]' : 'bg-[#30363d]'}`}>
+            <div class={`w-6 h-3 rounded-full transition-colors relative shrink-0 ${tx.state().autoPTT ? 'bg-ui-warn' : 'bg-ui-hover'}`}>
               <div class={`absolute top-0.5 w-2 h-2 rounded-full bg-white transition-transform ${tx.state().autoPTT ? 'translate-x-3' : 'translate-x-0.5'}`} />
             </div>
-            <span class="text-[10px] text-[#8b949e] whitespace-nowrap">Auto-PTT</span>
+            <span class="text-[10px] text-ui-t2 whitespace-nowrap">Auto-PTT</span>
           </div>
           {/* Consecutive TX */}
           <div onClick={() => tx.setAllowConsecutiveTx(!tx.state().allowConsecutiveTx)}
@@ -1366,13 +1366,13 @@ export default function FTTransmitPanel(props: FTTransmitPanelProps): JSX.Elemen
               : 'Consecutive TX off — one listen window between transmissions'}
             class="flex items-center gap-1.5 cursor-pointer select-none px-2 py-1 rounded border transition-colors"
             style={{
-              'border-color': tx.state().allowConsecutiveTx ? 'rgba(248,81,73,0.5)' : 'rgba(48,54,61,1)',
-              background:  tx.state().allowConsecutiveTx ? 'rgba(248,81,73,0.08)' : 'transparent',
+              'border-color': tx.state().allowConsecutiveTx ? 'rgba(239,68,68,0.5)' : 'rgba(69,78,96,1)',
+              background:  tx.state().allowConsecutiveTx ? 'rgba(239,68,68,0.08)' : 'transparent',
             }}>
-            <div class={`w-6 h-3 rounded-full transition-colors relative shrink-0 ${tx.state().allowConsecutiveTx ? 'bg-[#f85149]' : 'bg-[#30363d]'}`}>
+            <div class={`w-6 h-3 rounded-full transition-colors relative shrink-0 ${tx.state().allowConsecutiveTx ? 'bg-ui-bad' : 'bg-ui-hover'}`}>
               <div class={`absolute top-0.5 w-2 h-2 rounded-full bg-white transition-transform ${tx.state().allowConsecutiveTx ? 'translate-x-3' : 'translate-x-0.5'}`} />
             </div>
-            <span class="text-[10px] text-[#8b949e] whitespace-nowrap">Consecutive TX</span>
+            <span class="text-[10px] text-ui-t2 whitespace-nowrap">Consecutive TX</span>
           </div>
           {/* Auto-Reply */}
           <div onClick={() => setAutoReply(!autoReply())}
@@ -1381,13 +1381,13 @@ export default function FTTransmitPanel(props: FTTransmitPanelProps): JSX.Elemen
               : 'Auto-Reply off — manually pick replies from suggestions'}
             class="flex items-center gap-1.5 cursor-pointer select-none px-2 py-1 rounded border transition-colors"
             style={{
-              'border-color': autoReply() ? 'rgba(88,166,255,0.5)' : 'rgba(48,54,61,1)',
-              background:  autoReply() ? 'rgba(88,166,255,0.08)' : 'transparent',
+              'border-color': autoReply() ? 'rgba(96,165,250,0.5)' : 'rgba(69,78,96,1)',
+              background:  autoReply() ? 'rgba(96,165,250,0.08)' : 'transparent',
             }}>
-            <div class={`w-6 h-3 rounded-full transition-colors relative shrink-0 ${autoReply() ? 'bg-[#58a6ff]' : 'bg-[#30363d]'}`}>
+            <div class={`w-6 h-3 rounded-full transition-colors relative shrink-0 ${autoReply() ? 'bg-ui-acc' : 'bg-ui-hover'}`}>
               <div class={`absolute top-0.5 w-2 h-2 rounded-full bg-white transition-transform ${autoReply() ? 'translate-x-3' : 'translate-x-0.5'}`} />
             </div>
-            <span class="text-[10px] text-[#8b949e] whitespace-nowrap">Auto-Reply</span>
+            <span class="text-[10px] text-ui-t2 whitespace-nowrap">Auto-Reply</span>
           </div>
           {/* Fake Split — see useFTTransmit.ts's fakeSplit state and
               doc/FAKE_SPLIT_AND_WINDOW_PARITY_DESIGN.md. Requires a live,
@@ -1414,13 +1414,13 @@ export default function FTTransmitPanel(props: FTTransmitPanelProps): JSX.Elemen
                 title={fakeSplitTitle()}
                 class={`flex items-center gap-1.5 cursor-pointer select-none px-2 py-1 rounded border transition-colors ${!fakeSplitUsable() ? 'opacity-40' : ''}`}
                 style={{
-                  'border-color': tx.state().fakeSplit ? 'rgba(163,113,247,0.5)' : 'rgba(48,54,61,1)',
-                  background:  tx.state().fakeSplit ? 'rgba(163,113,247,0.08)' : 'transparent',
+                  'border-color': tx.state().fakeSplit ? 'rgba(167,139,250,0.5)' : 'rgba(69,78,96,1)',
+                  background:  tx.state().fakeSplit ? 'rgba(167,139,250,0.08)' : 'transparent',
                 }}>
-                <div class={`w-6 h-3 rounded-full transition-colors relative shrink-0 ${tx.state().fakeSplit ? 'bg-[#a371f7]' : 'bg-[#30363d]'}`}>
+                <div class={`w-6 h-3 rounded-full transition-colors relative shrink-0 ${tx.state().fakeSplit ? 'bg-ui-vio2' : 'bg-ui-hover'}`}>
                   <div class={`absolute top-0.5 w-2 h-2 rounded-full bg-white transition-transform ${tx.state().fakeSplit ? 'translate-x-3' : 'translate-x-0.5'}`} />
                 </div>
-                <span class="text-[10px] text-[#8b949e] whitespace-nowrap">Fake Split</span>
+                <span class="text-[10px] text-ui-t2 whitespace-nowrap">Fake Split</span>
               </div>
             )
           })()}
@@ -1436,13 +1436,13 @@ export default function FTTransmitPanel(props: FTTransmitPanelProps): JSX.Elemen
                 : 'Transmit only in windows starting at :15 and :45 — click to switch to Even'}
               class="flex items-center gap-1.5 cursor-pointer select-none px-2 py-1 rounded border transition-colors"
               style={{
-                'border-color': tx.state().txWindowParity === 'odd' ? 'rgba(63,185,80,0.5)' : 'rgba(48,54,61,1)',
-                background:  tx.state().txWindowParity === 'odd' ? 'rgba(63,185,80,0.08)' : 'transparent',
+                'border-color': tx.state().txWindowParity === 'odd' ? 'rgba(34,197,94,0.5)' : 'rgba(69,78,96,1)',
+                background:  tx.state().txWindowParity === 'odd' ? 'rgba(34,197,94,0.08)' : 'transparent',
               }}>
-              <div class={`w-6 h-3 rounded-full transition-colors relative shrink-0 ${tx.state().txWindowParity === 'odd' ? 'bg-[#3fb950]' : 'bg-[#30363d]'}`}>
+              <div class={`w-6 h-3 rounded-full transition-colors relative shrink-0 ${tx.state().txWindowParity === 'odd' ? 'bg-ui-good' : 'bg-ui-hover'}`}>
                 <div class={`absolute top-0.5 w-2 h-2 rounded-full bg-white transition-transform ${tx.state().txWindowParity === 'odd' ? 'translate-x-3' : 'translate-x-0.5'}`} />
               </div>
-              <span class="text-[10px] text-[#8b949e] whitespace-nowrap">{tx.state().txWindowParity === 'even' ? 'Even' : 'Odd'}</span>
+              <span class="text-[10px] text-ui-t2 whitespace-nowrap">{tx.state().txWindowParity === 'even' ? 'Even' : 'Odd'}</span>
             </div>
           </Show>
         </div>
@@ -1458,28 +1458,28 @@ export default function FTTransmitPanel(props: FTTransmitPanelProps): JSX.Elemen
           persisting until acted on, but not competing for space with the
           rest of the panel. */}
       <Show when={tx.state().fakeSplitStaleRestoreHz !== null}>
-        <div class="flex items-center gap-1.5 text-[10px] text-[#e3b341]">
+        <div class="flex items-center gap-1.5 text-[10px] text-ui-warn">
           <span>⚠ Fake Split VFO may not have been restored (interrupted mid-TX) — radio may still be shifted to {tx.state().fakeSplitStaleRestoreHz} Hz.</span>
           <Show when={props.onSetFrequency}>
             <button onClick={() => void tx.revertStaleFakeSplitVfo()}
-              class="text-[#e3b341] underline hover:text-[#f0c964] shrink-0">
+              class="text-ui-warn underline hover:text-ui-warn shrink-0">
               Revert now
             </button>
           </Show>
           <button onClick={() => tx.dismissStaleFakeSplitVfo()}
-            class="shrink-0 text-[#484f58] hover:text-[#c9d1d9] px-1"
+            class="shrink-0 text-ui-t3 hover:text-ui-t1 px-1"
             title="Dismiss">✕</button>
         </div>
       </Show>
 
       {/* ── Active TX banner ── */}
       <Show when={isPlaying()}>
-        <div class="flex items-center gap-3 bg-[#2ea043]/10 border border-[#2ea043]/40 rounded px-3 py-2">
+        <div class="flex items-center gap-3 bg-ui-good2/10 border border-ui-good2/40 rounded px-3 py-2">
           {/* Animated bar visualiser */}
           <div class="flex items-end gap-px h-5 shrink-0">
             <For each={Array.from({ length: 7 })}>
               {(_, i) => (
-                <div class="w-1 bg-[#2ea043] rounded-sm"
+                <div class="w-1 bg-ui-good2 rounded-sm"
                   style={{
                     animation: `txBar 0.6s ease-in-out infinite alternate`,
                     'animation-delay': `${i() * 0.08}s`,
@@ -1489,7 +1489,7 @@ export default function FTTransmitPanel(props: FTTransmitPanelProps): JSX.Elemen
               )}
             </For>
           </div>
-          <span class="text-[#2ea043] text-xs font-mono font-bold">
+          <span class="text-ui-good2 text-xs font-mono font-bold">
             TRANSMITTING — {tx.state().queue[0]?.message ?? tx.state().sent[0]?.message ?? ''}
           </span>
           <style>{`
@@ -1502,13 +1502,13 @@ export default function FTTransmitPanel(props: FTTransmitPanelProps): JSX.Elemen
       </Show>
 
       <Show when={props.mode === 'FT2'}>
-        <div class="bg-[#e3b341]/10 border border-[#e3b341]/30 rounded p-2 text-[#e3b341] text-xs">
+        <div class="bg-ui-warn/10 border border-ui-warn/30 rounded p-2 text-ui-warn text-xs">
           FT2 encoding is not yet supported. Switch to FT8 or FT4 to transmit.
         </div>
       </Show>
 
       <Show when={tx.state().error}>
-        <div class="bg-[#da3633]/10 border border-[#f85149]/30 rounded p-2 text-[#f85149] text-xs">
+        <div class="bg-ui-bad2/10 border border-ui-bad/30 rounded p-2 text-ui-bad text-xs">
           {tx.state().error}
         </div>
       </Show>
@@ -1518,7 +1518,7 @@ export default function FTTransmitPanel(props: FTTransmitPanelProps): JSX.Elemen
         {/* ── Left: suggestions + composer ── */}
         <div class="space-y-3">
           <div class="flex items-center gap-2 flex-wrap">
-            <div class="text-[#8b949e] text-[10px] font-semibold uppercase tracking-wide">Suggested Messages</div>
+            <div class="text-ui-t2 text-[10px] font-semibold uppercase tracking-wide">Suggested Messages</div>
             {/* Sort buttons */}
             <Show when={contactSugs().length > 1}>
               <div class="flex items-center gap-1 flex-wrap">
@@ -1535,8 +1535,8 @@ export default function FTTransmitPanel(props: FTTransmitPanelProps): JSX.Elemen
                       disabled={(key === 'near' || key === 'far') && !myLatLon()}
                       class={`text-[9px] font-mono px-1.5 py-0.5 rounded border transition-colors disabled:opacity-30 disabled:cursor-not-allowed ${
                         sugSort() === key
-                          ? 'border-[#2ea043]/50 text-[#2ea043] bg-[#2ea043]/10'
-                          : 'border-[#30363d] text-[#484f58] hover:text-[#8b949e]'
+                          ? 'border-ui-good2/50 text-ui-good2 bg-ui-good2/10'
+                          : 'border-ui-line2 text-ui-t3 hover:text-ui-t2'
                       }`}
                     >
                       {label}
@@ -1550,8 +1550,8 @@ export default function FTTransmitPanel(props: FTTransmitPanelProps): JSX.Elemen
                     title="Show only contacts that have exchanged with you"
                     class={`text-[9px] font-mono px-1.5 py-0.5 rounded border transition-colors ${
                       sugMyOnly()
-                        ? 'border-[#79c0ff]/50 text-[#79c0ff] bg-[#79c0ff]/10'
-                        : 'border-[#30363d] text-[#484f58] hover:text-[#8b949e]'
+                        ? 'border-ui-acc-t/50 text-ui-acc-t bg-ui-acc-t/10'
+                        : 'border-ui-line2 text-ui-t3 hover:text-ui-t2'
                     }`}
                   >
                     My QSOs
@@ -1564,8 +1564,8 @@ export default function FTTransmitPanel(props: FTTransmitPanelProps): JSX.Elemen
                     title="Show only stations that are calling CQ"
                     class={`text-[9px] font-mono px-1.5 py-0.5 rounded border transition-colors ${
                       sugCQOnly()
-                        ? 'border-[#2ea043]/50 text-[#2ea043] bg-[#2ea043]/10'
-                        : 'border-[#30363d] text-[#484f58] hover:text-[#8b949e]'
+                        ? 'border-ui-good2/50 text-ui-good2 bg-ui-good2/10'
+                        : 'border-ui-line2 text-ui-t3 hover:text-ui-t2'
                     }`}
                   >
                     CQ only
@@ -1578,8 +1578,8 @@ export default function FTTransmitPanel(props: FTTransmitPanelProps): JSX.Elemen
                     title="Show only stations whose last-heard frequency falls inside the current VFO passband"
                     class={`text-[9px] font-mono px-1.5 py-0.5 rounded border transition-colors ${
                       sugVfoOnly()
-                        ? 'border-[#79c0ff]/50 text-[#79c0ff] bg-[#79c0ff]/10'
-                        : 'border-[#30363d] text-[#484f58] hover:text-[#8b949e]'
+                        ? 'border-ui-acc-t/50 text-ui-acc-t bg-ui-acc-t/10'
+                        : 'border-ui-line2 text-ui-t3 hover:text-ui-t2'
                     }`}
                   >
                     VFO only
@@ -1591,8 +1591,8 @@ export default function FTTransmitPanel(props: FTTransmitPanelProps): JSX.Elemen
                   title="Show only stations heard in the last 5 minutes"
                   class={`text-[9px] font-mono px-1.5 py-0.5 rounded border transition-colors ${
                     sugLatestOnly()
-                      ? 'border-[#d2a8ff]/50 text-[#d2a8ff] bg-[#d2a8ff]/10'
-                      : 'border-[#30363d] text-[#484f58] hover:text-[#8b949e]'
+                      ? 'border-ui-vio/50 text-ui-vio bg-ui-vio/10'
+                      : 'border-ui-line2 text-ui-t3 hover:text-ui-t2'
                   }`}
                 >
                   Latest
@@ -1604,8 +1604,8 @@ export default function FTTransmitPanel(props: FTTransmitPanelProps): JSX.Elemen
                     title="Show only compound/special-event callsigns (nonstandard encoding)"
                     class={`text-[9px] font-mono px-1.5 py-0.5 rounded border transition-colors ${
                       sugSpecialOnly()
-                        ? 'border-[#f0883e]/50 text-[#f0883e] bg-[#f0883e]/10'
-                        : 'border-[#30363d] text-[#484f58] hover:text-[#8b949e]'
+                        ? 'border-ui-hot/50 text-ui-hot bg-ui-hot/10'
+                        : 'border-ui-line2 text-ui-t3 hover:text-ui-t2'
                     }`}
                   >
                     ✨ special
@@ -1619,8 +1619,8 @@ export default function FTTransmitPanel(props: FTTransmitPanelProps): JSX.Elemen
                     : 'Fox/Hound mode off — normal QSO sequence (report → R+report → RR73)'}
                   class={`text-[9px] font-mono px-1.5 py-0.5 rounded border transition-colors ${
                     foxHound()
-                      ? 'border-[#3fb950]/50 text-[#3fb950] bg-[#3fb950]/10'
-                      : 'border-[#30363d] text-[#484f58] hover:text-[#8b949e]'
+                      ? 'border-ui-good/50 text-ui-good bg-ui-good/10'
+                      : 'border-ui-line2 text-ui-t3 hover:text-ui-t2'
                   }`}
                 >
                   🦊 F/H
@@ -1635,10 +1635,10 @@ export default function FTTransmitPanel(props: FTTransmitPanelProps): JSX.Elemen
                         : `Fox auto-call: keep calling ${foxTarget()} for 2 minutes and answer it on its own, even with Auto-Reply off`}
                     class={`text-[9px] font-mono px-1.5 py-0.5 rounded border transition-colors ${
                       foxAutoActive()
-                        ? 'border-[#3fb950]/50 text-[#3fb950] bg-[#3fb950]/10 animate-pulse'
+                        ? 'border-ui-good/50 text-ui-good bg-ui-good/10 animate-pulse'
                         : foxAuto()
-                          ? 'border-[#d29922]/50 text-[#d29922]'
-                          : 'border-[#30363d] text-[#484f58] hover:text-[#8b949e]'
+                          ? 'border-ui-warn2/50 text-ui-warn2'
+                          : 'border-ui-line2 text-ui-t3 hover:text-ui-t2'
                     }`}
                   >
                     🦊 auto{foxAutoActive() ? ` ${Math.ceil((foxArmedUntil() - foxNow()) / 1000)}s` : ''}{foxTarget() ? ` ${foxTarget()}` : ''}
@@ -1650,10 +1650,10 @@ export default function FTTransmitPanel(props: FTTransmitPanelProps): JSX.Elemen
                     value={sugCountryFilter()}
                     onChange={e => setSugCountryFilter(e.currentTarget.value)}
                     title="Filter suggestions by country"
-                    class={`text-[9px] font-mono px-1 py-0.5 rounded border bg-[#0d1117] transition-colors cursor-pointer ${
+                    class={`text-[9px] font-mono px-1 py-0.5 rounded border bg-ui-page transition-colors cursor-pointer ${
                       sugCountryFilter()
-                        ? 'border-[#e3b341]/50 text-[#e3b341]'
-                        : 'border-[#30363d] text-[#484f58]'
+                        ? 'border-ui-warn/50 text-ui-warn'
+                        : 'border-ui-line2 text-ui-t3'
                     }`}
                   >
                     <option value="">🌍 All</option>
@@ -1670,7 +1670,7 @@ export default function FTTransmitPanel(props: FTTransmitPanelProps): JSX.Elemen
                       setSugSort('default'); setSugCountryFilter(''); setSugMyOnly(false); setSugCQOnly(false)
                       setSugVfoOnly(false); setSugLatestOnly(false); setSugSpecialOnly(false)
                     }}
-                    class="text-[9px] font-mono px-1 py-0.5 rounded border border-[#30363d] text-[#484f58] hover:text-[#8b949e]"
+                    class="text-[9px] font-mono px-1 py-0.5 rounded border border-ui-line2 text-ui-t3 hover:text-ui-t2"
                     title="Reset sort and filters"
                   >
                     ✕
@@ -1687,8 +1687,8 @@ export default function FTTransmitPanel(props: FTTransmitPanelProps): JSX.Elemen
                 // amber border — these exchange with <bracket> messages and
                 // carry no grid, so they read differently on air.
                 const isHashed = !!sug.callsign && needsHashedExchange(sug.callsign)
-                const borderColor = sug.repliedToMe ? (sug.color ?? '#f0e68c') : isHashed ? 'rgba(240,136,62,0.55)' : '#30363d'
-                const hoverBorder = sug.repliedToMe ? (sug.color ?? '#f0e68c') : isHashed ? '#f0883e' : '#388bfd'
+                const borderColor = sug.repliedToMe ? (sug.color ?? '#f0e68c') : isHashed ? 'rgba(251,146,60,0.55)' : '#454e60'
+                const hoverBorder = sug.repliedToMe ? (sug.color ?? '#f0e68c') : isHashed ? '#fb923c' : '#3b82f6'
                 let wrapEl: HTMLDivElement | undefined
                 return (
                   <div ref={wrapEl}
@@ -1696,12 +1696,12 @@ export default function FTTransmitPanel(props: FTTransmitPanelProps): JSX.Elemen
                     style={{ border: `1px ${isHashed ? 'dashed' : 'solid'} ${borderColor}` }}>
                     {/* Thread — only shown when there's exchange history */}
                     <Show when={sug.thread.length > 0}>
-                      <div class="bg-[#0d1117] px-3 pt-2 pb-1 space-y-0.5 border-b max-h-[100px] overflow-y-auto" style={{ 'border-color': borderColor }}
+                      <div class="bg-ui-page px-3 pt-2 pb-1 space-y-0.5 border-b max-h-[100px] overflow-y-auto" style={{ 'border-color': borderColor }}
                         ref={(el) => keepThreadScroll(el, sug.callsign ?? '')}>
                         <For each={sug.thread}>
                           {(step) => (
                             <div class={`flex gap-2 items-baseline text-[11px] font-mono ${step.mine ? 'justify-end' : 'justify-start'}`}>
-                              <span class="text-[#484f58] text-[10px] shrink-0 tabular-nums">
+                              <span class="text-ui-t3 text-[10px] shrink-0 tabular-nums">
                                 {step.time.toLocaleTimeString(undefined, { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' })}
                               </span>
                               <Show when={!step.mine}>
@@ -1709,12 +1709,12 @@ export default function FTTransmitPanel(props: FTTransmitPanelProps): JSX.Elemen
                                   {sug.callsign}
                                 </span>
                               </Show>
-                              <span class={`px-1.5 py-0.5 rounded text-[11px] ${step.mine ? 'bg-[#238636]/20 text-[#7ee787]' : 'bg-[#388bfd]/10 text-[#79c0ff]'}`}>
+                              <span class={`px-1.5 py-0.5 rounded text-[11px] ${step.mine ? 'bg-ui-good3/20 text-ui-good-t' : 'bg-ui-acc2/10 text-ui-acc-t'}`}>
                                 {step.raw}
                               </span>
-                              <Show when={step.mine}><span class="text-[10px] text-[#8b949e] shrink-0">me</span></Show>
+                              <Show when={step.mine}><span class="text-[10px] text-ui-t2 shrink-0">me</span></Show>
                               <Show when={!step.mine && step.snr !== undefined}>
-                                <span class="text-[10px] shrink-0" style={{ color: step.snr! >= -5 ? '#2ea043' : step.snr! >= -15 ? '#e3b341' : '#8b949e' }}>
+                                <span class="text-[10px] shrink-0" style={{ color: step.snr! >= -5 ? '#16a34a' : step.snr! >= -15 ? '#eab308' : '#a3adbf' }}>
                                   {step.snr! > 0 ? '+' : ''}{step.snr!.toFixed(1)}dB
                                 </span>
                               </Show>
@@ -1728,7 +1728,7 @@ export default function FTTransmitPanel(props: FTTransmitPanelProps): JSX.Elemen
                       onClick={() => addSuggestion(sug)}
                       disabled={!canOperate() || !isRunning()}
                       title={!isRunning() ? 'Start TX engine first' : undefined}
-                      class="w-full text-left bg-[#0d1117] hover:bg-[#161b22] disabled:opacity-40 disabled:cursor-not-allowed px-3 py-2 transition-colors group"
+                      class="w-full text-left bg-ui-page hover:bg-ui-card disabled:opacity-40 disabled:cursor-not-allowed px-3 py-2 transition-colors group"
                       onMouseEnter={() => { if (wrapEl) wrapEl.style.borderColor = hoverBorder }}
                       onMouseLeave={() => { if (wrapEl) wrapEl.style.borderColor = borderColor }}
                     >
@@ -1737,10 +1737,10 @@ export default function FTTransmitPanel(props: FTTransmitPanelProps): JSX.Elemen
                           <Show when={sug.repliedToMe}>
                             <span class="text-[10px]" title="They replied to you" style={{ color: sug.color }}>▶</span>
                           </Show>
-                          <span class="text-[#8b949e] text-[10px] font-semibold uppercase">{sug.label}</span>
+                          <span class="text-ui-t2 text-[10px] font-semibold uppercase">{sug.label}</span>
                           <Show when={sug.qsyHz !== undefined}>
                             <span
-                              class="text-[9px] font-mono px-1 py-px rounded border border-[#e3b341]/40 bg-[#e3b341]/10 text-[#e3b341]"
+                              class="text-[9px] font-mono px-1 py-px rounded border border-ui-warn/40 bg-ui-warn/10 text-ui-warn"
                               title={`They asked to be answered at ${sug.qsyHz} Hz — this conversation's messages transmit there; your Audio Hz setting stays put (rig untouched)`}
                             >
                               QSY {sug.qsyHz}Hz
@@ -1751,7 +1751,7 @@ export default function FTTransmitPanel(props: FTTransmitPanelProps): JSX.Elemen
                             return sug.qsyHz === undefined && cs !== undefined && convAudioHz.has(cs)
                           })()}>
                             <span
-                              class="text-[9px] font-mono px-1 py-px rounded border border-[#e3b341]/30 bg-[#e3b341]/5 text-[#e3b341]/80"
+                              class="text-[9px] font-mono px-1 py-px rounded border border-ui-warn/30 bg-ui-warn/5 text-ui-warn/80"
                               title="This conversation is pinned to the frequency they QSY'd to"
                             >
                               @{convAudioHz.get(sug.callsign!.toUpperCase())}Hz
@@ -1769,7 +1769,7 @@ export default function FTTransmitPanel(props: FTTransmitPanelProps): JSX.Elemen
                             </span>
                           </Show>
                         </div>
-                        <span class="font-mono text-xs text-[#c9d1d9] group-hover:text-white truncate">
+                        <span class="font-mono text-xs text-ui-t1 group-hover:text-white truncate">
                           <SugMsgText message={sug.message} myCall={myCall()} contactColor={sug.color} />
                         </span>
                       </div>
@@ -1781,26 +1781,26 @@ export default function FTTransmitPanel(props: FTTransmitPanelProps): JSX.Elemen
           </div>
 
           {/* Custom message */}
-          <div class="border-t border-[#21262d] pt-3 space-y-2">
-            <div class="text-[#8b949e] text-[10px] font-semibold uppercase tracking-wide">Custom Message</div>
+          <div class="border-t border-ui-line pt-3 space-y-2">
+            <div class="text-ui-t2 text-[10px] font-semibold uppercase tracking-wide">Custom Message</div>
             <div class="flex gap-2">
               <input value={editMsg()} onInput={e => { setEditMsg(e.currentTarget.value.toUpperCase()); setCustomErr('') }}
                 onKeyDown={e => e.key === 'Enter' && addCustom()}
                 placeholder="CQ PU7FWT GG54" maxLength={40}
-                class="flex-1 bg-[#0d1117] border border-[#30363d] rounded px-2 py-1.5 text-xs font-mono text-[#c9d1d9] focus:outline-none focus:border-[#388bfd]" />
+                class="flex-1 bg-ui-page border border-ui-line2 rounded px-2 py-1.5 text-xs font-mono text-ui-t1 focus:outline-none focus:border-ui-acc2" />
               <input value={editLabel()} onInput={e => setEditLabel(e.currentTarget.value)}
                 placeholder="Label (opt)"
-                class="w-28 bg-[#0d1117] border border-[#30363d] rounded px-2 py-1.5 text-xs text-[#c9d1d9] focus:outline-none focus:border-[#388bfd]" />
+                class="w-28 bg-ui-page border border-ui-line2 rounded px-2 py-1.5 text-xs text-ui-t1 focus:outline-none focus:border-ui-acc2" />
               <button onClick={addCustom}
                 disabled={!editMsg().trim() || !canOperate() || !isRunning()}
-                class="px-3 py-1.5 text-xs font-semibold bg-[#21262d] border border-[#30363d] hover:border-[#388bfd] text-[#c9d1d9] rounded disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
+                class="px-3 py-1.5 text-xs font-semibold bg-ui-raise border border-ui-line2 hover:border-ui-acc2 text-ui-t1 rounded disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
                 Queue
               </button>
             </div>
             <Show when={customErr()}>
-              <p class="text-[#f85149] text-[10px]">{customErr()}</p>
+              <p class="text-ui-bad text-[10px]">{customErr()}</p>
             </Show>
-            <p class="text-[#484f58] text-[10px]">
+            <p class="text-ui-t3 text-[10px]">
               Standard FT8/FT4 forms, any length · free text ≤ 13 chars · compound calls use {'<'}brackets{'>'}: {'<'}YS3/PY8WW{'>'} PU7FTW
             </p>
           </div>
@@ -1817,23 +1817,23 @@ export default function FTTransmitPanel(props: FTTransmitPanelProps): JSX.Elemen
               stores each slot's message/label/Hz alongside the audio, so a
               freshly loaded page can describe slots it never staged. */}
           <Show when={audioSinkKind() === 'bridge'}>
-            <div class="rounded border border-[#21262d] bg-[#0d1117] p-2">
-              <div class="text-[#8b949e] text-[10px] font-semibold uppercase tracking-wide mb-1.5">
+            <div class="rounded border border-ui-line bg-ui-page p-2">
+              <div class="text-ui-t2 text-[10px] font-semibold uppercase tracking-wide mb-1.5">
                 Bridge TX Slots
               </div>
               <div class="space-y-1">
                 <For each={tx.state().bridgeSlots}>
                   {(slot) => (
                     <div class={`flex items-center gap-2 rounded px-1.5 py-1 border ${
-                      slot.uploaded ? 'border-[#30363d]' : 'border-[#21262d] opacity-50'
+                      slot.uploaded ? 'border-ui-line2' : 'border-ui-line opacity-50'
                     }`}>
-                      <span class="text-[9px] font-mono text-[#484f58] w-3 shrink-0">{slot.slot}</span>
+                      <span class="text-[9px] font-mono text-ui-t3 w-3 shrink-0">{slot.slot}</span>
                       <div class="flex-1 min-w-0">
-                        <div class="font-mono text-[10px] text-[#c9d1d9] truncate">
+                        <div class="font-mono text-[10px] text-ui-t1 truncate">
                           {slot.uploaded ? slot.message : '— empty —'}
                         </div>
                         <Show when={slot.uploaded}>
-                          <div class="text-[#484f58] text-[9px] truncate">
+                          <div class="text-ui-t3 text-[9px] truncate">
                             {[
                               slot.audioHz > 0 ? `${slot.audioHz} Hz` : null,
                               // Labels carry an owning-mode tag now that the
@@ -1858,7 +1858,7 @@ export default function FTTransmitPanel(props: FTTransmitPanelProps): JSX.Elemen
                             must be able to free a slot from wherever they are. */}
                         <button onClick={() => tx.enqueueBridgeSlot(slot.slot)}
                           disabled={!!slotMode(slot.label) && slotMode(slot.label) !== ftMode()}
-                          class="shrink-0 text-[#484f58] hover:text-[#58a6ff] p-0.5 disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:text-[#484f58]"
+                          class="shrink-0 text-ui-t3 hover:text-ui-acc p-0.5 disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:text-ui-t3"
                           title={slotMode(slot.label) && slotMode(slot.label) !== ftMode()
                             ? `Staged by ${slotMode(slot.label)} — requeue it from that mode's panel`
                             : 'Requeue — send this staged message on the next window'}>
@@ -1870,7 +1870,7 @@ export default function FTTransmitPanel(props: FTTransmitPanelProps): JSX.Elemen
                           </svg>
                         </button>
                         <button onClick={() => void tx.clearBridgeSlot(slot.slot)}
-                          class="text-[#484f58] hover:text-[#f85149] text-xs px-1 shrink-0" title="Remove from bridge">✕</button>
+                          class="text-ui-t3 hover:text-ui-bad text-xs px-1 shrink-0" title="Remove from bridge">✕</button>
                       </Show>
                     </div>
                   )}
@@ -1879,31 +1879,31 @@ export default function FTTransmitPanel(props: FTTransmitPanelProps): JSX.Elemen
             </div>
           </Show>
 
-          <div class="text-[#8b949e] text-[10px] font-semibold uppercase tracking-wide flex items-center justify-between">
+          <div class="text-ui-t2 text-[10px] font-semibold uppercase tracking-wide flex items-center justify-between">
             <span>TX Queue</span>
-            <span class="text-[#484f58]">{tx.state().queue.length} pending</span>
+            <span class="text-ui-t3">{tx.state().queue.length} pending</span>
           </div>
 
           {/* Auto-CQ virtual entry — always shown at top when active, separate from queue state */}
           <Show when={tx.state().autoCQ}>
-            <div class="flex items-center gap-2 rounded px-2 py-1.5 border border-[#238636]/40 bg-[#238636]/5">
+            <div class="flex items-center gap-2 rounded px-2 py-1.5 border border-ui-good3/40 bg-ui-good3/5">
               <span class="text-[10px] font-mono w-5 shrink-0 flex items-center justify-center">
-                <Show when={isPlaying() && tx.state().queue.length === 0} fallback={<span class="text-[#238636]">∞</span>}>
-                  <span class="text-[#2ea043]">📡</span>
+                <Show when={isPlaying() && tx.state().queue.length === 0} fallback={<span class="text-ui-good3">∞</span>}>
+                  <span class="text-ui-good2">📡</span>
                 </Show>
               </span>
               <div class="flex-1 min-w-0">
-                <div class="font-mono text-xs text-[#c9d1d9] truncate">{buildFTMessage('cq', myCall().toUpperCase(), '', undefined, myGrid().toUpperCase())}</div>
-                <div class="text-[#484f58] text-[10px]">Auto-CQ · every {tx.state().autoCQIntervalMin} min</div>
+                <div class="font-mono text-xs text-ui-t1 truncate">{buildFTMessage('cq', myCall().toUpperCase(), '', undefined, myGrid().toUpperCase())}</div>
+                <div class="text-ui-t3 text-[10px]">Auto-CQ · every {tx.state().autoCQIntervalMin} min</div>
               </div>
               <button onClick={() => tx.setAutoCQ(false)}
-                class="text-[#484f58] hover:text-[#f85149] text-xs px-1 shrink-0" title="Disable Auto-CQ">✕</button>
+                class="text-ui-t3 hover:text-ui-bad text-xs px-1 shrink-0" title="Disable Auto-CQ">✕</button>
             </div>
           </Show>
 
           <Show when={tx.state().queue.length > 0} fallback={
             <Show when={!tx.state().autoCQ}>
-              <div class="text-[#484f58] text-xs font-mono py-3 text-center border border-dashed border-[#21262d] rounded">
+              <div class="text-ui-t3 text-xs font-mono py-3 text-center border border-dashed border-ui-line rounded">
                 No messages queued
               </div>
             </Show>
@@ -1935,33 +1935,33 @@ export default function FTTransmitPanel(props: FTTransmitPanelProps): JSX.Elemen
                     <div
                       class={`flex items-center gap-2 rounded px-2 py-1.5 border ${
                         idx() === 0 && isPlaying()
-                          ? 'border-[#2ea043]/60 bg-[#2ea043]/5'
+                          ? 'border-ui-good2/60 bg-ui-good2/5'
                           : idx() === 0
-                            ? 'border-[#388bfd]/50 bg-[#388bfd]/5'
-                            : 'border-[#21262d] bg-[#0d1117]'
+                            ? 'border-ui-acc2/50 bg-ui-acc2/5'
+                            : 'border-ui-line bg-ui-page'
                       }`}>
                       {/* Status icon */}
                       <span class="text-[10px] font-mono w-5 shrink-0 flex items-center justify-center">
                         {idx() === 0 && isPlaying() ? (
-                          <span class="text-[#2ea043]">📡</span>
+                          <span class="text-ui-good2">📡</span>
                         ) : isPending() ? (
-                          <svg class="animate-spin w-3 h-3 text-[#e3b341]" viewBox="0 0 24 24" fill="none">
+                          <svg class="animate-spin w-3 h-3 text-ui-warn" viewBox="0 0 24 24" fill="none">
                             <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" stroke-dasharray="31.4 31.4" stroke-linecap="round" />
                           </svg>
                         ) : isError() ? (
-                          <span class="text-[#f85149]">!</span>
+                          <span class="text-ui-bad">!</span>
                         ) : idx() === 0 ? (
-                          <span class="text-[#388bfd]">▶</span>
+                          <span class="text-ui-acc2">▶</span>
                         ) : (
-                          <span class="text-[#484f58]">{idx() + 1}</span>
+                          <span class="text-ui-t3">{idx() + 1}</span>
                         )}
                       </span>
                       <div class="flex-1 min-w-0">
-                        <div class="font-mono text-xs text-[#c9d1d9] truncate">{entry.message}</div>
-                        <div class="text-[#484f58] text-[10px] truncate">
-                          {isError() ? <span class="text-[#f85149]">{entry.encodeError}</span> : entry.label}
+                        <div class="font-mono text-xs text-ui-t1 truncate">{entry.message}</div>
+                        <div class="text-ui-t3 text-[10px] truncate">
+                          {isError() ? <span class="text-ui-bad">{entry.encodeError}</span> : entry.label}
                           <Show when={entry.audioHz !== undefined}>
-                            <span class="ml-1 text-[#e3b341]" title="Pinned TX frequency for this conversation (QSY) — global Audio Hz unaffected">
+                            <span class="ml-1 text-ui-warn" title="Pinned TX frequency for this conversation (QSY) — global Audio Hz unaffected">
                               @{entry.audioHz}Hz
                             </span>
                           </Show>
@@ -1969,14 +1969,14 @@ export default function FTTransmitPanel(props: FTTransmitPanelProps): JSX.Elemen
                       </div>
                       <div class="flex items-center gap-1.5 shrink-0">
                         <span class={`text-[10px] font-mono tabular-nums font-semibold ${
-                          isPlaying() && idx() === 0 ? 'text-[#2ea043]' : 'text-white'
+                          isPlaying() && idx() === 0 ? 'text-ui-good2' : 'text-white'
                         }`}>{etaLabel()}</span>
                         <Show when={idx() > 0}>
                           <button onClick={() => tx.moveUp(entry.id)}
-                            class="text-[#484f58] hover:text-[#c9d1d9] text-xs px-1" title="Move up">↑</button>
+                            class="text-ui-t3 hover:text-ui-t1 text-xs px-1" title="Move up">↑</button>
                         </Show>
                         <button onClick={() => tx.dequeue(entry.id)}
-                          class="text-[#484f58] hover:text-[#f85149] text-xs px-1" title="Remove">✕</button>
+                          class="text-ui-t3 hover:text-ui-bad text-xs px-1" title="Remove">✕</button>
                       </div>
                     </div>
                   )
@@ -1987,14 +1987,14 @@ export default function FTTransmitPanel(props: FTTransmitPanelProps): JSX.Elemen
 
           {/* Sent log — newest first, no enclosing box */}
           <Show when={tx.state().sent.length > 0}>
-            <div class="mt-2 pt-2 border-t border-[#21262d]">
-              <div class="text-[#8b949e] text-[10px] font-semibold uppercase tracking-wide mb-1 flex items-center justify-between">
+            <div class="mt-2 pt-2 border-t border-ui-line">
+              <div class="text-ui-t2 text-[10px] font-semibold uppercase tracking-wide mb-1 flex items-center justify-between">
                 <span>Sent Log</span>
                 <span class="flex items-center gap-2 normal-case">
                   <Show when={heardStatus()}>
-                    {(st) => <span class="font-normal text-[#484f58]" title={st().title}>{st().text}</span>}
+                    {(st) => <span class="font-normal text-ui-t3" title={st().title}>{st().text}</span>}
                   </Show>
-                  <span class="text-[#484f58]">{tx.state().sent.length}</span>
+                  <span class="text-ui-t3">{tx.state().sent.length}</span>
                 </span>
               </div>
               <div class="space-y-px">
@@ -2006,7 +2006,7 @@ export default function FTTransmitPanel(props: FTTransmitPanelProps): JSX.Elemen
                     const typeLabel = MSG_TYPE_LABEL[parsed.type]
                     return (
                       <div class="flex items-center gap-1.5 text-[11px] font-mono py-0.5">
-                        <span class="shrink-0 text-[10px] text-[#484f58] tabular-nums w-[56px]">
+                        <span class="shrink-0 text-[10px] text-ui-t3 tabular-nums w-[56px]">
                           {entry.windowStart.toLocaleTimeString(undefined, { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' })}
                         </span>
                         <span
@@ -2015,13 +2015,13 @@ export default function FTTransmitPanel(props: FTTransmitPanelProps): JSX.Elemen
                         >
                           {typeLabel}
                         </span>
-                        <span class={`truncate flex-1 ${entry.error ? 'text-[#f85149]' : 'text-[#c9d1d9]'}`}>
+                        <span class={`truncate flex-1 ${entry.error ? 'text-ui-bad' : 'text-ui-t1'}`}>
                           {entry.message}
                         </span>
                         <Show when={heard.summary(entry)} fallback={
                           <Show when={heard.recent(entry)} fallback={
                             <Show when={heard.pendingUntil(entry)}>
-                              {(at) => <span class="shrink-0 text-[10px] text-[#484f58]" title={`PSK Reporter not checked for this TX yet: next check ${hhmm(at())}`}>⏳</span>}
+                              {(at) => <span class="shrink-0 text-[10px] text-ui-t3" title={`PSK Reporter not checked for this TX yet: next check ${hhmm(at())}`}>⏳</span>}
                             </Show>
                           }>
                             {(sum) => <HeardChip summary={sum()} callee={parsed.callee} recent />}
@@ -2029,15 +2029,15 @@ export default function FTTransmitPanel(props: FTTransmitPanelProps): JSX.Elemen
                         }>
                           {(sum) => <HeardChip summary={sum()} callee={parsed.callee} />}
                         </Show>
-                        <span class="shrink-0 text-[10px] text-[#484f58]">
+                        <span class="shrink-0 text-[10px] text-ui-t3">
                           {absFreq > 0 ? fmtAbsHz(absFreq) : `${entry.audioHz} Hz`}
                         </span>
                         <Show when={entry.error}>
-                          <span class="shrink-0 text-[10px] text-[#f85149]" title={entry.error}>⚠</span>
+                          <span class="shrink-0 text-[10px] text-ui-bad" title={entry.error}>⚠</span>
                         </Show>
                         <button
                           onClick={() => tx.enqueue({ id: uid(), message: entry.message, label: entry.label })}
-                          class="shrink-0 text-[#484f58] hover:text-[#58a6ff] p-0.5"
+                          class="shrink-0 text-ui-t3 hover:text-ui-acc p-0.5"
                           title="Requeue — resend this message"
                         >
                           <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">

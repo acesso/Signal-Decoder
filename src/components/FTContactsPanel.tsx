@@ -118,10 +118,10 @@ function qrzUrl(callsign: string): string {
 // Brazilian license classes read as a rank ladder — style them like medals:
 // A gold, B silver, C bronze. Compound/special keep the neutral blue.
 const BADGE_STYLE = {
-  gold:   { background: 'rgba(227,179,65,0.15)',  color: '#e3b341', border: '1px solid rgba(227,179,65,0.45)' },
-  silver: { background: 'rgba(176,186,196,0.15)', color: '#b1bac4', border: '1px solid rgba(176,186,196,0.45)' },
+  gold:   { background: 'rgba(234,179,8,0.15)',  color: '#eab308', border: '1px solid rgba(234,179,8,0.45)' },
+  silver: { background: 'rgba(176,186,196,0.15)', color: '#a3adbf', border: '1px solid rgba(176,186,196,0.45)' },
   bronze: { background: 'rgba(205,127,80,0.15)',  color: '#d0885a', border: '1px solid rgba(205,127,80,0.45)' },
-  blue:   { background: 'rgba(88,166,255,0.15)',  color: '#58a6ff', border: '1px solid rgba(88,166,255,0.4)' },
+  blue:   { background: 'rgba(96,165,250,0.15)',  color: '#60a5fa', border: '1px solid rgba(96,165,250,0.4)' },
 } as const
 
 // Conventional meanings of the slash designators hams append to a call.
@@ -251,15 +251,15 @@ function ConversationBalloon(props: {
     <Show when={msgs().length > 0}>
       <Portal mount={document.body}>
         <div
-          class="fixed z-[9999] w-72 bg-[#161b22] border border-[#30363d] rounded-lg shadow-2xl p-2.5 pointer-events-none"
+          class="fixed z-[9999] w-72 bg-ui-card border border-ui-line2 rounded-lg shadow-2xl p-2.5 pointer-events-none"
           style={{ top: `${props.pos.top}px`, left: `${props.pos.left}px` }}
         >
-          <div class="flex items-center gap-1.5 mb-1.5 border-b border-[#21262d] pb-1.5">
+          <div class="flex items-center gap-1.5 mb-1.5 border-b border-ui-line pb-1.5">
             <span class="font-mono font-bold text-[11px]" style={{ color: props.contact.color }}>
               {props.contact.callsign}
             </span>
-            <span class="text-[#484f58] text-[10px]">↔</span>
-            <span class="font-mono font-bold text-[11px]" style={{ color: peerContact()?.color ?? '#8b949e' }}>
+            <span class="text-ui-t3 text-[10px]">↔</span>
+            <span class="font-mono font-bold text-[11px]" style={{ color: peerContact()?.color ?? '#a3adbf' }}>
               {props.peer}
             </span>
             <Show when={fullQSO()} fallback={
@@ -276,8 +276,8 @@ function ConversationBalloon(props: {
                 const isTx = m.role === 'tx'
                 return (
                   <div class="flex items-start gap-1.5 font-mono text-[9px]">
-                    <span class="text-[#30363d] shrink-0 w-[44px]">{localHMS(m.windowStart)}</span>
-                    <span class="text-[#484f58] shrink-0 w-[60px]" title="Frequency">
+                    <span class="text-ui-t4 shrink-0 w-[44px]">{localHMS(m.windowStart)}</span>
+                    <span class="text-ui-t3 shrink-0 w-[60px]" title="Frequency">
                       {formatMsgFreq(m.freq)}
                     </span>
                     <span
@@ -291,7 +291,7 @@ function ConversationBalloon(props: {
                     </span>
                     <span
                       class="truncate"
-                      style={{ color: isTx ? props.contact.color : peerContact()?.color ?? '#8b949e', opacity: 0.9 }}
+                      style={{ color: isTx ? props.contact.color : peerContact()?.color ?? '#a3adbf', opacity: 0.9 }}
                     >
                       {m.raw}
                     </span>
@@ -326,7 +326,7 @@ function PeerChip(props: {
         onMouseEnter={() => props.onPeerEnter(props.peer)}
         onMouseLeave={props.onPeerLeave}
         class="text-[9px] font-mono font-bold hover:underline"
-        style={{ color: pc()?.color ?? '#8b949e' }}
+        style={{ color: pc()?.color ?? '#a3adbf' }}
       >
         {props.peer}{pc()?.grid ? ` ${pc()!.grid}` : ''}
       </button>
@@ -433,7 +433,7 @@ function ContactCard(props: {
 
   return (
     <div
-      class="mb-1.5 rounded-md border border-[#21262d] transition-shadow duration-500"
+      class="mb-1.5 rounded-md border border-ui-line transition-shadow duration-500"
       style={{
         'border-left-color': props.contact.color,
         'border-left-width': '3px',
@@ -448,7 +448,7 @@ function ContactCard(props: {
         tabIndex={0}
         onClick={props.onToggle}
         onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); props.onToggle() } }}
-        class="w-full text-left px-2.5 py-1.5 flex items-center gap-2 hover:bg-[#21262d]/40 transition-colors min-w-0 cursor-pointer"
+        class="w-full text-left px-2.5 py-1.5 flex items-center gap-2 hover:bg-ui-raise/40 transition-colors min-w-0 cursor-pointer"
       >
         <a
           href={qrzUrl(props.contact.callsign)}
@@ -474,7 +474,7 @@ function ContactCard(props: {
         <Show when={myQSOFull()}>
           <span
             class="shrink-0 text-[9px] font-bold font-mono px-1 py-px rounded"
-            style={{ background: 'rgba(46,160,67,0.15)', color: '#2ea043', border: '1px solid rgba(46,160,67,0.4)' }}
+            style={{ background: 'rgba(22,163,74,0.15)', color: '#16a34a', border: '1px solid rgba(22,163,74,0.4)' }}
             title="Full QSO completed with you (signal reports + sign-off exchanged)"
           >
             QSO✓
@@ -483,7 +483,7 @@ function ContactCard(props: {
         <Show when={myQSOPart()}>
           <span
             class="shrink-0 text-[9px] font-bold font-mono px-1 py-px rounded"
-            style={{ background: 'rgba(227,179,65,0.15)', color: '#e3b341', border: '1px solid rgba(227,179,65,0.4)' }}
+            style={{ background: 'rgba(234,179,8,0.15)', color: '#eab308', border: '1px solid rgba(234,179,8,0.4)' }}
             title="Partial QSO — exchange started but not fully signed off"
           >
             QSO…
@@ -492,7 +492,7 @@ function ContactCard(props: {
         {/* PSK Reporter (doc/plans/tx-heard/PLAN.md): this station heard me, or was on air in my reply slot unheard */}
         <Show when={heardNote()?.heardYou}>
           {(r) => (
-            <span class="shrink-0 text-[9px] font-mono px-1 py-px rounded bg-[#1f6feb1a] text-[#79c0ff]"
+            <span class="shrink-0 text-[9px] font-mono px-1 py-px rounded bg-ui-acc3/10 text-ui-acc-t"
               title={`${props.contact.callsign} reported hearing you on PSK Reporter at ${hhmm(r().t * 1000)}${r().snr !== null ? ` (${r().snr} dB)` : ''}, whether or not you decoded its answer`}>
               🎯 {hhmm(r().t * 1000)}
             </span>
@@ -500,14 +500,14 @@ function ContactCard(props: {
         </Show>
         <Show when={heardNote()?.replySlot}>
           {(ev) => (
-            <span class="shrink-0 text-[9px] font-mono px-1 py-px rounded bg-[#d299221a] text-[#d29922]"
+            <span class="shrink-0 text-[9px] font-mono px-1 py-px rounded bg-ui-warn2/10 text-ui-warn2"
               title={`${props.contact.callsign} was on air in your reply slot at ${hhmm(ev().slotMs, true)}: ${ev().receivers} station${ev().receivers === 1 ? '' : 's'} heard it (best ${ev().best.rx}${ev().best.snr !== null ? ` ${ev().best.snr} dB` : ''}), you decoded nothing from it. Possibly an answer you missed; PSK Reporter does not say whom it called.`}>
               📻? {hhmm(ev().slotMs, true)}
             </span>
           )}
         </Show>
         <Show when={locParts()}>
-          <span class="font-mono text-[10px] text-[#484f58] flex items-center gap-1 truncate min-w-0"
+          <span class="font-mono text-[10px] text-ui-t3 flex items-center gap-1 truncate min-w-0"
             title={props.contact.grids.join(' · ')}>
             <Show when={locParts()!.flag}>
               <span title={locParts()!.country} class="not-italic">{locParts()!.flag}</span>
@@ -519,26 +519,26 @@ function ContactCard(props: {
         </Show>
         <span class="flex-1 min-w-0" />
         <span
-          class="font-mono text-[11px] font-semibold text-[#2ea043] shrink-0"
+          class="font-mono text-[11px] font-semibold text-ui-good2 shrink-0"
           title="Messages transmitted by this station"
         >
           {txMsgs().length}tx
         </span>
         <span
-          class="font-mono text-[11px] font-semibold text-[#79c0ff] shrink-0"
+          class="font-mono text-[11px] font-semibold text-ui-acc-t shrink-0"
           title="Messages addressed to this station"
         >
           {rxMsgs().length}rx
         </span>
         <span
-          class="font-mono text-[11px] font-semibold text-[#d2a8ff] shrink-0"
+          class="font-mono text-[11px] font-semibold text-ui-vio shrink-0"
           title={`Worked ${props.contact.peers.size} station${props.contact.peers.size === 1 ? '' : 's'}`}
         >
           {props.contact.peers.size}w
         </span>
         <svg
           viewBox="0 0 20 20" fill="currentColor"
-          class="shrink-0 text-[#484f58] ml-1 transition-transform duration-150"
+          class="shrink-0 text-ui-t3 ml-1 transition-transform duration-150"
           style={{ width: '10px', height: '10px', transform: props.expanded ? 'rotate(180deg)' : 'rotate(0)' }}
         >
           <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
@@ -547,13 +547,13 @@ function ContactCard(props: {
 
       {/* Expanded history */}
       <Show when={props.expanded}>
-        <div class="border-t border-[#21262d] bg-[#0d1117]/70 px-2.5 py-2">
+        <div class="border-t border-ui-line bg-ui-page/70 px-2.5 py-2">
           <Show when={props.contact.grids.length > 1}>
-            <div class="mb-1.5 pb-1.5 border-b border-[#21262d] text-[10px] font-mono flex items-center gap-1.5 flex-wrap">
-              <span class="text-[#484f58]">grids:</span>
+            <div class="mb-1.5 pb-1.5 border-b border-ui-line text-[10px] font-mono flex items-center gap-1.5 flex-wrap">
+              <span class="text-ui-t3">grids:</span>
               <For each={props.contact.grids}>
                 {(g) => (
-                  <span class={g === props.contact.grid ? 'text-[#c9d1d9] font-bold' : 'text-[#8b949e]'}
+                  <span class={g === props.contact.grid ? 'text-ui-t1 font-bold' : 'text-ui-t2'}
                     title={g === props.contact.grid ? 'Most recent locator' : undefined}>
                     {g}
                   </span>
@@ -563,25 +563,25 @@ function ContactCard(props: {
           </Show>
 
           <Show when={longest().tx || longest().rx}>
-            <div class="mb-1.5 pb-1.5 border-b border-[#21262d] text-[10px] font-mono flex flex-wrap gap-x-3 gap-y-0.5">
+            <div class="mb-1.5 pb-1.5 border-b border-ui-line text-[10px] font-mono flex flex-wrap gap-x-3 gap-y-0.5">
               <Show when={longest().tx}>
                 <span title="Longest transmission — distance to the addressed station">
-                  <span class="text-[#2ea043]">longest tx:</span>{' '}
-                  <span class="text-[#c9d1d9]">{formatKm(longest().tx!.km)}</span>{' '}
+                  <span class="text-ui-good2">longest tx:</span>{' '}
+                  <span class="text-ui-t1">{formatKm(longest().tx!.km)}</span>{' '}
                   <button onClick={() => props.onSelect(longest().tx!.peer)}
                     class="font-bold hover:underline"
-                    style={{ color: props.contactMap.get(longest().tx!.peer)?.color ?? '#8b949e' }}>
+                    style={{ color: props.contactMap.get(longest().tx!.peer)?.color ?? '#a3adbf' }}>
                     → {longest().tx!.peer}
                   </button>
                 </span>
               </Show>
               <Show when={longest().rx}>
                 <span title="Longest reception — distance to the transmitting station">
-                  <span class="text-[#79c0ff]">longest rx:</span>{' '}
-                  <span class="text-[#c9d1d9]">{formatKm(longest().rx!.km)}</span>{' '}
+                  <span class="text-ui-acc-t">longest rx:</span>{' '}
+                  <span class="text-ui-t1">{formatKm(longest().rx!.km)}</span>{' '}
                   <button onClick={() => props.onSelect(longest().rx!.peer)}
                     class="font-bold hover:underline"
-                    style={{ color: props.contactMap.get(longest().rx!.peer)?.color ?? '#8b949e' }}>
+                    style={{ color: props.contactMap.get(longest().rx!.peer)?.color ?? '#a3adbf' }}>
                     ← {longest().rx!.peer}
                   </button>
                 </span>
@@ -590,7 +590,7 @@ function ContactCard(props: {
           </Show>
 
           <Show when={history().length > 0} fallback={
-            <p class="text-[10px] font-mono text-[#484f58]">no messages</p>
+            <p class="text-[10px] font-mono text-ui-t3">no messages</p>
           }>
             <div class="space-y-1">
               <For each={history()}>
@@ -607,8 +607,8 @@ function ContactCard(props: {
                   const km = gridLoc && otherLoc ? haversineKm(gridLoc, otherLoc) : null
                   return (
                     <div class="font-mono text-[10px] flex items-center gap-1.5 min-w-0">
-                      <span class="text-[#30363d] shrink-0 w-[56px]">{localHMS(m.windowStart)}</span>
-                      <span class="text-[#484f58] shrink-0 w-[60px]" title="Frequency">
+                      <span class="text-ui-t4 shrink-0 w-[56px]">{localHMS(m.windowStart)}</span>
+                      <span class="text-ui-t3 shrink-0 w-[60px]" title="Frequency">
                         {formatMsgFreq(m.freq)}
                       </span>
                       <Show when={isTx} fallback={
@@ -631,17 +631,17 @@ function ContactCard(props: {
                         </span>
                       </Show>
                       <span
-                        class="text-[#8b949e] truncate"
+                        class="text-ui-t2 truncate"
                         title={group.length > 1 ? repeatsTitle : m.raw}
-                        style={{ color: isTx ? props.contact.color : peerColor ?? '#8b949e', opacity: isTx ? 0.85 : 0.55 }}
+                        style={{ color: isTx ? props.contact.color : peerColor ?? '#a3adbf', opacity: isTx ? 0.85 : 0.55 }}
                       >
                         {m.raw}
                       </span>
                       <Show when={km !== null}>
-                        <span class="shrink-0 text-[9px] text-[#484f58]">{formatKm(km!)}</span>
+                        <span class="shrink-0 text-[9px] text-ui-t3">{formatKm(km!)}</span>
                       </Show>
                       <Show when={group.length > 1}>
-                        <span class="shrink-0 px-1 py-px rounded text-[8px] font-bold bg-[#30363d] text-[#8b949e] cursor-help" title={repeatsTitle}>
+                        <span class="shrink-0 px-1 py-px rounded text-[8px] font-bold bg-ui-hover text-ui-t2 cursor-help" title={repeatsTitle}>
                           ×{group.length}
                         </span>
                       </Show>
@@ -654,10 +654,10 @@ function ContactCard(props: {
 
           {/* Peers — grouped as Full QSOs / Handshakes / Received from / Replied to */}
           <Show when={props.contact.peers.size > 0}>
-            <div class="mt-2 pt-1.5 border-t border-[#21262d] space-y-1.5">
+            <div class="mt-2 pt-1.5 border-t border-ui-line space-y-1.5">
               <Show when={peerGroups().fullQSOs.size > 0}>
                 <div>
-                  <span class="text-[9px] text-[#e3b341] font-mono font-semibold block mb-0.5">
+                  <span class="text-[9px] text-ui-warn font-mono font-semibold block mb-0.5">
                     ⭐ full QSO ({peerGroups().fullQSOs.size})
                   </span>
                   <div class="flex flex-wrap gap-x-2 gap-y-0.5 pl-3">
@@ -681,7 +681,7 @@ function ContactCard(props: {
 
               <Show when={Array.from(peerGroups().handshakes).some(p => !peerGroups().fullQSOs.has(p))}>
                 <div>
-                  <span class="text-[9px] text-[#d2a8ff] font-mono font-semibold block mb-0.5">
+                  <span class="text-[9px] text-ui-vio font-mono font-semibold block mb-0.5">
                     🤝 handshake ({Array.from(peerGroups().handshakes).filter(p => !peerGroups().fullQSOs.has(p)).length})
                   </span>
                   <div class="flex flex-wrap gap-x-2 gap-y-0.5 pl-3">
@@ -705,7 +705,7 @@ function ContactCard(props: {
 
               <Show when={peerGroups().receivedFrom.size > 0 && Array.from(peerGroups().receivedFrom).some(p => !peerGroups().handshakes.has(p))}>
                 <div>
-                  <span class="text-[9px] text-[#79c0ff] font-mono font-semibold block mb-0.5">
+                  <span class="text-[9px] text-ui-acc-t font-mono font-semibold block mb-0.5">
                     ← received from ({Array.from(peerGroups().receivedFrom).filter(p => !peerGroups().handshakes.has(p)).length})
                   </span>
                   <div class="flex flex-wrap gap-x-2 gap-y-0.5 pl-3">
@@ -729,7 +729,7 @@ function ContactCard(props: {
 
               <Show when={peerGroups().repliedTo.size > 0 && Array.from(peerGroups().repliedTo).some(p => !peerGroups().handshakes.has(p))}>
                 <div>
-                  <span class="text-[9px] text-[#2ea043] font-mono font-semibold block mb-0.5">
+                  <span class="text-[9px] text-ui-good2 font-mono font-semibold block mb-0.5">
                     → replied to ({Array.from(peerGroups().repliedTo).filter(p => !peerGroups().handshakes.has(p)).length})
                   </span>
                   <div class="flex flex-wrap gap-x-2 gap-y-0.5 pl-3">
@@ -1068,14 +1068,14 @@ export default function FTContactsPanel(props: Props): JSX.Element {
       <div class="flex items-center justify-between mb-2 shrink-0 gap-2">
         <h2 class="text-lg sm:text-xl font-semibold">Contacts</h2>
         <div class="flex items-center gap-1.5 flex-wrap justify-end">
-          <span class="text-xs font-mono text-[#8b949e]">
+          <span class="text-xs font-mono text-ui-t2">
             {q() || hasAnyFilter() ? `${filtered().length}/${props.contacts.size} shown` : `${props.contacts.size} found`}
             <Show when={filterStats().withLocation > 0}>
-              <span class="text-[#484f58]"> · {filterStats().withLocation} located</span>
+              <span class="text-ui-t3"> · {filterStats().withLocation} located</span>
             </Show>
           </span>
           <Show when={importStatus()}>
-            <span class={`text-[10px] font-mono ${importStatus()!.err ? 'text-[#f85149]' : 'text-[#2ea043]'}`}>
+            <span class={`text-[10px] font-mono ${importStatus()!.err ? 'text-ui-bad' : 'text-ui-good2'}`}>
               {importStatus()!.err ?? `+${importStatus()!.count} imported`}
             </span>
           </Show>
@@ -1089,28 +1089,28 @@ export default function FTContactsPanel(props: Props): JSX.Element {
           />
           <button
             onClick={() => importFileEl?.click()}
-            class="text-xs px-2 py-0.5 rounded border border-[#30363d] text-[#8b949e] hover:text-[#2ea043] hover:border-[#2ea043]/40 transition-colors font-mono"
+            class="text-xs px-2 py-0.5 rounded border border-ui-line2 text-ui-t2 hover:text-ui-good2 hover:border-ui-good2/40 transition-colors font-mono"
             title="Import ADIF log (.adi / .adif)"
           >
             import
           </button>
           <Show when={props.contacts.size > 0 || qsoLogRecords().length > 0}>
             <label
-              class="flex items-center gap-1 text-[10px] text-[#8b949e] font-mono cursor-pointer select-none"
+              class="flex items-center gap-1 text-[10px] text-ui-t2 font-mono cursor-pointer select-none"
               title="Also export partial QSOs — two-way handshake with no signal report exchanged yet"
             >
               <input
                 type="checkbox"
                 checked={includePartial()}
                 onChange={e => setIncludePartial(e.currentTarget.checked)}
-                class="accent-[#79c0ff]"
+                class="accent-ui-acc-t"
               />
               +partial{partialQSOCount() > 0 ? ` (${partialQSOCount()})` : ''}
             </label>
             <button
               onClick={downloadADIF}
               disabled={exportQSOCount() === 0}
-              class="text-xs px-2 py-0.5 rounded border border-[#30363d] text-[#8b949e] hover:text-[#79c0ff] hover:border-[#79c0ff]/40 transition-colors font-mono disabled:opacity-40 disabled:cursor-not-allowed"
+              class="text-xs px-2 py-0.5 rounded border border-ui-line2 text-ui-t2 hover:text-ui-acc-t hover:border-ui-acc-t/40 transition-colors font-mono disabled:opacity-40 disabled:cursor-not-allowed"
               title={confirmedQSOCount() + partialQSOCount() > 0
                 ? `Download ADIF log — saved QSO log holds ${confirmedQSOCount()} confirmed + ${partialQSOCount()} partial; exporting ${exportQSOCount()} (${includePartial() ? 'incl. partial' : 'confirmed only'}, SWL entries excluded)`
                 : 'No confirmed two-way QSOs to export yet'}
@@ -1119,7 +1119,7 @@ export default function FTContactsPanel(props: Props): JSX.Element {
             </button>
             <button
               onClick={props.onClearContacts}
-              class="text-xs px-2 py-0.5 rounded border border-[#30363d] text-[#8b949e] hover:text-[#f85149] hover:border-[#f85149]/40 transition-colors font-mono"
+              class="text-xs px-2 py-0.5 rounded border border-ui-line2 text-ui-t2 hover:text-ui-bad hover:border-ui-bad/40 transition-colors font-mono"
               title="Clear all contacts AND the saved QSO log that ADIF export reads from"
             >
               Clear
@@ -1130,15 +1130,15 @@ export default function FTContactsPanel(props: Props): JSX.Element {
 
       {/* Map */}
       <div class="shrink-0 mb-0">
-        <div class="text-[10px] text-[#484f58] font-mono mb-1 flex items-center justify-end">
+        <div class="text-[10px] text-ui-t3 font-mono mb-1 flex items-center justify-end">
           <div class="flex items-center gap-1.5">
             <button
               onClick={() => setShowTerminator(v => { saveShowTerminator(!v); return !v })}
               title={showTerminator() ? 'Hide day/night shading' : 'Show day/night shading'}
               class={`text-[9px] font-mono px-1.5 py-0.5 rounded border transition-colors ${
                 showTerminator()
-                  ? 'border-[#2ea043]/50 text-[#2ea043] bg-[#2ea043]/10'
-                  : 'border-[#30363d] text-[#8b949e] hover:text-[#c9d1d9]'
+                  ? 'border-ui-good2/50 text-ui-good2 bg-ui-good2/10'
+                  : 'border-ui-line2 text-ui-t2 hover:text-ui-t1'
               }`}
             >
               🌓 day/night
@@ -1148,13 +1148,13 @@ export default function FTContactsPanel(props: Props): JSX.Element {
               title={mapStyle() === 'dark' ? 'Switch to light map' : 'Switch to dark map'}
               class={`text-[9px] font-mono px-1.5 py-0.5 rounded border transition-colors ${
                 mapStyle() === 'light'
-                  ? 'border-[#2ea043]/50 text-[#2ea043] bg-[#2ea043]/10'
-                  : 'border-[#30363d] text-[#8b949e] hover:text-[#c9d1d9]'
+                  ? 'border-ui-good2/50 text-ui-good2 bg-ui-good2/10'
+                  : 'border-ui-line2 text-ui-t2 hover:text-ui-t1'
               }`}
             >
               {mapStyle() === 'dark' ? '☀️ light map' : '🌑 dark map'}
             </button>
-            <span class="text-[#30363d]">
+            <span class="text-ui-t4">
               {filterStats().withLocation > 0 ? `${filterStats().withLocation} located` : 'no positions yet'}
             </span>
           </div>
@@ -1177,8 +1177,8 @@ export default function FTContactsPanel(props: Props): JSX.Element {
                 }[opt.key]}
                 class={`px-1.5 py-0.5 rounded border transition-colors ${
                   mapColorMode() === opt.key
-                    ? 'border-[#2ea043]/50 text-[#2ea043] bg-[#2ea043]/10'
-                    : 'border-[#30363d] text-[#8b949e] hover:text-[#c9d1d9]'
+                    ? 'border-ui-good2/50 text-ui-good2 bg-ui-good2/10'
+                    : 'border-ui-line2 text-ui-t2 hover:text-ui-t1'
                 }`}
               >
                 {opt.label}
@@ -1186,19 +1186,19 @@ export default function FTContactsPanel(props: Props): JSX.Element {
             )}
           </For>
           <label
-            class="flex items-center gap-1 text-[#8b949e] cursor-pointer select-none ml-1"
+            class="flex items-center gap-1 text-ui-t2 cursor-pointer select-none ml-1"
             title="Hide pins whose last-heard frequency falls outside the current VFO passband"
           >
             <input
               type="checkbox"
               checked={mapVfoFilter()}
               onChange={e => { setMapVfoFilter(e.currentTarget.checked); saveMapVfoFilter(e.currentTarget.checked) }}
-              class="accent-[#79c0ff]"
+              class="accent-ui-acc-t"
             />
             VFO only
           </label>
         </div>
-        <div class="rounded overflow-hidden border border-[#21262d]" style={{ height: `${mapHeight()}px` }}>
+        <div class="rounded overflow-hidden border border-ui-line" style={{ height: `${mapHeight()}px` }}>
           <FTLeafletMap
             contacts={props.contacts}
             onSelect={select}
@@ -1219,7 +1219,7 @@ export default function FTContactsPanel(props: Props): JSX.Element {
             mapDrag = { startY: e.clientY, startH: mapHeight() }
           }}
         >
-          <div class="w-8 h-0.5 rounded-full bg-[#30363d] group-hover:bg-[#2ea043]/60 transition-colors" />
+          <div class="w-8 h-0.5 rounded-full bg-ui-hover group-hover:bg-ui-good2/60 transition-colors" />
         </div>
       </div>
 
@@ -1231,12 +1231,12 @@ export default function FTContactsPanel(props: Props): JSX.Element {
             value={query()}
             onInput={e => setQuery(e.currentTarget.value)}
             placeholder="Search callsign, grid, city, country…"
-            class="w-full bg-[#0d1117] border border-[#30363d] rounded px-2 py-1 text-xs font-mono text-[#c9d1d9] placeholder-[#484f58] focus:outline-none focus:border-[#2ea043] transition-colors"
+            class="w-full bg-ui-page border border-ui-line2 rounded px-2 py-1 text-xs font-mono text-ui-t1 placeholder-ui-t3 focus:outline-none focus:border-ui-good2 transition-colors"
           />
           <Show when={query()}>
             <button
               onClick={() => setQuery('')}
-              class="absolute right-1.5 top-1/2 -translate-y-1/2 text-[#484f58] hover:text-[#c9d1d9] text-xs px-1"
+              class="absolute right-1.5 top-1/2 -translate-y-1/2 text-ui-t3 hover:text-ui-t1 text-xs px-1"
               title="Clear search"
             >
               ✕
@@ -1253,8 +1253,8 @@ export default function FTContactsPanel(props: Props): JSX.Element {
               onClick={() => setQuickFilter(f => f === 'full-qso' ? null : 'full-qso')}
               class={`text-[9px] font-mono px-1.5 py-0.5 rounded border transition-colors ${
                 quickFilter() === 'full-qso'
-                  ? 'border-[#e3b341]/50 text-[#e3b341] bg-[#e3b341]/10'
-                  : 'border-[#30363d] text-[#8b949e] hover:text-[#e3b341] hover:border-[#e3b341]/30'
+                  ? 'border-ui-warn/50 text-ui-warn bg-ui-warn/10'
+                  : 'border-ui-line2 text-ui-t2 hover:text-ui-warn hover:border-ui-warn/30'
               }`}
               title="Show contacts with a complete QSO (report exchanged and signed off)"
             >
@@ -1266,8 +1266,8 @@ export default function FTContactsPanel(props: Props): JSX.Element {
               onClick={() => setQuickFilter(f => f === 'handshake' ? null : 'handshake')}
               class={`text-[9px] font-mono px-1.5 py-0.5 rounded border transition-colors ${
                 quickFilter() === 'handshake'
-                  ? 'border-[#d2a8ff]/50 text-[#d2a8ff] bg-[#d2a8ff]/10'
-                  : 'border-[#30363d] text-[#8b949e] hover:text-[#d2a8ff] hover:border-[#d2a8ff]/30'
+                  ? 'border-ui-vio/50 text-ui-vio bg-ui-vio/10'
+                  : 'border-ui-line2 text-ui-t2 hover:text-ui-vio hover:border-ui-vio/30'
               }`}
               title="Show contacts with a partial handshake (both sides transmitted, not yet complete)"
             >
@@ -1279,8 +1279,8 @@ export default function FTContactsPanel(props: Props): JSX.Element {
               onClick={() => setQuickFilter(f => f === 'tx-only' ? null : 'tx-only')}
               class={`text-[9px] font-mono px-1.5 py-0.5 rounded border transition-colors ${
                 quickFilter() === 'tx-only'
-                  ? 'border-[#2ea043]/50 text-[#2ea043] bg-[#2ea043]/10'
-                  : 'border-[#30363d] text-[#8b949e] hover:text-[#2ea043] hover:border-[#2ea043]/30'
+                  ? 'border-ui-good2/50 text-ui-good2 bg-ui-good2/10'
+                  : 'border-ui-line2 text-ui-t2 hover:text-ui-good2 hover:border-ui-good2/30'
               }`}
               title="Show stations that transmitted only (no messages addressed to them)"
             >
@@ -1292,8 +1292,8 @@ export default function FTContactsPanel(props: Props): JSX.Element {
               onClick={() => setQuickFilter(f => f === 'rx-only' ? null : 'rx-only')}
               class={`text-[9px] font-mono px-1.5 py-0.5 rounded border transition-colors ${
                 quickFilter() === 'rx-only'
-                  ? 'border-[#79c0ff]/50 text-[#79c0ff] bg-[#79c0ff]/10'
-                  : 'border-[#30363d] text-[#8b949e] hover:text-[#79c0ff] hover:border-[#79c0ff]/30'
+                  ? 'border-ui-acc-t/50 text-ui-acc-t bg-ui-acc-t/10'
+                  : 'border-ui-line2 text-ui-t2 hover:text-ui-acc-t hover:border-ui-acc-t/30'
               }`}
               title="Show stations seen only as addressees (never transmitted)"
             >
@@ -1305,8 +1305,8 @@ export default function FTContactsPanel(props: Props): JSX.Element {
               onClick={() => setQuickFilter(f => f === 'special-call' ? null : 'special-call')}
               class={`text-[9px] font-mono px-1.5 py-0.5 rounded border transition-colors ${
                 quickFilter() === 'special-call'
-                  ? 'border-[#f0883e]/50 text-[#f0883e] bg-[#f0883e]/10'
-                  : 'border-[#30363d] text-[#8b949e] hover:text-[#f0883e] hover:border-[#f0883e]/30'
+                  ? 'border-ui-hot/50 text-ui-hot bg-ui-hot/10'
+                  : 'border-ui-line2 text-ui-t2 hover:text-ui-hot hover:border-ui-hot/30'
               }`}
               title="Show compound/portable and special-event callsigns (58-bit encoding)"
             >
@@ -1319,8 +1319,8 @@ export default function FTContactsPanel(props: Props): JSX.Element {
                 onClick={() => setCqTagFilter(t => t === tag ? '' : tag)}
                 class={`text-[9px] font-mono px-1.5 py-0.5 rounded border transition-colors ${
                   cqTagFilter() === tag
-                    ? 'border-[#56d364]/50 text-[#56d364] bg-[#56d364]/10'
-                    : 'border-[#30363d] text-[#8b949e] hover:text-[#56d364] hover:border-[#56d364]/30'
+                    ? 'border-ui-good-t/50 text-ui-good-t bg-ui-good-t/10'
+                    : 'border-ui-line2 text-ui-t2 hover:text-ui-good-t hover:border-ui-good-t/30'
                 }`}
                 title={`Show stations that called CQ ${tag}`}
               >
@@ -1333,10 +1333,10 @@ export default function FTContactsPanel(props: Props): JSX.Element {
               value={countryFilter()}
               onChange={e => setCountryFilter(e.currentTarget.value)}
               title="Filter by country"
-              class={`text-[9px] font-mono px-1 py-0.5 rounded border bg-[#0d1117] transition-colors cursor-pointer ${
+              class={`text-[9px] font-mono px-1 py-0.5 rounded border bg-ui-page transition-colors cursor-pointer ${
                 countryFilter()
-                  ? 'border-[#e3b341]/50 text-[#e3b341]'
-                  : 'border-[#30363d] text-[#8b949e]'
+                  ? 'border-ui-warn/50 text-ui-warn'
+                  : 'border-ui-line2 text-ui-t2'
               }`}
             >
               <option value="">🌍 All countries</option>
@@ -1350,7 +1350,7 @@ export default function FTContactsPanel(props: Props): JSX.Element {
           <Show when={hasAnyFilter()}>
             <button
               onClick={() => { setQuickFilter(null); setCountryFilter(''); setCqTagFilter('') }}
-              class="text-[9px] font-mono px-1.5 py-0.5 rounded border border-[#30363d] text-[#484f58] hover:text-[#c9d1d9]"
+              class="text-[9px] font-mono px-1.5 py-0.5 rounded border border-ui-line2 text-ui-t3 hover:text-ui-t1"
               title="Clear all filters"
             >
               ✕ clear
@@ -1362,7 +1362,7 @@ export default function FTContactsPanel(props: Props): JSX.Element {
       {/* Sort controls */}
       <Show when={props.contacts.size > 1}>
         <div class="flex items-center gap-1 mb-1.5 shrink-0 flex-wrap">
-          <span class="text-[9px] text-[#484f58] font-mono">sort:</span>
+          <span class="text-[9px] text-ui-t3 font-mono">sort:</span>
           <For each={SORT_OPTIONS}>
             {({ key, label, title }) => (
               <button
@@ -1373,8 +1373,8 @@ export default function FTContactsPanel(props: Props): JSX.Element {
                 title={sortKey() === key ? `${title} — click to reverse` : title}
                 class={`text-[9px] font-mono px-1.5 py-0.5 rounded border transition-colors ${
                   sortKey() === key
-                    ? 'border-[#2ea043]/50 text-[#2ea043] bg-[#2ea043]/10'
-                    : 'border-[#30363d] text-[#8b949e] hover:text-[#c9d1d9]'
+                    ? 'border-ui-good2/50 text-ui-good2 bg-ui-good2/10'
+                    : 'border-ui-line2 text-ui-t2 hover:text-ui-t1'
                 }`}
               >
                 {label}{sortKey() === key ? (sortRev() ? ' ↑' : ' ↓') : ''}
@@ -1396,7 +1396,7 @@ export default function FTContactsPanel(props: Props): JSX.Element {
         empty={
           <div class="flex flex-col items-center justify-center h-28 gap-2">
             <div class="text-3xl select-none">{q() || hasAnyFilter() ? '🔍' : '🌍'}</div>
-            <div class="text-xs text-[#484f58] font-mono">
+            <div class="text-xs text-ui-t3 font-mono">
               {q() ? `No contacts match "${query().trim()}"` : hasAnyFilter() ? 'No contacts match this filter' : 'No contacts yet'}
             </div>
           </div>
