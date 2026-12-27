@@ -1,6 +1,6 @@
 # The web app on the bridge's look, views and models
 
-Status: planned (2026-12-27). Not built.
+Status: phase 1 done (2026-12-27): tokens, fonts, shell, mode hues, controls, panels. Phases 2 and 3 not built.
 
 The bridge's pages (`/`, `/band`, `/ft8`; `doc/plans/bridge-web-ui/PLAN.md`) now have:
 
@@ -75,6 +75,9 @@ mode-hue markers. Both the web app and the bridge's `/band` use it.
   has a tab for each, so they get their own hues there, chosen with the palette validator
   against the existing set (FT8 violet, FT4 cyan, CW green…). The bridge keeps "data" for its
   tracks.
+- **As built:** `src/index.css` (`@theme` tokens, `.ui-*` controls), `src/lib/colors/tracks.ts`
+  (mode hues; RTTY #818cf8, SSTV #f472b6, MFSK #ea580c), `src/lib/ui/panels.ts` and
+  `src/components/PanelRow.tsx` (layout `layout:<mode>` in localStorage).
 - **Done when** all five modes and Settings, the calibration wizard and the PWA prompts use
   only tokens. A screenshot test of each mode in headless Firefox (no Chromium) shows no
   leftover GitHub greys.

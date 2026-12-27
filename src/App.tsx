@@ -19,6 +19,7 @@ import { useIQBridge, type IQCorrection } from './lib/cat/useIQBridge'
 import PWAInstallPrompt from './components/PWAInstallPrompt'
 import UpdateAvailablePrompt from './components/UpdateAvailablePrompt'
 import { LcdFeedProvider, LcdMenu } from './components/lcd/LcdFeed'
+import { resetPanelLayout } from './components/PanelRow'
 import { globalAudio } from './lib/audio/globalAudio'
 import type { DecoderControls } from './lib/decoderControls'
 import { type FTDecoderStats, type FTDecoderStatus, type FTMode, subscribeDecoderStats, subscribeDecoderStatus } from '$decoder-lib/ft/decoder'
@@ -401,6 +402,14 @@ function TopBar(props: {
               clip-rule="evenodd"
             />
           </svg>
+        </button>
+
+        <button
+          onClick={() => resetPanelLayout(props.mode)}
+          title="This mode's own panel order, widths, full rows and collapsed panels"
+          class="ui-btn"
+        >
+          Reset layout
         </button>
 
         {/* FT sub-mode selector — inline in the bar when FT is active */}
@@ -1319,8 +1328,8 @@ function App(): JSX.Element {
           <div class="pb-3">
             {/* chips hidden via CSS when panel is open */}
             <style>{`details[open] .tx-summary-chips { display: none !important; }`}</style>
-            <details class="rounded-lg border border-ui-line2 bg-ui-card">
-              <summary class="flex cursor-pointer items-center rounded-lg px-4 py-3 text-sm font-semibold transition-colors select-none hover:bg-ui-raise sm:px-5">
+            <details class="rounded-lg border border-ui-line bg-ui-card">
+              <summary class="ui-h2 flex cursor-pointer items-center rounded-lg px-4 py-3 transition-colors select-none hover:bg-ui-raise hover:text-ui-t1">
                 Transmit
                 <TxSummaryChips s={txStatus()} />
               </summary>
@@ -1360,7 +1369,7 @@ function App(): JSX.Element {
             {/* chip hidden via CSS when panel is open, same trick as the FT panel's tx-summary-chips */}
             <style>{`details[open] .sstv-tx-summary-chip { display: none !important; }`}</style>
             <details ref={sstvComposerDetailsEl} class="rounded-lg border border-ui-line2 bg-ui-card">
-              <summary class="flex cursor-pointer items-center rounded-lg px-4 py-3 text-sm font-semibold transition-colors select-none hover:bg-ui-raise sm:px-5">
+              <summary class="ui-h2 flex cursor-pointer items-center rounded-lg px-4 py-3 transition-colors select-none hover:bg-ui-raise hover:text-ui-t1">
                 Compose &amp; Transmit QSO Card
                 <SSTVTxSummaryChip s={sstvTxStatus()} />
               </summary>
@@ -1381,8 +1390,8 @@ function App(): JSX.Element {
         <Show when={mode() === 'rtty' && rttyActiveConfig()}>
           <div class="pb-3">
             <style>{`details[open] .rtty-tx-summary-chip { display: none !important; }`}</style>
-            <details class="rounded-lg border border-ui-line2 bg-ui-card">
-              <summary class="flex cursor-pointer items-center rounded-lg px-4 py-3 text-sm font-semibold transition-colors select-none hover:bg-ui-raise sm:px-5">
+            <details class="rounded-lg border border-ui-line bg-ui-card">
+              <summary class="ui-h2 flex cursor-pointer items-center rounded-lg px-4 py-3 transition-colors select-none hover:bg-ui-raise hover:text-ui-t1">
                 Transmit
                 <RTTYTxSummaryChip s={rttyTxStatus()} />
               </summary>

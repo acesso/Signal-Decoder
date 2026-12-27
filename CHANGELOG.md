@@ -31,6 +31,12 @@ them into a version section when cutting a release.
   hues beside FT8's, FT4's and CW's), and Start Decoding takes the mode's
   hue. Selected and primary controls use the bridge's blue accent; green is
   kept for states (live, CQ, levels).
+- Web app: every mode's three columns are the bridge's movable panels. Drag
+  a panel's ⠿ to move it, ⇔ puts it on a full row, ▾ collapses it to its
+  header, and the gaps between panels still resize them. The layout is kept
+  per mode in the browser; Reset layout in the toolbar puts the mode's own
+  back. Panel titles and the How to Use, Privacy and Transmit sections use
+  the bridge's small-caps headings.
 - Bridge pages: callsign colours come from the station's place, so stations
   close together get similar colours (the atlas in
   `doc/plans/callsign-colour/PLAN.md`), the same on `/ft8`, `/band` and the

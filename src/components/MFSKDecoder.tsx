@@ -5,6 +5,7 @@ import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show, 
 import type { DecoderControls, DecoderProps } from '../lib/decoderControls'
 import { fmtAbsHz } from '$decoder-lib/formatFreq'
 import SignalAnalysisPanel from './SignalAnalysisPanel'
+import PanelRow, { type PanelDef } from './PanelRow'
 import NumberField from './NumberField'
 import { createMFSKProcessor, type MFSKSymbol, type MFSKWord } from '../lib/mfsk/processor'
 import { resolveAudioSource, type AudioSourceKind } from '../lib/audio/audioSource'
@@ -803,36 +804,7 @@ export default function MFSKDecoder(props: DecoderProps): JSX.Element {
     if (txtEl) txtEl.textContent = ''
   })
 
-  // Panel resize — starts at the default, restored from localStorage.
-  let containerEl: HTMLDivElement | undefined
-  const [pW, setPW] = createSignal(loadNumberArray(LS_PANEL_WEIGHTS, DEFAULT_PANEL_WEIGHTS))
-  let dragState: { handle: number; startX: number; startWeights: number[] } | null = null
-  createEffect(() => saveNumberArray(LS_PANEL_WEIGHTS, pW()))
 
-  function startDrag(e: MouseEvent, handle: number) {
-    e.preventDefault()
-    dragState = { handle, startX: e.clientX, startWeights: [...pW()] }
-  }
-
-  onMount(() => {
-    const onMove = (e: MouseEvent) => {
-      const drag = dragState
-      if (!drag || !containerEl) return
-      const total = drag.startWeights.reduce((a, b) => a + b, 0)
-      const dw = ((e.clientX - drag.startX) / containerEl.offsetWidth) * total
-      const w = [...drag.startWeights]
-      w[drag.handle] = Math.max(0.15, w[drag.handle] + dw)
-      w[drag.handle + 1] = Math.max(0.15, w[drag.handle + 1] - dw)
-      setPW(w)
-    }
-    const onUp = () => { dragState = null }
-    window.addEventListener('mousemove', onMove)
-    window.addEventListener('mouseup', onUp)
-    onCleanup(() => {
-      window.removeEventListener('mousemove', onMove)
-      window.removeEventListener('mouseup', onUp)
-    })
-  })
 
   const pwrRefs: Record<string, HTMLDivElement | null> = {}
 
@@ -1197,24 +1169,24 @@ export default function MFSKDecoder(props: DecoderProps): JSX.Element {
     props.onStateChange?.(controls)
   })
 
-  // ── Render ────────────────────────────────────────────────────────────────
-
-  return (
-    <div class="space-y-3">
-      {/* ── Two panels ── */}
-      <div ref={containerEl} class="flex flex-col gap-4 lg:flex-row lg:items-stretch lg:gap-0" style={{ height: 'calc(100vh - 260px)', 'min-height': '520px' }}>
-        {/* ── Panel 1: Output ── */}
-        <div class="flex min-h-[340px] min-w-0 flex-col rounded-lg border border-ui-line2 bg-ui-card p-3 sm:p-4 lg:min-h-0" style={{ flex: pW()[0] }}>
-          {/* Header + decode badges */}
-          <div class="mb-2 shrink-0">
-            <div class="mb-1.5 flex items-center justify-between">
-              <h2 class="text-sm font-semibold text-ui-t1">Output</h2>
+  // the mode's panels (PanelRow: movable, full row, collapsible; the old column widths as the start)
+  const startWeights = loadNumberArray(LS_PANEL_WEIGHTS, DEFAULT_PANEL_WEIGHTS)
+  const panels: PanelDef[] = [
+    {
+      id: 'output',
+      title: 'Output',
+      weight: startWeights[0],
+      head: () => (
               <div class="flex items-center gap-2 font-mono text-xs text-ui-t2">
                 <span class="text-ui-acc-t">{bps()} bit/symbol</span>
                 <span>·</span>
                 <span class="text-ui-good-t">{(baudRate() * bps()).toFixed(1)} bit/s</span>
               </div>
-            </div>
+      ),
+      class: 'min-h-[340px] lg:min-h-0',
+      body: () => (
+        <>
+          <div class="mb-2 shrink-0">
             {/* Decode option badges */}
             <div class="flex flex-wrap gap-1 text-[10px]">
               <span
@@ -1479,23 +1451,15 @@ export default function MFSKDecoder(props: DecoderProps): JSX.Element {
               style={{ height: '6rem' }}
             ></pre>
           </div>
-        </div>
-
-        {/* Drag handle 0<->1 */}
-        <div class="group hidden w-3 shrink-0 cursor-col-resize items-center justify-center self-stretch lg:flex" onMouseDown={(e) => startDrag(e, 0)}>
-          <div class="h-full w-px bg-ui-hover transition-colors group-hover:bg-ui-good2/50" />
-        </div>
-
-        {/* ── Panel 2: Audio Analysis. In I/Q mode (see audioSourceKind()
-            above), shows the bridge's own wideband I/Q spectrum with a
-            draggable passband marker that retunes useIQBridge.ts's
-            SSBDemodulator — same "don't mix the two marker concepts"
-            reasoning as FTDecoder.tsx's identical branch; the per-channel
-            tone markers below (and showGrid/gridSize/glBands) are only
-            meaningful against already-demodulated audio. Unrelated to the
-            showWordMarkers/showBitMarkers/showFrameMarkers decoded-symbol-
-            table overlays elsewhere in this component — those aren't
-            touched by this branch at all. ── */}
+        </>
+      ),
+    },
+    {
+      id: 'signal',
+      title: 'Signal Analysis',
+      weight: startWeights[1],
+      body: () => (
+        <>
         <Show
           when={props.iqBridge?.state().connected}
           fallback={
@@ -1527,8 +1491,8 @@ export default function MFSKDecoder(props: DecoderProps): JSX.Element {
               onSquelchChange={setSquelch}
               glBands={channels()}
               vfoFrequency={props.vfoFrequency}
-              class="min-w-0"
-              style={{ flex: pW()[1] }}
+              bare
+              class="min-w-0 flex-1"
             />
           }
         >
@@ -1575,19 +1539,21 @@ export default function MFSKDecoder(props: DecoderProps): JSX.Element {
             squelch={squelch()}
             onSquelchChange={setSquelch}
             glBands={channels()}
-            class="min-w-0"
-            style={{ flex: pW()[1] }}
+            bare
+            class="min-w-0 flex-1"
           />
         </Show>
+        </>
+      ),
+    },
+    {
+      id: 'decoder',
+      title: 'Decoder',
+      weight: startWeights[2],
+      class: 'min-h-[280px] lg:min-h-0',
+      body: () => (
+        <>
 
-        {/* Drag handle 1<->2 */}
-        <div class="group hidden w-3 shrink-0 cursor-col-resize items-center justify-center self-stretch lg:flex" onMouseDown={(e) => startDrag(e, 1)}>
-          <div class="h-full w-px bg-ui-hover transition-colors group-hover:bg-ui-good2/50" />
-        </div>
-
-        {/* ── Panel 3: Decoder ── */}
-        <div class="flex min-h-[280px] min-w-0 flex-col rounded-lg border border-ui-line2 bg-ui-card p-3 sm:p-4 lg:min-h-0" style={{ flex: pW()[2] }}>
-          <h2 class="mb-2.5 shrink-0 text-sm font-semibold text-ui-t1">Decoder</h2>
 
           {/* Preset */}
           <div class="mb-3 shrink-0 border-b border-ui-line2 pb-3">
@@ -1860,8 +1826,16 @@ export default function MFSKDecoder(props: DecoderProps): JSX.Element {
               {channels().length} tones · {bps()} bit/symbol · {(baudRate() * bps()).toFixed(1)} bit/s
             </div>
           </div>
-        </div>
-      </div>
+        </>
+      ),
+    },
+  ]
+
+  // ── Render ────────────────────────────────────────────────────────────────
+
+  return (
+    <div class="space-y-3">
+      <PanelRow layoutKey="mfsk" panels={panels} panelClass="lg:h-[max(520px,calc(100vh-260px))]" />
     </div>
   )
 }

@@ -4,13 +4,14 @@
 import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show, type JSX } from 'solid-js'
 import type { RTTYConfig } from '$decoder-lib/rtty/decoder'
 import { CARRIER_SHIFTS } from '$decoder-lib/rtty/encoder'
-import { loadNumberArray, saveNumberArray } from '$decoder-lib/storage'
+import { loadNumberArray } from '$decoder-lib/storage'
 import { createMultiRTTYProcessor } from '../lib/rtty/multiProcessor'
 import { resolveAudioSource, type AudioSourceKind } from '../lib/audio/audioSource'
 import { createSessionsStore } from '../lib/rtty/sessionsStore'
 import type { DecoderControls, DecoderProps } from '../lib/decoderControls'
 import SignalAnalysisPanel from './SignalAnalysisPanel'
 import { SessionCard } from './SessionCard'
+import PanelRow, { type PanelDef } from './PanelRow'
 
 const DISPLAY_MAX_HZ = 1500
 const DEFAULT_PANEL_WEIGHTS = [1, 1, 1]
@@ -63,41 +64,6 @@ export default function RTTYDecoder(props: RTTYDecoderProps): JSX.Element {
   const activeSquelch = () => activeConfig().squelch ?? 0
   const setActiveSquelch = (v: number) =>
     updateSessionConfig(sessions.state().activeSessionId, { squelch: v })
-
-  let containerEl: HTMLDivElement | undefined
-  const [panelWeights, setPanelWeights] = createSignal(loadNumberArray(LS_PANEL_WEIGHTS, DEFAULT_PANEL_WEIGHTS))
-  let dragState: { handle: number; startX: number; startWeights: number[] } | null = null
-
-  createEffect(() => saveNumberArray(LS_PANEL_WEIGHTS, panelWeights()))
-
-  function startDrag(e: MouseEvent, handle: number) {
-    e.preventDefault()
-    dragState = { handle, startX: e.clientX, startWeights: [...panelWeights()] }
-  }
-
-  onMount(() => {
-    const onMove = (e: MouseEvent) => {
-      const drag = dragState
-      if (!drag || !containerEl) return
-      const containerWidth = containerEl.offsetWidth
-      const dx = e.clientX - drag.startX
-      const total = drag.startWeights.reduce((a, b) => a + b, 0)
-      const dw = (dx / containerWidth) * total
-      const w = [...drag.startWeights]
-      w[drag.handle] = Math.max(0.15, w[drag.handle] + dw)
-      w[drag.handle + 1] = Math.max(0.15, w[drag.handle + 1] - dw)
-      setPanelWeights(w)
-    }
-    const onUp = () => {
-      dragState = null
-    }
-    window.addEventListener('mousemove', onMove)
-    window.addEventListener('mouseup', onUp)
-    onCleanup(() => {
-      window.removeEventListener('mousemove', onMove)
-      window.removeEventListener('mouseup', onUp)
-    })
-  })
 
   onMount(() => {
     processor.addSession(initialSession.id, initialSession.config)
@@ -259,18 +225,19 @@ export default function RTTYDecoder(props: RTTYDecoderProps): JSX.Element {
     props.onStateChange?.(controls)
   })
 
-  return (
-    <div class="space-y-4 sm:space-y-6">
-      <div ref={containerEl} class="flex flex-col gap-4 lg:flex-row lg:items-stretch lg:gap-0">
-        {/* RTTY Output terminal */}
-        <div class="flex min-w-0 flex-col rounded-lg border border-ui-line2 bg-ui-card p-3 sm:p-4" style={{ flex: panelWeights()[0] }}>
-          <div class="mb-2 flex items-center justify-between sm:mb-3">
-            <h2 class="text-lg font-semibold sm:text-xl">
-              RTTY Output
-              {sessions.state().sessions.length > 1 && (
-                <span class="ml-2 text-xs font-normal text-ui-t2">— {activeSession().label}</span>
-              )}
-            </h2>
+  // the mode's panels (PanelRow: movable, full row, collapsible; the old column widths as the start)
+  const startWeights = loadNumberArray(LS_PANEL_WEIGHTS, DEFAULT_PANEL_WEIGHTS)
+  const panels: PanelDef[] = [
+    {
+      id: 'output',
+      title: () => (
+        <>
+          RTTY Output
+          {sessions.state().sessions.length > 1 && <span class="ml-2 normal-case tracking-normal font-normal text-ui-t3">— {activeSession().label}</span>}
+        </>
+      ),
+      weight: startWeights[0],
+      head: () => (
             <div class="flex items-center gap-3">
               <span class="font-mono text-xs text-ui-t2">{activeSession().fullText.length} chars</span>
               <button
@@ -281,7 +248,8 @@ export default function RTTYDecoder(props: RTTYDecoderProps): JSX.Element {
                 Clear
               </button>
             </div>
-          </div>
+      ),
+      body: () => (
           <textarea
             ref={textareaEl}
             readOnly
@@ -290,23 +258,13 @@ export default function RTTYDecoder(props: RTTYDecoderProps): JSX.Element {
             style={{ color: activeSession().color }}
             class="min-h-[300px] w-full flex-1 resize-none rounded border border-ui-line2 bg-ui-page p-3 font-mono text-sm leading-snug placeholder:text-ui-t4 focus:outline-none"
           />
-        </div>
-
-        {/* Drag handle 0<->1 */}
-        <div
-          class="group hidden w-3 shrink-0 cursor-col-resize items-center justify-center self-stretch lg:flex"
-          onMouseDown={(e) => startDrag(e, 0)}
-        >
-          <div class="h-full w-px bg-ui-hover transition-colors group-hover:bg-ui-good2/50" />
-        </div>
-
-        {/* Audio Analysis — 2nd column. In I/Q mode (see audioSourceKind()
-            above), shows the bridge's own wideband I/Q spectrum with a
-            draggable passband marker that retunes useIQBridge.ts's
-            SSBDemodulator — same "don't mix the two marker concepts"
-            reasoning as FTDecoder.tsx's identical branch; the mark/space
-            tone markers below are only meaningful against already-
-            demodulated audio. */}
+      ),
+    },
+    {
+      id: 'signal',
+      title: 'Signal Analysis',
+      weight: startWeights[1],
+      body: () => (
         <Show
           when={props.iqBridge?.state().connected}
           fallback={
@@ -331,8 +289,8 @@ export default function RTTYDecoder(props: RTTYDecoderProps): JSX.Element {
               squelch={activeSquelch()}
               onSquelchChange={setActiveSquelch}
               vfoFrequency={props.vfoFrequency}
-              class="min-w-0"
-              style={{ flex: panelWeights()[1] }}
+              bare
+              class="min-w-0 flex-1"
             />
           }
         >
@@ -372,23 +330,17 @@ export default function RTTYDecoder(props: RTTYDecoderProps): JSX.Element {
             }}
             squelch={activeSquelch()}
             onSquelchChange={setActiveSquelch}
-            class="min-w-0"
-            style={{ flex: panelWeights()[1] }}
+            bare
+            class="min-w-0 flex-1"
           />
         </Show>
-
-        {/* Drag handle 1<->2 */}
-        <div
-          class="group hidden w-3 shrink-0 cursor-col-resize items-center justify-center self-stretch lg:flex"
-          onMouseDown={(e) => startDrag(e, 1)}
-        >
-          <div class="h-full w-px bg-ui-hover transition-colors group-hover:bg-ui-good2/50" />
-        </div>
-
-        {/* Decoder Sessions — 3rd column */}
-        <div class="min-w-0 rounded-lg border border-ui-line2 bg-ui-card p-3 sm:p-4" style={{ flex: panelWeights()[2] }}>
-          <div class="mb-3 flex items-center justify-between">
-            <h2 class="text-lg font-semibold sm:text-xl">Decoder Sessions</h2>
+      ),
+    },
+    {
+      id: 'sessions',
+      title: 'Decoder Sessions',
+      weight: startWeights[2],
+      head: () => (
             <div ref={addPanelEl} class="relative">
               <button
                 onClick={() => setAddPanelOpen((v) => !v)}
@@ -448,7 +400,8 @@ export default function RTTYDecoder(props: RTTYDecoderProps): JSX.Element {
                 </div>
               )}
             </div>
-          </div>
+      ),
+      body: () => (
           <div class="grid grid-cols-2 gap-2">
             {/* Keyed by id (stable across edits) rather than by the session
                 object itself — the reducer returns a new object for whichever
@@ -476,16 +429,21 @@ export default function RTTYDecoder(props: RTTYDecoderProps): JSX.Element {
               }}
             </For>
           </div>
-        </div>
-      </div>
+      ),
+    },
+  ]
+
+  return (
+    <div class="space-y-4 sm:space-y-6">
+      <PanelRow layoutKey="rtty" panels={panels} />
 
       {/* How to Use */}
-      <details class="rounded-lg border border-ui-line2 bg-ui-card">
-        <summary class="cursor-pointer rounded-lg p-4 text-lg font-semibold transition-colors select-none hover:bg-ui-raise sm:p-6 sm:text-xl">
+      <details class="rounded-lg border border-ui-line bg-ui-card">
+        <summary class="ui-h2 cursor-pointer rounded-lg px-4 py-3 transition-colors select-none hover:bg-ui-raise hover:text-ui-t1">
           How to Use
         </summary>
-        <div class="px-4 pb-4 sm:px-6 sm:pb-6">
-          <ol class="list-inside list-decimal space-y-2 text-sm text-ui-t1 sm:text-base">
+        <div class="px-4 pb-4">
+          <ol class="list-inside list-decimal space-y-2 text-sm text-ui-t1">
             <li>Click "Start Decoding" to begin capturing audio from your microphone</li>
             <li>Tune your radio to an RTTY signal (typically 45 or 50 baud, 170 or 450 Hz shift)</li>
             <li>
@@ -508,11 +466,11 @@ export default function RTTYDecoder(props: RTTYDecoderProps): JSX.Element {
       </details>
 
       {/* Privacy */}
-      <details class="rounded-lg border border-ui-line2 bg-ui-card">
-        <summary class="cursor-pointer rounded-lg p-4 text-lg font-semibold transition-colors select-none hover:bg-ui-raise sm:p-6 sm:text-xl">
+      <details class="rounded-lg border border-ui-line bg-ui-card">
+        <summary class="ui-h2 cursor-pointer rounded-lg px-4 py-3 transition-colors select-none hover:bg-ui-raise hover:text-ui-t1">
           Privacy
         </summary>
-        <div class="space-y-3 px-4 pb-4 text-sm text-ui-t1 sm:px-6 sm:pb-6 sm:text-base">
+        <div class="space-y-3 px-4 pb-4 text-sm text-ui-t1">
           <p>This application runs entirely in your browser. No audio data or decoded text is ever transmitted to any server.</p>
           <p>The microphone permission is only used to capture and process the audio signal in real-time for RTTY decoding using the Web Audio API.</p>
           <p class="text-xs text-ui-t2 sm:text-sm">

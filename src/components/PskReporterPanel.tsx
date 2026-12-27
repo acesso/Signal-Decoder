@@ -100,8 +100,8 @@ export default function PskReporterPanel(props: Props): JSX.Element {
   const labelClass = 'text-[10px] font-semibold tracking-wide text-ui-t2'
 
   return (
-    <details class="rounded-lg border border-ui-line2 bg-ui-card">
-      <summary class="flex cursor-pointer items-center gap-2 rounded-lg p-4 text-base font-semibold transition-colors select-none hover:bg-ui-raise sm:p-5 sm:text-lg">
+    <details class="rounded-lg border border-ui-line bg-ui-card">
+      <summary class="ui-h2 flex cursor-pointer items-center gap-2 rounded-lg px-4 py-3 transition-colors select-none hover:bg-ui-raise hover:text-ui-t1">
         <span class={`h-2 w-2 shrink-0 rounded-full ${dotClass()}`} />
         PSK Reporter
         <span class="text-xs font-normal text-ui-t2">{summary()}</span>

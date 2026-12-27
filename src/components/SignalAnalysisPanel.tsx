@@ -694,6 +694,8 @@ interface Props {
   markerFieldLabel?: string
   class?: string
   style?: JSX.CSSProperties
+  /** inside a PanelRow panel: no card of its own and no title (the panel's header has it) */
+  bare?: boolean
   storageKeyPrefix?: string
 }
 
@@ -1407,7 +1409,7 @@ export default function SignalAnalysisPanel(props: Props): JSX.Element {
 
   return (
     <div
-      class={`flex flex-col rounded-lg border border-ui-line2 bg-ui-card p-3 sm:p-4${props.class ? ` ${props.class}` : ''}`}
+      class={`flex flex-col${props.bare ? '' : ' rounded-lg border border-ui-line2 bg-ui-card p-3 sm:p-4'}${props.class ? ` ${props.class}` : ''}`}
       style={props.style}
     >
       {/* Single left-aligned group rather than a justify-between row: the
@@ -1416,8 +1418,10 @@ export default function SignalAnalysisPanel(props: Props): JSX.Element {
           that is otherwise tight for width. Sitting immediately after the
           selector it reads as part of the same header and gives that space
           back to the plots. */}
-      <div class="mb-2 shrink-0 flex items-center gap-3">
-        <h2 class="text-lg font-semibold sm:text-xl">Signal Analysis</h2>
+      <div class={`shrink-0 flex items-center gap-3 ${props.bare && !hasBothTaps() && !props.iqSource?.signalDbfs ? 'hidden' : 'mb-2'}`}>
+        <Show when={!props.bare}>
+          <h2 class="text-lg font-semibold sm:text-xl">Signal Analysis</h2>
+        </Show>
         {/* Moved here from the Spectrogram controls row (bottom of the
             panel) — right after the title is a much more discoverable
             spot for "which pipeline stage am I even looking at" than

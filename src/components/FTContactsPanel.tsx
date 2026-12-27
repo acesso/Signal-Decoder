@@ -769,6 +769,8 @@ interface Props {
   onClearContacts: () => void
   onImportADIF?: (content: string) => void
   focus?: { cs: string; n: number } | null
+  /** inside a PanelRow panel: no title of its own (the panel's header has it) */
+  bare?: boolean
 }
 
 type SortKey = 'date' | 'tx' | 'rx' | 'worked' | 'alpha' | 'snr-hi' | 'snr-lo' | 'near' | 'far'
@@ -1066,8 +1068,10 @@ export default function FTContactsPanel(props: Props): JSX.Element {
     <div ref={panelEl} class="flex flex-col h-full min-h-0">
       {/* Header */}
       <div class="flex items-center justify-between mb-2 shrink-0 gap-2">
-        <h2 class="text-lg sm:text-xl font-semibold">Contacts</h2>
-        <div class="flex items-center gap-1.5 flex-wrap justify-end">
+        <Show when={!props.bare}>
+          <h2 class="text-lg sm:text-xl font-semibold">Contacts</h2>
+        </Show>
+        <div class="ml-auto flex items-center gap-1.5 flex-wrap justify-end">
           <span class="text-xs font-mono text-ui-t2">
             {q() || hasAnyFilter() ? `${filtered().length}/${props.contacts.size} shown` : `${props.contacts.size} found`}
             <Show when={filterStats().withLocation > 0}>

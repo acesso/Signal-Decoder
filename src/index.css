@@ -184,3 +184,4 @@ body {
   .ui-h2 { font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-ui-t2); }
 }
 button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--color-ui-acc); outline-offset: 1px; }
+body.ui-pdragging { cursor: grabbing; user-select: none; }

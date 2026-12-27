@@ -3,6 +3,7 @@ import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show, 
 import type { DecoderControls } from '../lib/decoderControls'
 import { fmtAbsHz } from '$decoder-lib/formatFreq'
 import SignalAnalysisPanel from './SignalAnalysisPanel'
+import PanelRow, { type PanelDef } from './PanelRow'
 import { callsignColor } from '$decoder-lib/ft/callsignColor'
 import { createFTProcessor, DEFAULT_EARLY_DECODE_MS } from '../lib/ft/processor'
 import { type FTMode, type FTMessage, FT_WINDOW_SECONDS } from '$decoder-lib/ft/decoder'
@@ -778,41 +779,6 @@ export default function FTDecoder(props: Props): JSX.Element {
     qsoLogUpsert(importedRecs)
   }
 
-  // ── 2-panel drag ────────────────────────────────────────────────────────
-  let containerEl: HTMLDivElement | undefined
-  const [panelWeights, setPanelWeights] = createSignal(loadNumberArray(LS_PANEL_WEIGHTS, DEFAULT_PANEL_WEIGHTS))
-  let dragState: { divider: number; startX: number; startW: number[] } | null = null
-
-  createEffect(() => saveNumberArray(LS_PANEL_WEIGHTS, panelWeights()))
-
-  function startPanelDrag(divider: number) {
-    return (e: MouseEvent) => {
-      e.preventDefault()
-      dragState = { divider, startX: e.clientX, startW: [...panelWeights()] }
-    }
-  }
-  onMount(() => {
-    const onMove = (e: MouseEvent) => {
-      const d = dragState
-      if (!d || !containerEl) return
-      const total = d.startW.reduce((a, b) => a + b, 0)
-      const dw = ((e.clientX - d.startX) / containerEl.offsetWidth) * total
-      const nw = [...d.startW]
-      nw[d.divider] = Math.max(0.15, d.startW[d.divider] + dw)
-      nw[d.divider + 1] = Math.max(0.15, d.startW[d.divider + 1] - dw)
-      setPanelWeights(nw)
-    }
-    const onUp = () => {
-      dragState = null
-    }
-    window.addEventListener('mousemove', onMove)
-    window.addEventListener('mouseup', onUp)
-    onCleanup(() => {
-      window.removeEventListener('mousemove', onMove)
-      window.removeEventListener('mouseup', onUp)
-    })
-  })
-
   // ── Derived ───────────────────────────────────────────────────────────
   const windowSec = createMemo(() => FT_WINDOW_SECONDS[props.ftMode])
   const totalMsgs = createMemo(() => processor.state().results.reduce((s, r) => s + r.messages.length, 0))
@@ -957,18 +923,17 @@ export default function FTDecoder(props: Props): JSX.Element {
     props.onStateChange?.(controls)
   })
 
-  return (
-    <div class="space-y-3 sm:space-y-4">
-      {/* 3-panel layout — bounded height on lg so panel content scrolls instead of growing the page */}
-      <div
-        ref={containerEl}
-        class="flex flex-col gap-4 lg:h-[max(480px,calc(100vh-280px))] lg:flex-row lg:items-stretch lg:gap-0"
-        style={{ 'min-height': '480px' }}
-      >
-        {/* Panel 1 — Decoded Messages (data-lcd-view: a view made for the LCD, lib/lcd/views/ftDecodes.ts) */}
-        <div data-lcd-view="ft-decodes" class="flex min-w-0 flex-col rounded-lg border border-ui-line2 bg-ui-card p-3 sm:p-4" style={{ flex: panelWeights()[0] }}>
-          <div class="mb-3 flex shrink-0 items-start justify-between gap-3">
-            <h2 class="text-lg font-semibold sm:text-xl">Decoded Messages</h2>
+  // the mode's panels (PanelRow: movable, full row, collapsible; the old column widths as the start)
+  const startWeights = loadNumberArray(LS_PANEL_WEIGHTS, DEFAULT_PANEL_WEIGHTS)
+  const panels: PanelDef[] = [
+    {
+      id: 'messages',
+      title: 'Decoded Messages',
+      weight: startWeights[0],
+      lcdView: 'ft-decodes',
+      body: () => (
+        <>
+          <div class="mb-2 flex shrink-0 justify-end">
             <div class={`flex shrink-0 items-center gap-2 transition-opacity ${!processor.state().isRecording ? 'opacity-30' : ''}`}>
               <ClockRing status={processor.state().status} windowSec={windowSec()} />
               <div class="flex flex-wrap gap-1.5">
@@ -990,7 +955,6 @@ export default function FTDecoder(props: Props): JSX.Element {
               </div>
             </div>
           </div>
-
           <Show when={processor.state().error}>
             <div class="mb-2 shrink-0 rounded-md border border-ui-bad/30 bg-ui-bad2/10 p-2 text-xs text-ui-bad">
               {processor.state().error}
@@ -1147,20 +1111,15 @@ export default function FTDecoder(props: Props): JSX.Element {
               }}
             />
           </div>
-        </div>
-
-        {/* Drag handle 0<->1 */}
-        <div class="group hidden w-3 shrink-0 cursor-col-resize items-center justify-center self-stretch lg:flex" onMouseDown={startPanelDrag(0)}>
-          <div class="h-full w-px bg-ui-hover transition-colors group-hover:bg-ui-good2/50" />
-        </div>
-
-        {/* Panel 2 — Signal Analysis. In I/Q mode (see audioSourceKind()
-            above), shows the bridge's own wideband I/Q spectrum with a
-            draggable passband marker that retunes useIQBridge.ts's
-            SSBDemodulator instead of the TX-tone marker used against
-            already-demodulated audio — TX itself still goes out over the
-            separate mic-send path regardless of RX input mode, so mixing
-            both markers into one view would conflate two unrelated things. */}
+        </>
+      ),
+    },
+    {
+      id: 'signal',
+      title: 'Signal Analysis',
+      weight: startWeights[1],
+      body: () => (
+        <>
         <Show
           when={props.iqBridge?.state().connected}
           fallback={
@@ -1172,8 +1131,8 @@ export default function FTDecoder(props: Props): JSX.Element {
               markers={(props.txAudioHz ?? 0) > 0 ? [{ freq: props.txAudioHz!, color: '#ef4444', label: 'TX' }] : undefined}
               onMarkerDrag={props.onTxAudioHzChange ? (_i, hz, _shiftKey, committed) => props.onTxAudioHzChange!(hz, committed ?? true) : undefined}
               markerFieldLabel="Tx"
-              class="min-w-0"
-              style={{ flex: panelWeights()[1] }}
+              bare
+              class="min-w-0 flex-1"
             />
           }
         >
@@ -1192,19 +1151,21 @@ export default function FTDecoder(props: Props): JSX.Element {
             passband={{ centerHz: props.iqBridge!.state().passbandCenterHz, bandwidthHz: props.iqBridge!.state().passbandBandwidthHz }}
             onPassbandChange={(p) => props.iqBridge!.setPassband(p.centerHz, p.bandwidthHz)}
             markerFieldLabel="Passband"
-            class="min-w-0"
-            style={{ flex: panelWeights()[1] }}
+            bare
+            class="min-w-0 flex-1"
           />
         </Show>
-
-        {/* Drag handle 1<->2 */}
-        <div class="group hidden w-3 shrink-0 cursor-col-resize items-center justify-center self-stretch lg:flex" onMouseDown={startPanelDrag(1)}>
-          <div class="h-full w-px bg-ui-hover transition-colors group-hover:bg-ui-good2/50" />
-        </div>
-
-        {/* Panel 3 — Contacts */}
-        <div class="flex min-w-0 flex-col rounded-lg border border-ui-line2 bg-ui-card p-3 sm:p-4" style={{ flex: panelWeights()[2] }}>
+        </>
+      ),
+    },
+    {
+      id: 'contacts',
+      title: 'Contacts',
+      weight: startWeights[2],
+      body: () => (
+        <>
           <FTContactsPanel
+            bare
             contacts={contacts()}
             mode={props.ftMode}
             myCall={props.myCall ?? ''}
@@ -1221,8 +1182,15 @@ export default function FTDecoder(props: Props): JSX.Element {
             onImportADIF={handleImportADIF}
             focus={contactFocus()}
           />
-        </div>
-      </div>
+        </>
+      ),
+    },
+  ]
+
+  return (
+    <div class="space-y-3 sm:space-y-4">
+      {/* bounded height on lg so panel content scrolls instead of growing the page */}
+      <PanelRow layoutKey="ft" panels={panels} panelClass="lg:h-[max(480px,calc(100vh-280px))]" />
 
       {/* PSK Reporter */}
       <PskReporterPanel
@@ -1233,8 +1201,8 @@ export default function FTDecoder(props: Props): JSX.Element {
       />
 
       {/* How to Use */}
-      <details class="rounded-lg border border-ui-line2 bg-ui-card">
-        <summary class="cursor-pointer rounded-lg p-4 text-base font-semibold transition-colors select-none hover:bg-ui-raise sm:p-5 sm:text-lg">
+      <details class="rounded-lg border border-ui-line bg-ui-card">
+        <summary class="ui-h2 cursor-pointer rounded-lg px-4 py-3 transition-colors select-none hover:bg-ui-raise hover:text-ui-t1">
           How to Use
         </summary>
         <div class="space-y-3 px-4 pb-4 sm:px-5 sm:pb-5">
@@ -1262,8 +1230,8 @@ export default function FTDecoder(props: Props): JSX.Element {
         </div>
       </details>
 
-      <details class="rounded-lg border border-ui-line2 bg-ui-card">
-        <summary class="cursor-pointer rounded-lg p-4 text-base font-semibold transition-colors select-none hover:bg-ui-raise sm:p-5 sm:text-lg">
+      <details class="rounded-lg border border-ui-line bg-ui-card">
+        <summary class="ui-h2 cursor-pointer rounded-lg px-4 py-3 transition-colors select-none hover:bg-ui-raise hover:text-ui-t1">
           Privacy
         </summary>
         <div class="space-y-1.5 px-4 pb-4 text-sm text-ui-t1 sm:px-5 sm:pb-5">
