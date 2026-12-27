@@ -254,39 +254,45 @@
     return moved;
   }
   const trl = g('trl'), trr = g('trr');
-  const MARKS = [                                            // [every s, tick length L, R, colour]
-    [30, 16, 14, 'rgba(96,165,250,.95)'], [10, 11, 10, 'rgba(224,242,254,.8)'], [5, 7, 7, 'rgba(163,173,191,.7)'], [1, 3, 3, 'rgba(163,173,191,.35)'],
-  ];
+  // drawn by the web app's ruler (ui/wf.js, src/lib/views/waterfall/timeRuler.ts): labels in the left
+  // gutter, ticks only in the right one
   function drawTimeRuler() {
-    const h = WH;
-    for (const [c, w] of [[trl, 66], [trr, 14]]) {
-      if (c.width !== Math.round(w * S) || c.height !== Math.round(h * S)) { c.width = Math.round(w * S); c.height = Math.round(h * S); c.style.height = `${h}px`; }
-    }
-    const L = trl.getContext('2d'), R = trr.getContext('2d');
-    for (const [ctx, w] of [[L, 66], [R, 14]]) { ctx.setTransform(S, 0, 0, S, 0, 0); ctx.clearRect(0, 0, w, h); }
+    const h = WH, SW = window.SDWaterfall;
+    if (!SW) return;
+    trl.style.height = trr.style.height = `${h}px`;
     const r = rps(), head = rowHead(), n = Math.min(h, zoomOn() ? zoom.n : ringN);
-    if (!head || !r || !n) return;
-    const top = head / 1000;
-    const first = MARKS.findIndex(([e]) => e * r < 4);       // marks closer than 4 px: left out
-    const marks = first < 0 ? MARKS : MARKS.slice(0, Math.max(1, first));
-    const fine = marks[marks.length - 1][0];
-    const lab = [5, 10, 30, 60, 120, 300].find((e) => e * r >= 26) || 600;   // labels at least 26 px apart
-    L.font = '10px "JetBrains Mono", ui-monospace, monospace'; L.textBaseline = 'middle'; L.textAlign = 'right';
-    for (let t = Math.floor(top / fine) * fine; ; t -= fine) {
-      const y = Math.round((top - t) * r) + 0.5;
-      if (y > n) break;
-      const m = marks.find(([e]) => t % e === 0);
-      if (!m) continue;
-      const [e, ll, rl, col] = m;
-      L.strokeStyle = R.strokeStyle = col; L.lineWidth = R.lineWidth = e >= 30 ? 1.5 : 1;
-      L.beginPath(); L.moveTo(66 - ll, y); L.lineTo(66, y); L.stroke();
-      R.beginPath(); R.moveTo(0, y); R.lineTo(rl, y); R.stroke();
-      if (t % lab === 0 && y > 6 && y < n - 5) {
-        L.fillStyle = e >= 30 ? '#bfdbfe' : e >= 10 ? '#e6e9f0' : 'rgba(163,173,191,.9)';
-        L.font = `${e >= 30 ? '600 ' : ''}10px "JetBrains Mono", ui-monospace, monospace`;
-        L.fillText(lab >= 60 ? hms(t * 1000).slice(0, 5) : hms(t * 1000), 66 - ll - 3, y);
+    const ticks = head && r && n ? SW.rulerTicks(head, r, n) : [];
+    SW.paintTimeRuler(trl, ticks, { width: 66, height: h, plotSide: 'right', fontPx: 10 });
+    SW.paintTimeRuler(trr, ticks, { width: 14, height: h, plotSide: 'left', short: true });
+    drawWfLabels();
+  }
+  // the FT decodes on the 2D waterfall, as in the web app: each sender's call in its colour
+  // (callcolor.js) where its transmission ended, rolling down with the rows. Not when zoomed (a
+  // slot's own rows) or in 3D.
+  const wlab = document.createElement('canvas');
+  wlab.id = 'wflab';
+  canv.ov.after(wlab);                                     // under the HUD and the 3D panel
+  function drawWfLabels() {
+    const SW = window.SDWaterfall, S = window.devicePixelRatio || 1, h = WH;
+    wlab.style.height = `${h}px`;
+    if (wlab.width !== Math.round(W * S)) wlab.width = Math.round(W * S);
+    if (wlab.height !== Math.round(h * S)) wlab.height = Math.round(h * S);
+    const ctx = wlab.getContext('2d');
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, wlab.width, wlab.height);
+    if (!SW || zoomOn() || document.body.classList.contains('d3') || !rowHead() || !vfo) return;
+    const labels = [];
+    for (const w of ft8.wins) {
+      const dial = w.dial || w.dial_rf_hz || ft8.dial;
+      if (!dial || !w.messages) continue;
+      const end = (w.utc + (SW.FT_TX_SECONDS[w.mode || 'ft8'] || 12.64)) * 1000;
+      for (const m of w.messages) {
+        const call = SW.senderOf(m.text);
+        if (call) labels.push({ hz: dial + m.hz - vfo, atMs: end, text: call, color: callColor(call) });
       }
     }
+    ctx.setTransform(S, 0, 0, S, 0, 0);
+    SW.paintLabels(ctx, labels, { width: W, height: Math.min(h, ringN), minHz: view.c - view.span / 2, maxHz: view.c + view.span / 2, yOf: (ms) => (rowHead() - ms) / 1000 * rps() });
   }
   setInterval(() => { if (rowTick() && !document.body.classList.contains('d3')) drawTimeRuler(); }, 60);
   window.bvTime = { head: rowHead, rps, steps: TSTEPS };

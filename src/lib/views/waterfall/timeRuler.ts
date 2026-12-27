@@ -70,6 +70,10 @@ export interface RulerPaint {
   /** which edge touches the plot: the ticks start there, the labels sit beyond them */
   plotSide: 'left' | 'right';
   dpr?: number;
+  /** the labels' size (CSS px, default 9) */
+  fontPx?: number;
+  /** ticks only (the far gutter): the short lengths, no labels */
+  short?: boolean;
 }
 
 /** Paint the ruler into a canvas beside the plot (sized here to width × height CSS px). */
@@ -85,17 +89,18 @@ export function paintTimeRuler(canvas: HTMLCanvasElement, ticks: RulerTick[], o:
   const left = o.plotSide === 'left';
   ctx.textBaseline = 'middle';
   ctx.textAlign = left ? 'left' : 'right';
+  const fp = o.fontPx ?? 9;
   for (const k of ticks) {
-    const y = Math.round(k.y) + 0.5;
+    const y = Math.round(k.y) + 0.5, len = o.short ? k.short : k.long;
     ctx.strokeStyle = k.color;
     ctx.lineWidth = k.every >= 30 ? 1.5 : 1;
     ctx.beginPath();
-    if (left) { ctx.moveTo(0, y); ctx.lineTo(k.long, y); } else { ctx.moveTo(o.width - k.long, y); ctx.lineTo(o.width, y); }
+    if (left) { ctx.moveTo(0, y); ctx.lineTo(len, y); } else { ctx.moveTo(o.width - len, y); ctx.lineTo(o.width, y); }
     ctx.stroke();
-    if (k.label && y > 6 && y < o.height - 5) {
+    if (!o.short && k.label && y > 6 && y < o.height - 5) {
       ctx.fillStyle = k.every >= 30 ? '#bfdbfe' : k.every >= 10 ? '#e6e9f0' : 'rgba(163,173,191,.9)';
-      ctx.font = `${k.every >= 30 ? '600 ' : ''}9px "JetBrains Mono", ui-monospace, monospace`;
-      ctx.fillText(k.label, left ? k.long + 3 : o.width - k.long - 3, y);
+      ctx.font = `${k.every >= 30 ? '600 ' : ''}${fp}px "JetBrains Mono", ui-monospace, monospace`;
+      ctx.fillText(k.label, left ? len + 3 : o.width - len - 3, y);
     }
   }
 }

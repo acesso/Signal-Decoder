@@ -1,7 +1,22 @@
 // Labels on the waterfall (doc/plans/web-app-ui/PLAN.md, phase 3): FT decodes as their senders'
 // callsigns, in the callsign colours, where the signal is: at its audio frequency, on the row of its
 // window's start, so they roll down with the trace. Placed greedily, newest first: a label that
-// would cover one already placed is left out.
+// would cover one already placed goes a line lower, up to four, else it is left out.
+
+import { isCallWord } from '../../models/gridMemory';
+
+/** A message's sender, for its label: "CQ [DX|POTA…] CALL …" → CALL, "TO FROM …" → FROM; null for a
+ *  hashed call or none. */
+export function senderOf(text: string): string | null {
+  const w = String(text).trim().toUpperCase().split(/\s+/);
+  let i = 1;
+  if (w[0] === 'CQ' || w[0] === 'QRZ') { i = 1; while (i < w.length - 1 && !isCallWord(w[i])) i++; }
+  const c = w[i];
+  return c && !c.startsWith('<') && isCallWord(c) ? c : null;
+}
+
+/** How long an FT transmission lasts (s): its label goes where the trace ends. */
+export const FT_TX_SECONDS: Record<string, number> = { ft8: 12.64, ft4: 4.48 };
 
 export interface WfLabel {
   /** the signal's frequency, in the plot's axis units (audio Hz) */
@@ -22,11 +37,13 @@ export interface LabelPlot {
   yOf: (ms: number) => number;
 }
 
-export interface PlacedLabel { x: number; y: number; w: number; label: WfLabel }
+/** y: the label's baseline; row: its time's row (where its tick goes) */
+export interface PlacedLabel { x: number; y: number; w: number; row: number; label: WfLabel }
 
 const FONT = '600 10px "JetBrains Mono", ui-monospace, monospace';
 const CHAR_W = 6.2;   // JetBrains Mono at 10 px, for placing without a context (tests)
 const H = 12;
+const STACK = 4;
 
 /** Where each label goes (left edge at its frequency, baseline just above its row), overlaps left out. */
 export function placeLabels(labels: WfLabel[], p: LabelPlot, measure?: (s: string) => number): PlacedLabel[] {
@@ -40,8 +57,14 @@ export function placeLabels(labels: WfLabel[], p: LabelPlot, measure?: (s: strin
     if (x < -4 || x > p.width || y < H || y > p.height) continue;
     const w = (measure ? measure(l.text) : l.text.length * CHAR_W) + 8;
     const x0 = Math.min(x, p.width - w);
-    if (out.some((o) => x0 < o.x + o.w && o.x < x0 + w && y - H < o.y && o.y - H < y)) continue;
-    out.push({ x: x0, y, w, label: l });
+    // a label that would cover one already placed goes a line lower (up to STACK lines), else out
+    for (let k = 0; k < STACK; k++) {
+      const yk = y + k * H;
+      if (yk > p.height) break;
+      if (out.some((o) => x0 < o.x + o.w && o.x < x0 + w && yk - H < o.y && o.y - H < yk)) continue;
+      out.push({ x: x0, y: yk, w, row: y, label: l });
+      break;
+    }
   }
   return out;
 }
@@ -52,11 +75,11 @@ export function paintLabels(ctx: CanvasRenderingContext2D, labels: WfLabel[], p:
   const placed = placeLabels(labels, p, (s) => ctx.measureText(s).width);
   ctx.textBaseline = 'alphabetic';
   ctx.textAlign = 'left';
-  for (const { x, y, label } of placed) {
+  for (const { x, y, row, label } of placed) {
     const fx = ((label.hz - p.minHz) / (p.maxHz - p.minHz)) * p.width;
     ctx.fillStyle = label.color;
     ctx.globalAlpha = 0.9;
-    ctx.fillRect(Math.round(fx) - 0.5, y - 9, 1.5, 9);
+    ctx.fillRect(Math.round(fx) - 0.5, row - 9, 1.5, 9);
     ctx.globalAlpha = 1;
     ctx.lineWidth = 3;
     ctx.strokeStyle = 'rgba(10,13,20,.85)';

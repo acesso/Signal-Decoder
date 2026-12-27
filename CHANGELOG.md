@@ -14,6 +14,16 @@ them into a version section when cutting a release.
 
 ### Changed
 
+- Waterfall, every mode: a rolling UTC ruler beside the 2D waterfall (marks
+  every second, highlighted at 5, 10 and 30 s), its time lines rolling with
+  the rows. 3D: the newest row at the far edge and the history falling
+  toward you, deeper (128 rows), UTC marks along the side. FT shows its
+  decodes' callsigns on the waterfall in their colours (2D and 3D) and starts
+  slower so a whole transmission fits. Markers in the mode colours: RTTY's
+  mark and space per session, CW's tones, MFSK's tones; SSTV marks its sync
+  and image band.
+- Bridge `/band`: the same ruler, and the FT decodes' callsigns on the 2D
+  waterfall.
 - FT Contacts cards look like the bridge's: the call with its flag, marks and
   age; country, locator, distance, bearing and SNR (best); the last message
   in colour. The card edge (and the map pin) is coloured by country by

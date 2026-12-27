@@ -1,5 +1,5 @@
 import { rulerTicks, utcHms, RowClock, RULER_MARKS } from '../timeRuler';
-import { placeLabels, type WfLabel } from '../labels';
+import { placeLabels, senderOf, type WfLabel } from '../labels';
 
 const T0 = Date.UTC(2026, 11, 27, 12, 0, 30, 400);   // 12:00:30.4
 
@@ -60,12 +60,32 @@ describe('placeLabels', () => {
     expect(p.x).toBe(300);
     expect(p.y).toBe(150);
   });
-  it('leaves out overlaps (the newest kept) and what is off the plot', () => {
-    const placed = placeLabels([L(1500, 16, 'OLD'), L(1510, 15, 'NEW'), L(2500, 15, 'FAR'), L(1500, 60), L(-500, 15)], plot);
-    expect(placed.map((p) => p.label.text).sort()).toEqual(['FAR', 'NEW']);
+  it('stacks overlaps a line lower (the newest on its row), leaves out what is off the plot', () => {
+    const placed = placeLabels([L(1500, 15.1, 'OLD'), L(1510, 15, 'NEW'), L(2500, 15, 'FAR'), L(1500, 60), L(-500, 15)], plot);
+    expect(placed.map((p) => p.label.text).sort()).toEqual(['FAR', 'NEW', 'OLD']);
+    const neu = placed.find((p) => p.label.text === 'NEW')!, old = placed.find((p) => p.label.text === 'OLD')!;
+    expect(neu.y).toBe(150);
+    expect(old.y).toBe(151 + 12);
+    expect(old.row).toBe(151);
+  });
+  it('leaves a label out after four lines of others', () => {
+    const many = Array.from({ length: 6 }, (_, i) => L(1500 + i, 15 + i * 0.01, 'C' + i));
+    expect(placeLabels(many, plot)).toHaveLength(4);
   });
   it('keeps a label at the right edge inside the plot', () => {
     const [p] = placeLabels([L(2990, 15, 'PY2XYZ')], plot);
     expect(p.x + p.w).toBeLessThanOrEqual(600);
+  });
+});
+
+describe('senderOf', () => {
+  it('finds the sender of CQs and answers', () => {
+    expect(senderOf('CQ JI1HAC QM05')).toBe('JI1HAC');
+    expect(senderOf('CQ DX EA8ZZ IL18')).toBe('EA8ZZ');
+    expect(senderOf('CQ POTA K1ABC FN42')).toBe('K1ABC');
+    expect(senderOf('PU7FTW LU2AA -08')).toBe('LU2AA');
+    expect(senderOf('K3ON K3QM R-16')).toBe('K3QM');
+    expect(senderOf('PU7FTW <...> RR73')).toBeNull();
+    expect(senderOf('TNX 73')).toBeNull();
   });
 });

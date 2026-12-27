@@ -198,6 +198,7 @@ html.ui button.ptt.on.dry { background: var(--ui-warn); border-color: var(--ui-w
 .wfwrap { position: relative; flex: 1 1 0; min-height: 0; overflow: visible; }
 #wf { cursor: crosshair; }
 #ov { position: absolute; left: 0; top: 0; pointer-events: none; }
+#wflab { position: absolute; left: 0; top: 0; pointer-events: none; }   /* the FT decodes' calls (bandv.js drawWfLabels) */
 /* the rolling time ruler at the waterfall's sides (bandv.js drawTimeRuler) */
 /* in gutters beside the waterfall, outside it (the scale and the spectrum above keep the same width) */
 .bv-vp { padding: 0 14px 0 66px; }
@@ -206,7 +207,7 @@ body.d3 .bv-vp { padding: 0; }
 .bv-vp canvas.bv-tr.r { left: auto; right: -14px; width: 14px; }
 .bv-vp::before { content: "UTC"; position: absolute; left: 0; width: 66px; top: 60px; text-align: center; font: 600 9px var(--ui-mono); letter-spacing: .12em; color: var(--ui-t3); }
 body.d3 .bv-vp::before { display: none; }
-body.d3 .bv-tr, body.d3 #ov, body.d3 .bv-xh, body.d3 #top, body.d3 #spec { display: none; }
+body.d3 .bv-tr, body.d3 #ov, body.d3 #wflab, body.d3 .bv-xh, body.d3 #top, body.d3 #spec { display: none; }
 body.d3 #wf { cursor: grab; }
 body.d3 #wf.grabbing { cursor: grabbing; }
 .bv-xh { position: absolute; inset: 0; pointer-events: none; display: none; }

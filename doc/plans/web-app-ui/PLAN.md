@@ -4,7 +4,8 @@ Status: phase 1 done (2026-12-27): tokens, fonts, shell, mode hues, controls, pa
 done (2026-12-27): the models, the atlas colours, the globe and the flat map's QSO lines, the
 contact cards (`lib/views/cards.ts`: the bridge's lines, edges by country) and the decode table's
 CQ mark and ↩ answer; the bridge's `/ft8` globe runs on the bundle (`spiffs_data/ui/views.js`).
-Phase 3 not built.
+Phase 3 done (2026-12-27) as described in its "As built" note: the ruler, the labels and the marker
+shades are shared; the two GL engines stay apart.
 
 The bridge's pages (`/`, `/band`, `/ft8`; `doc/plans/bridge-web-ui/PLAN.md`) now have:
 
@@ -138,6 +139,21 @@ mode-hue markers. Both the web app and the bridge's `/band` use it.
   `SignalAnalysisPanel` keeps its spectrum and controls around the new renderer.
 - **The bridge's `/band`** moves its 2D and 3D views onto the same renderer. Its track model
   (`GET /tracks`) feeds the markers.
+- **As built:** `lib/views/waterfall/` holds the rolling UTC ruler (`timeRuler.ts`: the marks,
+  the painter, `RowClock` for the rows' real pace) and the labels (`labels.ts`: placed at a
+  frequency and a time, stacked up to four lines, the 3D variant over a projection, `senderOf`).
+  - The web app: every mode's 2D waterfall has the ruler beside it and its time lines roll; 3D
+    has the newest row at the far edge, the history falling toward the viewer, 128 rows, UTC
+    marks along the side. FT puts its decodes' senders on both, where each transmission ended,
+    and keeps its own slow default speeds. Markers use `appMarkerShade` (the mode's hue lifted
+    toward white: RTTY's mark and space per session, CW's tones, MFSK's default, SSTV's sync and
+    image band).
+  - The bridge's `/band` draws its ruler with the same code and the FT labels on its 2D
+    waterfall (`ui/wf.js`, `npm run build:bridge-wf`).
+  - Not shared: the GL engines. `/band`'s (WebGL2, `band.js` rings and zoom ring, `terrain.js`
+    with styles, presets and picking) and the web app's (`GLSpectrogram.tsx`, WebGL1 with its
+    CPU fallback) stay apart: one would have to be rewritten into the other, for the same
+    picture. Its 3D time labels stay `terrain.js`'s own.
 
 ## Tests and checks
 
