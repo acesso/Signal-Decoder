@@ -48,6 +48,12 @@ them into a version section when cutting a release.
   live, None, or a row), and opening a card turns the globe to the station.
   The drawing code is framework-free TypeScript in `src/lib/views/`, for the
   bridge to share.
+- Bridge `/ft8`: the globe and the flat map's QSO lines now run on the web
+  app's drawing code (`spiffs_data/ui/views.js`, built from `src/lib/views`
+  by `npm run build:bridge-views`), so both draw the same way; `ui/globe.js`
+  keeps the page's controls, key and QSO list. Station dots near the globe's
+  edge no longer sink half into the ground, and a QSO is marked ours once
+  the station's call loads, even if its messages came first.
 - Bridge pages: callsign colours come from the station's place, so stations
   close together get similar colours (the atlas in
   `doc/plans/callsign-colour/PLAN.md`), the same on `/ft8`, `/band` and the

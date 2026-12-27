@@ -88,3 +88,16 @@ describe('QsoBook', () => {
     expect([...b.qsos.keys()]).toEqual(['DL1XYZ W1AW']);
   });
 });
+
+describe('refreshMine', () => {
+  it('a QSO becomes ours once the station call is known', () => {
+    let me = '';
+    const book = new QsoBook({ now: () => 1000, myCall: () => me });
+    book.add('K1ABC PU7FTW HI22', 900);
+    expect(book.qsos.get('K1ABC PU7FTW')!.mine).toBe(false);
+    me = 'PU7FTW';
+    book.refreshMine();
+    expect(book.qsos.get('K1ABC PU7FTW')!.mine).toBe(true);
+    expect(book.shown().map((q) => q.key)).toEqual(['K1ABC PU7FTW']);
+  });
+});

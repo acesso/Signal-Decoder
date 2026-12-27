@@ -45,6 +45,8 @@ export interface GlobeHost {
   tip?(call: string | null, e: PointerEvent, exact: boolean): void;
   land(): Promise<Land>;
   store: GlobeStore;
+  /** before anything is stored: the map style and the layers */
+  defaults?: { src?: GlobeSource; layers?: Partial<GlobeLayers> };
 }
 
 interface Prog { p: WebGLProgram; u: Record<string, WebGLUniformLocation | null> }
@@ -92,8 +94,8 @@ export class GlobeView {
 
   constructor(private box: HTMLElement, private host: GlobeHost) {
     const st = host.store;
-    this.layers = { ...DEFAULT_LAYERS, ...st.get<Partial<GlobeLayers>>('g_layers', {}) };
-    const s = st.get<GlobeSource>('g_src', 'web');
+    this.layers = { ...DEFAULT_LAYERS, ...host.defaults?.layers, ...st.get<Partial<GlobeLayers>>('g_layers', {}) };
+    const s = st.get<GlobeSource>('g_src', host.defaults?.src ?? 'web');
     this.src = s in STYLES || s === 'off' ? s : 'web';
     this.cam = { lat: 0, lon: 0, d: 3.2, ...st.get<Partial<Cam>>('g_cam', {}) };
     this.goal = { ...this.cam };

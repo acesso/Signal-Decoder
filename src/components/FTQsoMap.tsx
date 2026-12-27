@@ -14,7 +14,7 @@ import { placeOf as atlasPlace } from '$decoder-lib/colors/callColor'
 import { modeHue } from '$decoder-lib/colors/tracks'
 import { GlobeView, localStore, type GlobeLayers, type GlobePlace } from '$decoder-lib/views/globe/GlobeView'
 import type { QsoOverlay } from '$decoder-lib/views/flatmap/QsoOverlay'
-import { loadLand } from '$decoder-lib/views/globe/land'
+import { landFrom, type Land } from '$decoder-lib/views/globe/land'
 import { SOURCES, type GlobeSource } from '$decoder-lib/views/globe/styles'
 import type { LatLon } from '$decoder-lib/views/globe/geom'
 import FTLeafletMap, { type FTLeafletMapProps } from './FTLeafletMap'
@@ -23,6 +23,9 @@ type View = 'globe' | 'map'
 const LS_VIEW = 'ft_map_kind'
 const store = localStore('ft_')
 const ME_COLOR = '#fde68a'
+/** The offline land: the coastlines (their own chunk) as rings, once. */
+let landP: Promise<Land> | null = null
+const loadLand = () => landP ?? (landP = import('$decoder-lib/lcd/views/coastlines').then((m) => landFrom(m.COASTLINES)))
 /** The stations shown as dots: heard within this long, the newest first, at most this many. */
 const DOTS_S = 2 * 3600, DOTS_MAX = 600
 
@@ -85,7 +88,8 @@ export default function FTQsoMap(props: Props): JSX.Element {
     globe?.placesChanged()
     overlay?.dirty()
   })
-  const pruneT = setInterval(() => { book.prune(props.selected); setTick((t) => t + 1) }, 15000)
+  const pruneT = setInterval(() => { book.refreshMine(); book.prune(props.selected); setTick((t) => t + 1) }, 15000)
+  createEffect(on(me, () => book.refreshMine(), { defer: true }))
   onCleanup(() => clearInterval(pruneT))
 
   // ── places and colours ──
@@ -200,7 +204,7 @@ export default function FTQsoMap(props: Props): JSX.Element {
               <button class={seg(src() === s.v)} onClick={() => { setSrc(s.v); globe?.setSource(s.v) }}>{s.label}</button>
             )}</For>
           </span>
-          <For each={LAYER_LABELS.filter((l) => !l.web || src() !== 'off')}>{(l) => (
+          <For each={LAYER_LABELS.filter((l) => !l.web || src() === 'web' || src() === 'terrain')}>{(l) => (
             <label class="flex items-center gap-1 text-ui-t2 cursor-pointer select-none" title={l.title}>
               <input type="checkbox" class="accent-ui-acc-t" checked={layers()![l.k]} onChange={(e) => setLayer(l.k, e.currentTarget.checked)} />
               {l.label}

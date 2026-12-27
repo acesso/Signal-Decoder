@@ -40,12 +40,6 @@ export function landFrom(coast: readonly (readonly number[])[]): Land {
   return { rings: rings.map((r) => r.flat()), lines: stroke.map((r) => r.flat()) };
 }
 
-let cached: Promise<Land> | null = null;
-/** The land, loaded on first use (the coastlines are a separate chunk). */
-export function loadLand(): Promise<Land> {
-  return cached ?? (cached = import('../../lcd/views/coastlines').then((m) => landFrom(m.COASTLINES)));
-}
-
 /** The land drawn into an equirectangular canvas (W × W/2): the offline globe's texture. */
 export function paintLand(land: Land, W = 2048): HTMLCanvasElement {
   const Hh = W / 2, c = document.createElement('canvas');

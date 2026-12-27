@@ -238,7 +238,7 @@ body.pdragging .zone:empty { display: flex; }
 .foot { margin-top: 12px; font-size: 12px; color: var(--muted); }
 </style>
 <!-- the shared look (ui/): its tokens and components, then this page's skin; the header comes from
-     ui/skin.js, the globe from ui/globe.js -->
+     ui/skin.js, the globe from ui/views.js (the web app's drawing code) and ui/globe.js -->
 <link rel="stylesheet" href="/ui/ui.css">
 <link rel="stylesheet" href="/ui/skin.css">
 </head>
@@ -452,6 +452,7 @@ body.pdragging .zone:empty { display: flex; }
 <script src="/geo.js"></script>
 <script src="/ft8.js"></script>
 <script src="/ftmap.js"></script>
+<script src="/ui/views.js"></script>
 <script src="/ui/globe.js"></script>
 </body>
 </html>

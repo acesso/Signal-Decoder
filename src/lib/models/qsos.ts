@@ -101,6 +101,19 @@ export class QsoBook {
     return true;
   }
 
+  /** Marks the QSOs with this station's call as ours (its call may come after their messages). */
+  refreshMine() {
+    const me = this.o.myCall().toUpperCase();
+    if (!me) return;
+    let n = 0;
+    for (const q of this.qsos.values()) {
+      if (q.mine || (q.a !== me && q.b !== me)) continue;
+      q.mine = true; n++;
+      if (this.sel.auto && !this.sel.off.has(q.key)) this.sel.on.add(q.key);
+    }
+    if (n) this.o.onChange();
+  }
+
   /** Drops QSOs not heard for an hour (but not the selected station's). */
   prune(keepCall?: string | null, maxAgeS = 3600) {
     const now = this.o.now();

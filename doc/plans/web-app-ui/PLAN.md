@@ -2,7 +2,8 @@
 
 Status: phase 1 done (2026-12-27): tokens, fonts, shell, mode hues, controls, panels. Phase 2 in
 progress: the models, the atlas colours, the globe and the flat map's QSO lines are in the web app;
-the decode table, the cards and the bridge's switch to the bundle are not. Phase 3 not built.
+the bridge's `/ft8` globe runs on the bundle (`spiffs_data/ui/views.js`); the decode table and
+the cards are not done. Phase 3 not built.
 
 The bridge's pages (`/`, `/band`, `/ft8`; `doc/plans/bridge-web-ui/PLAN.md`) now have:
 
