@@ -63,14 +63,17 @@ html.ui-ft8 .ctcard, html.ui-ft8 .ct { border-color: var(--ui-line); }
 /* ── the FT8 page's globe (ui/globe.js) ── */
 html.ui-ft8 .mapbox { height: 60vh; }
 .mapbox.globe-on > .mapfill:not(#g-cv), .mapbox.globe-on > #map-note { visibility: hidden; }
-.mapbox:not(.globe-on) > #g-cv, .mapbox:not(.globe-on) > #g-lab, .mapbox:not(.globe-on) > .g-key, .mapbox:not(.globe-on) > .g-qso, .mapbox:not(.globe-on) > .g-layers,
+.mapbox:not(.globe-on) > #g-cv, .mapbox:not(.globe-on) > #g-lab, .mapbox:not(.globe-on) > .g-key, .mapbox:not(.globe-on) > .g-layers, .mapbox.globe-on > #g-2d,
 .mapbox:not(.globe-on) > .g-att { display: none; }
 #g-cv { cursor: grab; touch-action: none; }
+/* the flat map's QSO lines: over the map, under the list; clicks go through to the map */
+#g-2d { pointer-events: none; z-index: 450; }
+.mapbox:not(.globe-on) > .g-qso { z-index: 500; }
 #g-lab { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 2; }
 /* online: the map's credit; the Roads switch only where the roads are a layer of their own */
 .g-att { position: absolute; right: 10px; bottom: 8px; z-index: 3; font-size: 10px; color: var(--ui-t3); pointer-events: none; text-shadow: 0 0 4px #07090f; }
 .g-att.bad { color: var(--ui-warn, #f59e0b); }
-.mapbox:not(.g-online) .g-web, .mapbox.g-map .g-roads { display: none; }
+.mapbox:not(.g-online) .g-web, .mapbox.g-map .g-roads, .mapbox.g-map .g-names { display: none; }
 .g-l { position: absolute; left: 0; top: 0; font: 600 10px var(--ui-mono); text-shadow: 0 0 3px #07090f, 0 0 6px #07090f; white-space: nowrap; }
 .g-l b { color: #fde68a; }
 .g-l.sel { font-size: 12px; }

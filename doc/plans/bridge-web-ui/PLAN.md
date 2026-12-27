@@ -374,7 +374,7 @@ This phase needs only phase 0 (the tokens and `colors.js`), so it can come befor
   flashing as it lands. Opening a contact's card centres the globe and the
   distance rings on that station and shows all its QSOs of the last hour at
   once, finished ones included, zoomed out to fit them.
-- **Globe map: Satellite | Terrain | Map | Outline** (added at the operator's
+- **Globe map: Satellite | Terrain | Streets | Outline** (added at the operator's
   request, "as Stratolink's"): Outline is the bridge's outlines, offline, as
   planned. The other three are online; the browser loads, without key or
   account, raster tiles only, so every name, border and road is painted on
@@ -382,12 +382,14 @@ This phase needs only phase 0 (the tokens and `colors.js`), so it can come befor
   - Satellite: NASA GIBS Blue Marble shaded relief and bathymetry (EPSG:4326,
     level 3) for the whole globe, Esri World Imagery (Web Mercator, to
     level 16) for the part in view. Terrain: GIBS ASTER GDEM colour shaded
-    relief for both (to level 11, 31 m). Map: Esri World Dark Gray Canvas
-    (level 3 whole, to 16 in view).
+    relief for both (to level 11, 31 m). Streets: the flat map's own
+    OpenStreetMap tiles (level 2 whole, to 18 in view, at the level Leaflet
+    would pick), darkened in the shader by the flat map's CSS filter, so the
+    detail comes as on the flat map (the operator's ask); it has its names and
+    roads.
   - Over them, a patch of up to 8 × 8 Mercator tiles at the zoom's level:
     Esri World Boundaries and Places (names, borders) and World
-    Transportation (roads; the Map style has its roads and uses Esri's Dark
-    Gray Reference for names). The overlay's level follows CSS pixels, so its
+    Transportation (roads). The overlay's level follows CSS pixels, so its
     lettering keeps its size on a high-DPI screen.
   - VIIRS Black Marble (level 2) for the city lights on the night side; they
     fade, and the night lightens, as the view zooms in to a region.
@@ -396,5 +398,13 @@ This phase needs only phase 0 (the tokens and `colors.js`), so it can come befor
     rings and line ends sit 2 km up, so the view zooms to a few km.
   - CARTO's keyless basemaps now answer "API key required"; Natural Earth's
     vector names were dropped with the floating labels. Layers: QSO lines,
-  Rings, Day/night, Labels (and online: Names, Roads). Not built: Heard-by (the bridge doesn't fetch
+  Rings, Day/night, Labels, Grid (and online: Names, Roads).
+- **Grid:** the Maidenhead grid, drawn by the page on a Mercator canvas for the
+  part in view (offline too): fields, squares, subsquares, each level's lines
+  from 30 px a cell, names at the finest level that fits, a steady size on
+  screen.
+- **Flat map QSOs:** the QSO list and lines on the flat map too, on a canvas
+  over Leaflet or the offline outline (the same QSOs, selection, glow, lights
+  and grow animation as the globe); a row fits the map to its line.
+Not built: Heard-by (the bridge doesn't fetch
   PSK Reporter's reports of us), idle spin, replay.

@@ -22,10 +22,10 @@
   // ── the page's parts: the toggle, the canvas, the overlays ──
   panel.querySelector('.mapbar').insertAdjacentHTML('afterbegin',
     '<span class="ui-seg" id="g-seg" title="The globe, or the flat map"><button data-v="globe">Globe</button><button data-v="map">Map</button></span>' +
-    '<span class="g-srcl" title="Satellite, Terrain and Map: imagery, relief or a street map with names, borders and roads (NASA GIBS, Esri), loaded by this browser from the internet; Outline: offline, the outlines from the bridge">Globe map ' +
-    '<span class="ui-seg" id="g-src"><button data-v="web">Satellite</button><button data-v="terrain">Terrain</button><button data-v="map">Map</button><button data-v="off">Outline</button></span></span>');
+    '<span class="g-srcl" title="Satellite, Terrain and Streets: imagery or relief with names, borders and roads (NASA GIBS, Esri), or the flat map’s OpenStreetMap, loaded by this browser from the internet; Outline: offline, the outlines from the bridge">Globe map ' +
+    '<span class="ui-seg" id="g-src"><button data-v="web">Satellite</button><button data-v="terrain">Terrain</button><button data-v="map">Streets</button><button data-v="off">Outline</button></span></span>');
   box.insertAdjacentHTML('beforeend', `
-    <canvas id="g-cv" class="mapfill"></canvas><div id="g-lab"></div><div class="g-att" id="g-att"></div>
+    <canvas id="g-cv" class="mapfill"></canvas><canvas id="g-2d" class="mapfill"></canvas><div id="g-lab"></div><div class="g-att" id="g-att"></div>
     <div class="g-key ui-glassbox" id="g-key"><button class="g-kx" id="g-kx" title="Collapse">▾</button><b>Key</b>
       <div class="g-kb"><span><i class="kd"></i>station (its grid)</span><span><i class="kd h"></i>station (its country)</span>
       <span><i class="kd me"></i>this station</span><span><i class="kl"></i>a QSO, a light per message</span>
@@ -37,13 +37,13 @@
     <div class="g-layers" id="g-layers">
       <label><input type="checkbox" data-l="lines" checked> QSO lines</label><label><input type="checkbox" data-l="rings" checked> Rings</label>
       <label><input type="checkbox" data-l="night" checked> Day/night</label><label><input type="checkbox" data-l="labels" checked> Labels</label>
-      <label class="g-web"><input type="checkbox" data-l="names" checked> Names</label><label class="g-web g-roads"><input type="checkbox" data-l="roads" checked> Roads</label></div>`);
+      <label class="g-web g-names"><input type="checkbox" data-l="names" checked> Names</label><label class="g-web g-roads"><input type="checkbox" data-l="roads" checked> Roads</label><label title="The Maidenhead locator grid: fields, squares and subsquares as you zoom in"><input type="checkbox" data-l="grid"> Grid</label></div>`);
   const cv = $g('g-cv'), labBox = $g('g-lab');
-  const layers = { lines: true, rings: true, night: mapState.night, labels: mapState.labels, names: true, roads: true, ...UI.get('g_layers', {}) };
+  const layers = { lines: true, rings: true, night: mapState.night, labels: mapState.labels, names: true, roads: true, grid: false, ...UI.get('g_layers', {}) };
   let src = UI.get('g_src', mapState.src === 'online' ? 'web' : 'off');
   for (const c of $g('g-layers').querySelectorAll('input')) {
     c.checked = !!layers[c.dataset.l];
-    c.onchange = () => { layers[c.dataset.l] = c.checked; UI.set('g_layers', layers); if (c.dataset.l === 'names' || c.dataset.l === 'roads') updateDetail(); dirty(); };
+    c.onchange = () => { layers[c.dataset.l] = c.checked; UI.set('g_layers', layers); if (c.dataset.l === 'names' || c.dataset.l === 'roads') updateDetail(); if (c.dataset.l === 'grid') updateGrid(); dirty(); };
   }
   $g('g-kx').onclick = () => { const k = $g('g-key'); k.classList.toggle('shut'); $g('g-kx').textContent = k.classList.contains('shut') ? '▸' : '▾'; UI.set('g_key_shut', k.classList.contains('shut')); };
   if (UI.get('g_key_shut', false)) { $g('g-key').classList.add('shut'); $g('g-kx').textContent = '▸'; }
@@ -172,8 +172,8 @@ void main() { float d = length(gl_FragCoord.xy - c) / r; vec3 b = vec3(0.027, 0.
   float g = d > 1.0 ? exp(-(d - 1.0) * 9.0) * 0.55 : 0.0; o = vec4(b + vec3(0.22, 0.42, 0.95) * g * 0.5, 1.0); }`, ['c', 'r']);
     // the globe: the land texture, the night side from the sun, a rim light
     P.globe = prog(H + 'in vec3 a; in vec2 uv; uniform mat4 mvp; out vec3 n; out vec2 vuv; void main() { n = a; vuv = uv; gl_Position = mvp * vec4(a, 1.0); }',
-      H + `in vec3 n; in vec2 vuv; uniform sampler2D tex, ntex, dtex, otex; uniform vec3 sun, eye, pj; uniform float night, web, nk; uniform vec2 lights;
-uniform vec2 on; uniform vec4 detB, ovB; out vec4 o;
+      H + `in vec3 n; in vec2 vuv; uniform sampler2D tex, ntex, dtex, otex, gtex; uniform vec3 sun, eye, pj; uniform float night, web, nk; uniform vec2 lights;
+uniform vec3 on; uniform vec4 detB, ovB, gB; uniform float flt; out vec4 o;
 const float PI = 3.14159265;
 // a patch (premultiplied, transparent where its tiles are missing) at p, faded at its edges
 vec4 sub(sampler2D t, vec4 b, vec2 p, vec2 g1, vec2 g2) {
@@ -183,6 +183,15 @@ vec4 sub(sampler2D t, vec4 b, vec2 p, vec2 g1, vec2 g2) {
   vec2 e = min(d, 1.0 - d);
   return textureGrad(t, d, g1 * s, g2 * s) * smoothstep(0.0, 0.02, min(e.x, e.y));
 }
+// the flat map's CSS filter: invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.6)
+vec3 darkMap(vec3 c) {
+  c = 1.0 - c;
+  c = clamp(vec3(dot(c, vec3(-0.574, 1.430, 0.144)), dot(c, vec3(0.426, 0.430, 0.144)), dot(c, vec3(0.426, 1.430, -0.856))), 0.0, 1.0);
+  c = clamp((c * 0.85 - 0.5) * 0.9 + 0.5, 0.0, 1.0);
+  const float s = 0.6;
+  return clamp(vec3(dot(c, vec3(0.213 + 0.787 * s, 0.715 - 0.715 * s, 0.072 - 0.072 * s)), dot(c, vec3(0.213 - 0.213 * s, 0.715 + 0.285 * s, 0.072 - 0.072 * s)),
+    dot(c, vec3(0.213 - 0.213 * s, 0.715 - 0.715 * s, 0.072 + 0.928 * s))), 0.0, 1.0);
+}
 void main() { vec3 N = normalize(n);
   // this pixel's place, in lat/lon (e) and Web Mercator (m); the mesh's uv only for the mip level
   float lat = asin(clamp(N.y, -1.0, 1.0)), la = clamp(lat, -1.4844, 1.4844);
@@ -190,14 +199,16 @@ void main() { vec3 N = normalize(n);
   vec2 gx = dFdx(vuv), gy = dFdy(vuv), k = vec2(1.0, 0.5 / max(cos(la), 0.02)), mx = gx * k, my = gy * k;
   vec3 c = pj.x > 0.5 ? textureGrad(tex, m, mx, my).rgb : textureGrad(tex, e, gx, gy).rgb;
   if (on.x > 0.0) { vec4 d = pj.y > 0.5 ? sub(dtex, detB, m, mx, my) : sub(dtex, detB, e, gx, gy); c = c * (1.0 - d.a) + d.rgb; }
+  if (flt > 0.0) c = darkMap(c);
   if (web > 0.0) { float l = dot(c, vec3(0.299, 0.587, 0.114)); c = mix(vec3(l), c, 0.85) * web; }   // muted for the dark page (web: the style's tone)
   float d = dot(N, sun), day = smoothstep(-0.1, 0.1, d), dark = night * (1.0 - day) * (1.0 - 0.6 * lights.y);
   vec3 city = lights.x > 0.0 ? lights.x * max(textureGrad(ntex, e, gx, gy).rgb - 0.08, 0.0) * 1.6 * vec3(1.0, 0.9, 0.7) : vec3(0.0);
   c = mix(c, c * nk + city, dark);
   if (on.y > 0.0) { vec4 L = sub(otex, ovB, m, mx, my) * (1.0 - 0.3 * dark); c = c * (1.0 - L.a) + L.rgb; }   // names, borders, roads
+  if (on.z > 0.0) { vec4 G = sub(gtex, gB, m, mx, my); c = c * (1.0 - G.a) + G.rgb; }   // the Maidenhead grid
   c += vec3(0.9, 0.45, 0.15) * 0.07 * night * (1.0 - smoothstep(0.0, 0.1, abs(d)));
   float f = 1.0 - max(dot(N, normalize(eye - N)), 0.0);
-  c += vec3(0.25, 0.45, 0.95) * pow(f, 3.5) * 0.38; o = vec4(c, 1.0); }`, ['mvp', 'tex', 'ntex', 'dtex', 'otex', 'sun', 'eye', 'pj', 'night', 'web', 'nk', 'lights', 'on', 'detB', 'ovB']);
+  c += vec3(0.25, 0.45, 0.95) * pow(f, 3.5) * 0.38; o = vec4(c, 1.0); }`, ['mvp', 'tex', 'ntex', 'dtex', 'otex', 'sun', 'eye', 'pj', 'night', 'web', 'nk', 'lights', 'on', 'detB', 'ovB', 'gtex', 'gB', 'flt']);
     // the QSO lines: a ribbon facing the camera, a bright core and a soft glow, lights running along it
     P.line = prog(H + `in vec3 a; in vec3 nx; in vec2 ts; uniform mat4 mvp; uniform vec2 vp; uniform float wpx; out vec2 v;
 void main() { vec4 p = mvp * vec4(a, 1.0), q = mvp * vec4(nx, 1.0);
@@ -247,7 +258,7 @@ void main() { float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard;
     P.dv = vao(P.dot, [['a', 3], ['c', 4], ['k', 1]]);
     P.fv = vao(P.flat, [['a', 3]]);
     P.tex = gl.createTexture();
-    P.blank = gl.createTexture();
+    P.blank = gl.createTexture(); P.gtex = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, P.blank); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]));
     landTexture();
   }
@@ -296,7 +307,7 @@ void main() { float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard;
   const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
   const esri = (l) => (z, x, y) => `${ESRI}${l}/MapServer/tile/${z}/${y}/${x}`;
   const NAMES = esri('Reference/World_Boundaries_and_Places'), ROADS = esri('Reference/World_Transportation');
-  const DARK = esri('Canvas/World_Dark_Gray_Base');
+  const OSM = (z, x, y) => `https://tile.openstreetmap.org/${z}/${x}/${y}.png`;   // the flat map's tiles
   // the online styles: the whole-world picture (base), the sharper patch for the part in view (det:
   // its last level, from how many pixels a degree it starts, sized by device pixels or not), the
   // names and roads over them, how much they are muted for the dark page, how dark by night, how close
@@ -305,8 +316,10 @@ void main() { float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard;
       tone: 0.8, nk: 0.2, minD: 1.0006, credit: 'Imagery: Esri World Imagery, NASA GIBS (Blue Marble, Black Marble) · names, borders, roads: Esri' },
     terrain: { base: { eq: true, tile: TERRAIN }, det: { eq: true, tile: TERRAIN, max: 11, from: 13, dpr: true }, names: NAMES, roads: ROADS,
       tone: 0.7, nk: 0.2, minD: 1.006, credit: 'Relief: NASA GIBS (ASTER GDEM, Black Marble) · names, borders, roads: Esri' },
-    map: { base: { tile: DARK }, det: { tile: DARK, max: 16, from: 6 }, names: esri('Canvas/World_Dark_Gray_Reference'),
-      tone: 1, nk: 0.5, minD: 1.0006, credit: 'Map: Esri World Dark Gray Canvas · night lights: NASA GIBS Black Marble' },
+    // Streets: the flat map's OpenStreetMap tiles at the levels Leaflet would pick (CSS pixels,
+    // always in view), darkened by the flat map's own filter, so the detail comes as it does there
+    map: { base: { tile: OSM, z: 2, fill: '#aad3df' }, det: { tile: OSM, max: 18, from: 0 }, flt: true,
+      tone: 1, nk: 0.5, minD: 1.0006, credit: 'Map: © OpenStreetMap contributors · night lights: NASA GIBS Black Marble' },
   };
   const online = () => src in STYLES;
   const tileDeg = (z) => z >= 3 ? 36 / 2 ** (z - 3) : [288, 144, 72][z];
@@ -324,7 +337,7 @@ void main() { float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard;
     const b = { tex: gl.createTexture(), ok: 0, err: 0, n: rows * cols, ready: false };
     const c = document.createElement('canvas'); c.width = sp.eq ? W : cols * 256; c.height = sp.eq ? W / 2 : rows * 256;
     const g = c.getContext('2d');
-    if (day && sp.eq) g.drawImage(P.offCanvas, 0, 0, c.width, c.height); else { g.fillStyle = day ? '#232427' : '#000'; g.fillRect(0, 0, c.width, c.height); }
+    if (day && sp.eq) g.drawImage(P.offCanvas, 0, 0, c.width, c.height); else { g.fillStyle = day ? sp.fill || '#232427' : '#000'; g.fillRect(0, 0, c.width, c.height); }
     let due = 0, timer = 0;
     const flush = () => { timer = 0; upload(b.tex, c, true); b.ready = true; dirty(); };
     const later = () => { if (!timer) timer = setTimeout(flush, Math.max(0, due - performance.now())); due = performance.now() + 400; };
@@ -336,7 +349,7 @@ void main() { float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard;
     return b;
   }
   // a style's whole-world picture, loaded the first time it is shown
-  const baseOf = (st) => web.base[st] || (web.base[st] = world(STYLES[st].base, 3, 4096, true));
+  const baseOf = (st) => web.base[st] || (web.base[st] = world(STYLES[st].base, STYLES[st].base.z || 3, 4096, true));
   function startWeb() {
     if (!gl || !online()) return;
     baseOf(src);
@@ -421,7 +434,70 @@ void main() { float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard;
     else loadPatch(web.ovl, P.otex, `${src}/${ov.length}${layers.names ? 'n' : ''}/${go.z}/${go.x0}/${go.x1}/${go.y0}/${go.y1}`, go, (x, y, z) => ov.map(([f, a]) => [f(z, x, y), a]));
   }
   let detT = 0;
-  const detailSoon = () => { clearTimeout(detT); detT = setTimeout(updateDetail, 450); };
+  const detailSoon = () => { clearTimeout(detT); detT = setTimeout(() => { updateDetail(); updateGrid(); }, 450); };
+  // ── the Maidenhead grid, drawn here (offline too): fields (20° × 10°), squares (2° × 1°) and
+  // subsquares (5′ × 2.5′) as the zoom allows, each labelled where its name fits, painted on the
+  // ground as a Web Mercator patch for the part in view (its lettering a steady size on screen)
+  const MHU = 'ABCDEFGHIJKLMNOPQR', MHL = 'abcdefghijklmnopqrstuvwx';
+  function locator(lat, lon, n) {
+    const x = lon + 180, y = lat + 90;
+    let s = MHU[Math.floor(x / 20)] + MHU[Math.floor(y / 10)];
+    if (n > 2) s += Math.floor(x % 20 / 2) + '' + Math.floor(y % 10);
+    if (n > 4) s += MHL[Math.floor(x % 2 * 12)] + MHL[Math.floor(y % 1 * 24)];
+    return s;
+  }
+  const GRID = [{ dx: 20, dy: 10, n: 2, lw: 1.3, a: 0.5, fs: 13, min: 0 }, { dx: 2, dy: 1, n: 4, lw: 0.9, a: 0.3, fs: 11, min: 30 }, { dx: 1 / 12, dy: 1 / 24, n: 6, lw: 0.8, a: 0.28, fs: 10, min: 30 }];
+  let grid = null;
+  function updateGrid() {
+    if (!gl || mode !== 'globe') return;
+    if (!layers.grid) { if (grid) { grid = null; dirty(); } return; }
+    if (!M) { detailSoon(); return; }
+    const dpr = window.devicePixelRatio || 1, pxDeg = M.pxu * RAD, w = cv.clientWidth, h = cv.clientHeight;
+    const cap = Math.acos(1 / cam.d) / RAD, clat = Math.max(-85, Math.min(85, cam.lat)), cphi = Math.cos(clat * RAD);
+    const clon = ((cam.lon + 180) % 360 + 360) % 360 - 180;
+    const extLat = Math.min(h / 2 / pxDeg, cap) * 1.25, extLon = Math.min(180, Math.min(w / 2 / pxDeg, cap) * 1.25 / Math.max(0.15, cphi));
+    const lonA = clon - extLon, lonB = clon + extLon, latT = Math.min(85, clat + extLat), latB = Math.max(-85, clat - extLat);
+    let u0 = (lonA + 180) / 360, u1 = (lonB + 180) / 360;
+    const v0 = mercY(latT), v1 = mercY(latB);
+    const s = Math.min(360 * pxDeg * cphi * dpr, 4096 / (u1 - u0), 4096 / (v1 - v0));
+    const c = document.createElement('canvas'); c.width = Math.ceil((u1 - u0) * s); c.height = Math.ceil((v1 - v0) * s);
+    const g = c.getContext('2d');
+    const X = (lon) => ((lon + 180) / 360 - u0) * s, Y = (lat) => (mercY(lat) - v0) * s;
+    const cpx = (lat) => s / (360 * Math.max(0.05, Math.cos(lat * RAD)) * pxDeg);   // canvas pixels a CSS pixel, at that latitude
+    // the lines: every level whose cells are wide enough on screen (min px)
+    for (const L of GRID) {
+      const k0 = Math.ceil((lonA + 180) / L.dx), k1 = Math.floor((lonB + 180) / L.dx), j0 = Math.ceil((latB + 90) / L.dy), j1 = Math.floor((latT + 90) / L.dy);
+      if (L.dx * pxDeg * cphi < L.min || k1 - k0 > 900 || j1 - j0 > 900) break;
+      g.strokeStyle = `rgba(251, 191, 36, ${L.a})`; g.lineWidth = L.lw * cpx(clat);
+      g.beginPath();
+      for (let k = k0; k <= k1; k++) { const x = X(k * L.dx - 180); g.moveTo(x, 0); g.lineTo(x, c.height); }
+      for (let j = j0; j <= j1; j++) { const y = Y(j * L.dy - 90); g.moveTo(0, y); g.lineTo(c.width, y); }
+      g.stroke();
+    }
+    // the names: the finest level whose names fit in its cells
+    const fit = GRID.filter((L) => L.n * 7.2 + 8 <= L.dx * pxDeg * cphi * 0.9 && L.fs + 4 <= L.dy * pxDeg * 0.9).pop();
+    if (fit) {
+      const i0 = Math.floor((lonA + 180) / fit.dx), i1 = Math.floor((lonB + 180) / fit.dx), j0 = Math.floor((latB + 90) / fit.dy), j1 = Math.floor((latT + 90) / fit.dy);
+      if ((i1 - i0 + 1) * (j1 - j0 + 1) <= 2500) {
+        g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+        for (let j = j0; j <= j1; j++) {
+          const lat = (j + 0.5) * fit.dy - 90;
+          if (lat > 85 || lat < -85) continue;
+          const q = cpx(lat), y = Y(lat);
+          g.font = `600 ${(fit.fs * q).toFixed(1)}px "JetBrains Mono", ui-monospace, monospace`;
+          g.lineWidth = 3 * q; g.strokeStyle = 'rgba(7, 9, 15, 0.75)'; g.fillStyle = 'rgba(253, 224, 140, 0.85)';
+          for (let i = i0; i <= i1; i++) {
+            const lon = (i + 0.5) * fit.dx - 180, name = locator(lat, ((lon + 540) % 360) - 180, fit.n), x = X(lon);
+            g.strokeText(name, x, y); g.fillText(name, x, y);
+          }
+        }
+      }
+    }
+    if (u0 < 0) { u0 += 1; u1 += 1; }
+    upload(P.gtex, c, false, true);
+    grid = { b: [u0, v0, u1, v1] };
+    dirty();
+  }
   function att() {
     const a = $g('g-att');
     if (!a) return;
@@ -482,7 +558,7 @@ void main() { float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard;
 
   // ── drawing ──
   let queued = false, lastT = 0, items = [], listDirty = true;
-  function dirty() { if (!queued && mode === 'globe') { queued = true; requestAnimationFrame(frame); } }
+  function dirty() { if (mode === 'map') { req2(); return; } if (!queued && mode === 'globe') { queued = true; requestAnimationFrame(frame); } }
   function frame(t) {
     queued = false;
     if (mode !== 'globe' || document.hidden || !gl) return;
@@ -521,13 +597,16 @@ void main() { float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard;
     const zf = Math.max(0, Math.min(1, (M.pxu * RAD - 30) / 120));   // zoomed in to a region: the night lighter, its lights gone (they are 500 m pixels)
     gl.uniform2f(P.globe.u.lights, nightOn ? 1 - zf : 0, zf);
     gl.uniform3f(P.globe.u.pj, on && !st.base.eq ? 1 : 0, on && !st.det.eq ? 1 : 0, 1);
-    gl.uniform2f(P.globe.u.on, det ? 1 : 0, ovl ? 1 : 0);
+    const gr = layers.grid && grid;
+    gl.uniform3f(P.globe.u.on, det ? 1 : 0, ovl ? 1 : 0, gr ? 1 : 0); gl.uniform1f(P.globe.u.flt, on && st.flt ? 1 : 0);
     if (det) gl.uniform4fv(P.globe.u.detB, det.b);
     if (ovl) gl.uniform4fv(P.globe.u.ovB, ovl.b);
+    if (gr) gl.uniform4fv(P.globe.u.gB, grid.b);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, on ? base.tex : P.tex); gl.uniform1i(P.globe.u.tex, 0);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, nightOn ? web.nightB.tex : P.blank); gl.uniform1i(P.globe.u.ntex, 1);
     gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, det ? P.dtex : P.blank); gl.uniform1i(P.globe.u.dtex, 2);
     gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, ovl ? P.otex : P.blank); gl.uniform1i(P.globe.u.otex, 3);
+    gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, gr ? P.gtex : P.blank); gl.uniform1i(P.globe.u.gtex, 4);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindVertexArray(P.sph.v); gl.drawElements(gl.TRIANGLES, P.sphN, gl.UNSIGNED_SHORT, 0);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.depthMask(false);
@@ -685,7 +764,8 @@ void main() { float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard;
     if (e.target.closest('.callk')) { selectCall(e.target.closest('.callk').dataset.call, true); return; }
     const k = r.dataset.k, q = qsos.get(k), on = shownQ().includes(q);
     if (on) { sel.on.delete(k); sel.off.add(k); } else { sel.on.add(k); sel.off.delete(k); }
-    if (!on && q) { const gq = geoOf(q); if (gq) easeTo(gq.mid[0], gq.mid[1], Math.min(6, Math.max(2.2, 1.6 + gq.ang * 1.7))); }
+    if (!on && q && mode === 'map') focus2d(q);
+    else if (!on && q) { const gq = geoOf(q); if (gq) easeTo(gq.mid[0], gq.mid[1], Math.min(6, Math.max(2.2, 1.6 + gq.ang * 1.7))); }
     listDirty = true; dirty();
   });
   $g('g-qso').querySelector('.g-qh').addEventListener('click', (e) => {
@@ -698,6 +778,116 @@ void main() { float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard;
     listDirty = true; dirty();
   });
   setInterval(() => { listDirty = true; dirty(); }, 15000);   // ages, fades, the sun
+
+  // ── the flat map (Map): the same QSO lines over it, glowing, a light per message, a new QSO's
+  // line drawn from the caller, on a canvas over Leaflet or the offline outline; the QSO list beside ──
+  const c2 = $g('g-2d'), g2 = c2.getContext('2d');
+  let q2 = false, hooked = false;
+  function req2() { if (!q2 && mode === 'map' && !document.hidden) { q2 = true; requestAnimationFrame((t) => { q2 = false; if (draw2d(t)) req2(); }); } }
+  const onlineMap = () => mapState.src === 'online' && lmap && !onlineFailed && !$g('map-online').hidden;
+  // this view's projection: [x, y] in the box for [lat, lon], and the longitude at its centre
+  function proj2(W, H) {
+    if (onlineMap()) return { c: lmap.getCenter().lng, at: (la, lo) => { const p = lmap.latLngToContainerPoint([la, lo]); return [p.x, p.y]; } };
+    if (!ov) return null;
+    const s = ovScale(W);
+    return { c: ov.lon, at: (la, lo) => [W / 2 + (lo - ov.lon) * s, H / 2 - (la - ov.lat) * s] };
+  }
+  function path2(q) {                                         // the great circle, a → b, as [lat, lon] (longitudes unwrapped)
+    const A = placeOf(q.a), B = placeOf(q.b);
+    if (!A || !B) return null;
+    const k = A.p.join() + B.p.join();
+    if (!q.g2 || q.g2.k !== k) q.g2 = { k, pts: gcPoints(A.p, B.p, 48), A, B };
+    return q.g2;
+  }
+  const along = (s, f) => { const x = Math.max(0, Math.min(1, f)) * (s.length - 1), i = Math.min(s.length - 2, Math.floor(x)), u = x - i; return [s[i][0] + (s[i + 1][0] - s[i][0]) * u, s[i][1] + (s[i + 1][1] - s[i][1]) * u]; };
+  function glowDot(x, y, r, col, a) {
+    const gr = g2.createRadialGradient(x, y, 0, x, y, r);
+    gr.addColorStop(0, `rgba(255, 255, 255, ${a})`); gr.addColorStop(0.25, col); gr.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    g2.globalAlpha = Math.min(1, a); g2.fillStyle = gr; g2.beginPath(); g2.arc(x, y, r, 0, 2 * Math.PI); g2.fill(); g2.globalAlpha = 1;
+  }
+  function draw2d(t) {
+    if (mode !== 'map') return false;
+    if (!hooked && lmap) {                                    // Leaflet up: follow its moves; its zoom buttons out of the list's way
+      hooked = true;
+      lmap.on('move zoom zoomend moveend resize viewreset', req2);
+      if (lmap.zoomControl) lmap.zoomControl.setPosition('topright');
+    }
+    if (listDirty) renderList();
+    const dpr = window.devicePixelRatio || 1, W = box.clientWidth, H = box.clientHeight;
+    if (!W || !H) return false;
+    if (c2.width !== Math.round(W * dpr) || c2.height !== Math.round(H * dpr)) { c2.width = Math.round(W * dpr); c2.height = Math.round(H * dpr); }
+    g2.setTransform(dpr, 0, 0, dpr, 0, 0); g2.clearRect(0, 0, W, H);
+    const pj = proj2(W, H);
+    if (!pj) return false;
+    const now = performance.now(), sec = Date.now() / 1000, onMap = new Set(mapItems().map((it) => it.c.call)), named = new Map();
+    let anim = false;
+    g2.lineCap = 'round'; g2.lineJoin = 'round';
+    for (const q of shownQ()) {
+      const gq = path2(q);
+      if (!gq) continue;
+      const age = sec - q.last, fade = ofSel(q) ? Math.max(0.6, q.done ? 1 - Math.max(0, age - 600) / 300 : 1)
+        : q.done ? Math.max(0, 1 - Math.max(0, age - 600) / 300) : 1;
+      if (fade <= 0) continue;
+      const sh = Math.round((pj.c - gq.pts[gq.pts.length >> 1][1]) / 360) * 360;   // the copy nearest the view's centre
+      const ab = gq.pts.map(([la, lo]) => pj.at(la, lo + sh));   // a → b on screen
+      let s = ab;
+      const col = qColor(q), live = !q.done && age < 120;
+      // a new QSO: drawn up to its head, from the caller, then the far end flashes
+      const ga = q.born ? now - q.born : 1e9;
+      let head = 1, land = 0;
+      if (ga < 2300) { const u = Math.min(1, ga / 1600); head = 1 - Math.pow(1 - u, 3); land = ga < 1600 ? 0 : 1 - (ga - 1600) / 700; anim = true; } else q.born = 0;
+      const fw = q.bornDir < 0 && ga < 2300 ? s.slice().reverse() : s;
+      if (head < 1) { const n = Math.max(2, Math.ceil(head * (fw.length - 1)) + 1); s = fw.slice(0, n - 1).concat([along(fw, head)]); } else s = fw;
+      g2.globalCompositeOperation = 'lighter';
+      g2.strokeStyle = col;
+      for (const [w, a] of [[9, 0.07], [4.5, 0.16], [q.done ? 1.4 : 2, q.done ? 0.5 : 0.85]]) {
+        g2.globalAlpha = a * fade; g2.lineWidth = w; g2.beginPath();
+        s.forEach(([x, y], i) => (i ? g2.lineTo(x, y) : g2.moveTo(x, y))); g2.stroke();
+      }
+      g2.globalAlpha = 1;
+      if (head < 1) { const [x, y] = s[s.length - 1]; glowDot(x, y, 10, col, 1); }
+      if (land > 0) { const [x, y] = fw[fw.length - 1]; glowDot(x, y, 8 + 14 * (1 - land), col, land); }
+      q.pulses = q.pulses.filter((p) => now - p.t0 < 2600);
+      for (const p of q.pulses.slice(-6)) {                   // a message: a light running from its sender
+        const u = (now - p.t0) / 2000;
+        if (u < 0 || u > 1.15) continue;
+        const f = p.dir > 0 ? Math.min(1, u) : 1 - Math.min(1, u), a = 1.3 * (1 - Math.max(0, u - 1) / 0.15);
+        for (let k = 4; k >= 0; k--) { const [x, y] = along(ab, f - p.dir * k * 0.012); glowDot(x, y, 4 + (k ? 2 : 6), col, a * (1 - k / 5)); }
+        anim = true;
+      }
+      if (live) { const [x, y] = along(ab, (t / 4000) % 1); glowDot(x, y, 6, col, 0.45); anim = true; }
+      g2.globalCompositeOperation = 'source-over';
+      for (const [call, pl, i] of [[q.a, gq.A, 0], [q.b, gq.B, gq.pts.length - 1]]) {   // the ends the map does not show already
+        if (onMap.has(call) || (pl.me)) continue;
+        const [x, y] = pj.at(gq.pts[i][0], gq.pts[i][1] + sh);
+        if (!named.has(call)) named.set(call, [x, y, pl.exact]);
+      }
+    }
+    g2.font = '600 11px "JetBrains Mono", ui-monospace, monospace';
+    for (const [call, [x, y, exact]] of named) {
+      if (x < -20 || y < -20 || x > W + 20 || y > H + 20) continue;
+      g2.beginPath(); g2.arc(x, y, 4.5, 0, 2 * Math.PI);
+      g2.lineWidth = 2; g2.strokeStyle = callColor(call); if (exact) { g2.fillStyle = callColor(call); g2.fill(); } g2.stroke();
+      if (mapState.labels) {
+        g2.lineWidth = 3; g2.strokeStyle = 'rgba(7, 9, 15, 0.85)'; g2.strokeText(call, x + 8, y + 4);
+        g2.fillStyle = callColor(call); g2.fillText(call, x + 8, y + 4);
+      }
+    }
+    return anim;
+  }
+  // a row clicked on the flat map: the map moves to fit its line
+  function focus2d(q) {
+    const gq = path2(q);
+    if (!gq) return;
+    const [a, b] = [gq.pts[0], gq.pts[gq.pts.length - 1]], mid = gq.pts[gq.pts.length >> 1];
+    if (onlineMap()) { lmap.fitBounds([a, b], { padding: [80, 80], maxZoom: 7 }); return; }
+    if (!ov) return;
+    const span = Math.max(Math.abs(b[1] - a[1]) * 1.4, Math.abs(b[0] - a[0]) * 2.2, 8);
+    ov.lon = mid[1]; ov.lat = mid[0]; ov.z = Math.max(1, Math.min(24, 360 / span));
+    renderOffline();
+  }
+  const renderOffline0 = renderOffline;
+  renderOffline = function () { renderOffline0(); req2(); };
 
   // a card opened anywhere (the decodes, the cards, the log): the globe eases round to its station
   function toStation(call) {
@@ -743,7 +933,7 @@ void main() { float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard;
     panel.classList.toggle('globe-on', m === 'globe');
     for (const l of hideIn) l.hidden = m === 'globe';
     if (m === 'globe') { if (!home && !UI.get('g_cam', null)) easeTo(0, 0); applyGlobeSrc(); }
-    else { applySrc(); renderMap0(); }
+    else { applySrc(); renderMap0(); req2(); }
   }
   const segSet = UI.seg($g('g-seg'), mode, setMode);
   if (!gl) { const b = $g('g-seg').querySelector('[data-v="globe"]'); b.disabled = true; b.title = 'The globe needs WebGL2'; }
@@ -753,6 +943,7 @@ void main() { float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard;
   setInterval(() => { if (!homed && home) { homed = true; if (!UI.get('g_cam', null)) easeTo(home[0], home[1], 3.2); else dirty(); } }, 500);
   new ResizeObserver(() => { dirty(); detailSoon(); }).observe(box);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) dirty(); });
+  new ResizeObserver(() => req2()).observe(box);
 
   // a link to a call (the band page's decodes: /ft8#call=K1ABC) opens its card
   function fromHash() {

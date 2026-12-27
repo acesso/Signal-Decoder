@@ -20,6 +20,24 @@ them into a version section when cutting a release.
   joins Satellite, Terrain and Outline. Satellite is sharper close up, and the
   layers are now Names and Roads. City lights fade as you zoom in to a region,
   and the night side is lighter there.
+- Bridge `/ft8` globe: a new Streets style uses the flat map's own
+  OpenStreetMap tiles, darkened the same way, so its detail builds up as you
+  zoom just as on the flat map. It replaces the dark gray map.
+
+### Added
+
+- Bridge `/ft8` globe: a Grid layer, the Maidenhead locator grid drawn on the
+  ground (fields, then squares, then subsquares as you zoom in, each with its
+  name), offline too.
+- Bridge `/ft8` flat map: the QSO list (Ours, All live, None) and the globe's
+  QSO lines, glowing in their track's colour, with a light per message and a
+  new QSO's line drawn from the caller. Clicking a QSO fits the map to its
+  line. This works on the online map and on the offline outline.
+
+### Fixed
+
+- Bridge `/ft8`: the online flat map no longer breaks when the page opens on
+  it (Leaflet was started twice).
 
 ## [0.34.0] - 2026-12-26
 

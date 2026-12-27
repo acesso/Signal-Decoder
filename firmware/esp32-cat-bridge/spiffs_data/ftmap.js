@@ -342,7 +342,7 @@ function renderMap() {
 
 // ── Online: Leaflet and OpenStreetMap ─────────────────────────────────────
 
-let lmap = null, llayer = null, onlineFailed = false, tileOk = 0, tileErr = 0;
+let lmap = null, llayer = null, onlineFailed = false, tileOk = 0, tileErr = 0, lstarting = false;
 function loadLeaflet() {
   return new Promise((res, rej) => {
     if (window.L) { res(window.L); return; }
@@ -363,10 +363,13 @@ async function startOnline() {
   $('map-online').hidden = false;
   $('map-offline').hidden = true;
   if (lmap) { lmap.invalidateSize(); ftContactsShow(); return; }
+  if (lstarting) return;                // a second call while Leaflet loads (the page opening on the map)
+  lstarting = true;
   note('Loading the online map…');
   try {
     await loadLeaflet();
   } catch (e) {
+    lstarting = false;
     onlineFailed = true;
     note(`The online map could not load (${esc(e.message)}: no internet?): the offline outline instead.`);
     startOffline(true);
