@@ -22,6 +22,7 @@
   // ── the page's parts: the toggle, the canvas, the overlays ──
   panel.querySelector('.mapbar').insertAdjacentHTML('afterbegin',
     '<span class="ui-seg" id="g-seg" title="The globe, or the flat map"><button data-v="globe">Globe</button><button data-v="map">Map</button></span>' +
+    '<label class="g-grid2" title="The Maidenhead locator grid: fields, squares and subsquares as you zoom in"><input type="checkbox" id="g-grid2"> Grid</label>' +
     '<span class="g-srcl" title="Satellite, Terrain and Streets: imagery or relief with names, borders and roads (NASA GIBS, Esri), or the flat map’s OpenStreetMap, loaded by this browser from the internet; Outline: offline, the outlines from the bridge">Globe map ' +
     '<span class="ui-seg" id="g-src"><button data-v="web">Satellite</button><button data-v="terrain">Terrain</button><button data-v="map">Streets</button><button data-v="off">Outline</button></span></span>');
   box.insertAdjacentHTML('beforeend', `
@@ -41,9 +42,12 @@
   const cv = $g('g-cv'), labBox = $g('g-lab');
   const layers = { lines: true, rings: true, night: mapState.night, labels: mapState.labels, names: true, roads: true, grid: false, ...UI.get('g_layers', {}) };
   let src = UI.get('g_src', mapState.src === 'online' ? 'web' : 'off');
+  const grid2 = $g('g-grid2');
+  grid2.checked = !!layers.grid;
+  grid2.onchange = () => { layers.grid = grid2.checked; UI.set('g_layers', layers); $g('g-layers').querySelector('[data-l="grid"]').checked = grid2.checked; updateGrid(); dirty(); };
   for (const c of $g('g-layers').querySelectorAll('input')) {
     c.checked = !!layers[c.dataset.l];
-    c.onchange = () => { layers[c.dataset.l] = c.checked; UI.set('g_layers', layers); if (c.dataset.l === 'names' || c.dataset.l === 'roads') updateDetail(); if (c.dataset.l === 'grid') updateGrid(); dirty(); };
+    c.onchange = () => { layers[c.dataset.l] = c.checked; UI.set('g_layers', layers); if (c.dataset.l === 'names' || c.dataset.l === 'roads') updateDetail(); if (c.dataset.l === 'grid') { grid2.checked = c.checked; updateGrid(); } dirty(); };
   }
   $g('g-kx').onclick = () => { const k = $g('g-key'); k.classList.toggle('shut'); $g('g-kx').textContent = k.classList.contains('shut') ? '▸' : '▾'; UI.set('g_key_shut', k.classList.contains('shut')); };
   if (UI.get('g_key_shut', false)) { $g('g-key').classList.add('shut'); $g('g-kx').textContent = '▸'; }
@@ -528,6 +532,9 @@ void main() { float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard;
     const m = M.mvp, X = m[0] * v[0] + m[4] * v[1] + m[8] * v[2] + m[12], Y = m[1] * v[0] + m[5] * v[1] + m[9] * v[2] + m[13], Wc = m[3] * v[0] + m[7] * v[1] + m[11] * v[2] + m[15];
     return [(X / Wc * 0.5 + 0.5) * w, (0.5 - Y / Wc * 0.5) * h];
   }
+  // how far over the ground the dots and rings sit: enough to clear the mesh from afar, almost on
+  // the ground close up (lifted, they would drift off their place as the view comes down)
+  const liftNow = () => 1 + Math.min(3e-4, Math.max(2e-5, (cam.d - 1) * 0.01));
   const facing = (v) => dot(v, M.eye) > 1.0;                // on the near side: over the horizon (|v| about 1)
   function easeTo(lat, lon, d) {
     let dl = lon - goal.lon; while (dl > 180) dl -= 360; while (dl < -180) dl += 360;
@@ -553,7 +560,44 @@ void main() { float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard;
     if (d && !d.moved) { const it = pickDot(e); if (it) { selectCall(it.call, true); } }
     UI.set('g_cam', { lat: goal.lat, lon: goal.lon, d: goal.d });
   });
-  cv.addEventListener('wheel', (e) => { e.preventDefault(); goal.d = Math.max(minD(), Math.min(7, goal.d * Math.pow(1.0012, e.deltaY * (e.deltaMode === 1 ? 16 : 1)))); dirty(); }, { passive: false });
+  // the point of the globe under a pixel of the canvas for a camera (lat, lon, d), or null off the globe
+  function under(sx, sy, k) {
+    const w = cv.clientWidth, h = cv.clientHeight, e = xyz(k.lat, k.lon).map((v) => v * k.d), z = norm(e);
+    const x = norm(cross([0, 1, 0], z)), y = cross(z, x), f = 1 / Math.tan(FOV / 2);
+    const X = (sx / w * 2 - 1) * (w / h) / f, Y = (1 - sy / h * 2) / f;
+    const d = norm([0, 1, 2].map((i) => x[i] * X + y[i] * Y - z[i]));
+    const b = dot(e, d), c = dot(e, e) - 1, disc = b * b - c;
+    if (disc < 0) return null;
+    const t = -b - Math.sqrt(disc);
+    return t > 0 ? ll(e.map((v, i) => v + d[i] * t)) : null;
+  }
+  // the wheel: the height over the ground grows or shrinks by a steady step, so the last steps
+  // down are as gentle as the first; the point under the cursor stays under it
+  cv.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const dy = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1);
+    const h0 = goal.d - 1, h1 = Math.max(minD() - 1, Math.min(6, h0 * Math.pow(1.0016, dy)));
+    if (Math.abs(h1 - h0) < 1e-9) return;
+    // the point under the cursor in the view we are heading to stays under it: a first guess (near
+    // the ground the view scales with the height), then corrected by casting the cursor's ray again
+    const r = cv.getBoundingClientRect(), sx = e.clientX - r.left, sy = e.clientY - r.top, p = under(sx, sy, goal);
+    const next = { lat: goal.lat, lon: goal.lon, d: 1 + h1 };
+    if (p) {
+      const a = xyz(goal.lat, goal.lon), b = xyz(p[0], p[1]), ang = Math.acos(Math.max(-1, Math.min(1, dot(a, b))));
+      if (ang > 1e-9 && ang < Math.PI / 2) { const c = ll(slerp(a, b, Math.max(-1, 1 - h1 / h0), ang)); next.lat = c[0]; next.lon = goal.lon + (((c[1] - goal.lon) % 360) + 540) % 360 - 180; }
+      for (let i = 0; i < 4; i++) {
+        const q = under(sx, sy, next);
+        if (!q) break;
+        let dl = p[1] - q[1]; while (dl > 180) dl -= 360; while (dl < -180) dl += 360;
+        next.lat += p[0] - q[0]; next.lon += dl;
+        if (Math.abs(p[0] - q[0]) + Math.abs(dl) < 1e-9) break;
+      }
+      if (Math.abs(next.lat) <= 80) { goal.lat = next.lat; goal.lon = next.lon; }
+    }
+    goal.d = 1 + h1; vel = [0, 0];
+    UI.set('g_cam', { lat: goal.lat, lon: goal.lon, d: goal.d });
+    dirty();
+  }, { passive: false });
   cv.addEventListener('pointerleave', () => { const t = $g('tip'); if (t) t.style.display = 'none'; });
 
   // ── drawing ──
@@ -621,13 +665,13 @@ void main() { float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard;
   }
   function ringCentre() { const pl = ctSel && placeOf(ctSel); return pl ? pl.p : home; }
   function rings(c) {
-    const a = c[0] * RAD, b = c[1] * RAD, v = [];
+    const a = c[0] * RAD, b = c[1] * RAD, v = [], lr = liftNow() - 1e-5;
     for (const km of [1000, 5000, 10000]) {
       const d = km / 6371;
       for (let i = 0; i < 120; i++) for (const j of [i, i + 1]) {
         const br = j / 120 * 2 * Math.PI, la = Math.asin(Math.sin(a) * Math.cos(d) + Math.cos(a) * Math.sin(d) * Math.cos(br));
         const lo = b + Math.atan2(Math.sin(br) * Math.sin(d) * Math.cos(a), Math.cos(d) - Math.sin(a) * Math.sin(la));
-        v.push(...xyz(la / RAD, lo / RAD).map((x) => x * 1.0002));
+        v.push(...xyz(la / RAD, lo / RAD).map((x) => x * lr));
       }
     }
     gl.useProgram(P.flat.p); gl.uniformMatrix4fv(P.flat.u.mvp, false, M.mvp); gl.uniform4f(P.flat.u.c, 0.24, 0.33, 0.48, 1);
@@ -640,7 +684,7 @@ void main() { float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard;
     if (!A || !B) return null;
     const va = xyz(...A.p), vb = xyz(...B.p), ang = Math.acos(Math.max(-1, Math.min(1, dot(va, vb))));
     const n = Math.max(8, Math.ceil(ang / RAD / 2)), lift = 0.012 + 0.2 * ang / Math.PI, pts = [];
-    for (let i = 0; i <= n; i++) { const t = i / n, p = slerp(va, vb, t, ang), r = 1 + 0.0003 + lift * Math.sin(Math.PI * t); pts.push(p.map((x) => x * r)); }
+    for (let i = 0; i <= n; i++) { const t = i / n, p = slerp(va, vb, t, ang), r = 1 + 0.00003 + lift * Math.sin(Math.PI * t); pts.push(p.map((x) => x * r)); }
     const data = new Float32Array((n + 1) * 2 * 8);
     for (let i = 0, o = 0; i <= n; i++) {
       const p = pts[i], q2 = i < n ? pts[i + 1] : pts[i].map((x, k) => 2 * x - pts[i - 1][k]);
@@ -685,10 +729,10 @@ void main() { float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard;
     return anim;
   }
   function dots() {
-    const now = Date.now() / 1000, v = [];
+    const now = Date.now() / 1000, v = [], lf = liftNow();
     items = [];
     const add = (call, pl, col, a) => {
-      const p = xyz(...pl.p).map((x) => x * 1.0003), rgb = hexRgb(col);
+      const p = xyz(...pl.p).map((x) => x * lf), rgb = hexRgb(col);
       v.push(...p, ...rgb, a, pl.me ? 2 : pl.exact ? 0 : 1);
       items.push({ call, p, pl });
     };
@@ -787,10 +831,14 @@ void main() { float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard;
   const onlineMap = () => mapState.src === 'online' && lmap && !onlineFailed && !$g('map-online').hidden;
   // this view's projection: [x, y] in the box for [lat, lon], and the longitude at its centre
   function proj2(W, H) {
-    if (onlineMap()) return { c: lmap.getCenter().lng, at: (la, lo) => { const p = lmap.latLngToContainerPoint([la, lo]); return [p.x, p.y]; } };
+    if (onlineMap()) {
+      const b = lmap.getBounds();
+      return { c: lmap.getCenter().lng, at: (la, lo) => { const p = lmap.latLngToContainerPoint([la, lo]); return [p.x, p.y]; }, bounds: { w: b.getWest(), e: b.getEast(), s: b.getSouth(), n: b.getNorth() } };
+    }
     if (!ov) return null;
     const s = ovScale(W);
-    return { c: ov.lon, at: (la, lo) => [W / 2 + (lo - ov.lon) * s, H / 2 - (la - ov.lat) * s] };
+    return { c: ov.lon, at: (la, lo) => [W / 2 + (lo - ov.lon) * s, H / 2 - (la - ov.lat) * s],
+      bounds: { w: ov.lon - W / 2 / s, e: ov.lon + W / 2 / s, s: ov.lat - H / 2 / s, n: ov.lat + H / 2 / s } };
   }
   function path2(q) {                                         // the great circle, a → b, as [lat, lon] (longitudes unwrapped)
     const A = placeOf(q.a), B = placeOf(q.b);
@@ -804,6 +852,38 @@ void main() { float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard;
     const gr = g2.createRadialGradient(x, y, 0, x, y, r);
     gr.addColorStop(0, `rgba(255, 255, 255, ${a})`); gr.addColorStop(0.25, col); gr.addColorStop(1, 'rgba(0, 0, 0, 0)');
     g2.globalAlpha = Math.min(1, a); g2.fillStyle = gr; g2.beginPath(); g2.arc(x, y, r, 0, 2 * Math.PI); g2.fill(); g2.globalAlpha = 1;
+  }
+  // the Maidenhead grid on the flat map (Leaflet's Mercator or the outline's lat/lon: lines of a
+  // longitude stay upright, of a latitude level, in both), the levels and names as on the globe
+  function grid2d(pj, W, H) {
+    const bd = pj.bounds, X = (lon) => pj.at(0, lon)[0], Y = (lat) => pj.at(lat, pj.c)[1];
+    const wpx = (L, lat) => X(L.dx) - X(0), hpx = (L, lat) => Math.abs(Y(Math.max(-89, lat - L.dy / 2)) - Y(Math.min(89, lat + L.dy / 2)));
+    const ink = DARK ? [251, 191, 36] : [194, 65, 12], clat = (bd.s + bd.n) / 2;
+    g2.lineWidth = 1;
+    for (const L of GRID) {
+      const k0 = Math.ceil((bd.w + 180) / L.dx), k1 = Math.floor((bd.e + 180) / L.dx), j0 = Math.ceil((Math.max(-90, bd.s) + 90) / L.dy), j1 = Math.floor((Math.min(90, bd.n) + 90) / L.dy);
+      if (wpx(L, clat) < L.min || k1 - k0 > 900 || j1 - j0 > 900) break;
+      g2.strokeStyle = `rgba(${ink}, ${L.a + (DARK ? 0 : 0.15)})`; g2.lineWidth = L.lw;
+      g2.beginPath();
+      for (let k = k0; k <= k1; k++) { const x = Math.round(X(k * L.dx - 180)) + 0.5; g2.moveTo(x, 0); g2.lineTo(x, H); }
+      for (let j = j0; j <= j1; j++) { const y = Math.round(Y(j * L.dy - 90)) + 0.5; g2.moveTo(0, y); g2.lineTo(W, y); }
+      g2.stroke();
+    }
+    const fit = GRID.filter((L) => L.n * 7.2 + 8 <= wpx(L, clat) * 0.9 && L.fs + 4 <= hpx(L, clat) * 0.9).pop();
+    if (!fit) return;
+    const i0 = Math.floor((bd.w + 180) / fit.dx), i1 = Math.floor((bd.e + 180) / fit.dx), j0 = Math.floor((Math.max(-85, bd.s) + 90) / fit.dy), j1 = Math.floor((Math.min(85, bd.n) + 90) / fit.dy);
+    if ((i1 - i0 + 1) * (j1 - j0 + 1) > 2500) return;
+    g2.font = `600 ${fit.fs}px "JetBrains Mono", ui-monospace, monospace`; g2.textAlign = 'center'; g2.textBaseline = 'middle'; g2.lineJoin = 'round';
+    g2.lineWidth = 3; g2.strokeStyle = DARK ? 'rgba(7, 9, 15, 0.75)' : 'rgba(255, 255, 255, 0.85)'; g2.fillStyle = DARK ? 'rgba(253, 224, 140, 0.9)' : 'rgba(154, 52, 18, 0.95)';
+    for (let j = j0; j <= j1; j++) {
+      const lat = (j + 0.5) * fit.dy - 90, y = Y(lat);
+      if (y < -10 || y > H + 10 || fit.fs + 4 > hpx(fit, lat) * 0.9) continue;
+      for (let i = i0; i <= i1; i++) {
+        const lon = (i + 0.5) * fit.dx - 180, x = X(lon), name = locator(lat, ((lon + 540) % 360) - 180, fit.n);
+        g2.strokeText(name, x, y); g2.fillText(name, x, y);
+      }
+    }
+    g2.textAlign = 'start'; g2.textBaseline = 'alphabetic';
   }
   function draw2d(t) {
     if (mode !== 'map') return false;
@@ -821,6 +901,7 @@ void main() { float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard;
     if (!pj) return false;
     const now = performance.now(), sec = Date.now() / 1000, onMap = new Set(mapItems().map((it) => it.c.call)), named = new Map();
     let anim = false;
+    if (layers.grid) grid2d(pj, W, H);
     g2.lineCap = 'round'; g2.lineJoin = 'round';
     for (const q of shownQ()) {
       const gq = path2(q);
@@ -928,7 +1009,7 @@ void main() { float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard;
   function setMode(m) {
     mode = m;
     UI.set('ft8_view', m);
-    srcSel.closest('.g-srcl').hidden = m !== 'globe';
+    srcSel.closest('.g-srcl').hidden = m !== 'globe'; grid2.closest('label').hidden = m === 'globe';
     box.classList.toggle('globe-on', m === 'globe');
     panel.classList.toggle('globe-on', m === 'globe');
     for (const l of hideIn) l.hidden = m === 'globe';

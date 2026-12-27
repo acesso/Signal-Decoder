@@ -28,7 +28,8 @@ them into a version section when cutting a release.
 
 - Bridge `/ft8` globe: a Grid layer, the Maidenhead locator grid drawn on the
   ground (fields, then squares, then subsquares as you zoom in, each with its
-  name), offline too.
+  name), offline too. The flat map has it too, with a Grid switch in its bar
+  that shares the setting with the globe.
 - Bridge `/ft8` flat map: the QSO list (Ours, All live, None) and the globe's
   QSO lines, glowing in their track's colour, with a light per message and a
   new QSO's line drawn from the caller. Clicking a QSO fits the map to its
@@ -36,6 +37,10 @@ them into a version section when cutting a release.
 
 ### Fixed
 
+- Bridge `/ft8` globe: the wheel zooms by the height over the ground, so close
+  up it no longer jumps straight to the closest view, and it zooms on the
+  point under the cursor. Station dots and rings sit closer to the ground
+  close up, so they stay where they belong.
 - Bridge `/ft8`: the online flat map no longer breaks when the page opens on
   it (Leaflet was started twice).
 
