@@ -8,6 +8,8 @@
 // job (an I/Q-aware GLSpectrogram view) this component now covers with a
 // real marker/bandwidth system instead of that panel's plain zoom slider.
 import { createEffect, createMemo, createSignal, For, Index, onCleanup, onMount, Show, type JSX } from 'solid-js'
+import { rulerTicks, paintTimeRuler, RowClock } from '$decoder-lib/views/waterfall/timeRuler'
+import { paintLabels, type WfLabel } from '$decoder-lib/views/waterfall/labels'
 import GLSpectrogram, { TEX_H, type GLSpectrogramHandle, type SpectroBand } from './GLSpectrogram'
 import GLSpectrum, { type GLSpectrumHandle } from './GLSpectrum'
 import { createFpsBadge } from './FpsBadge'
@@ -388,28 +390,6 @@ function computeDbTicks(minDb: number, maxDb: number): DbTick[] {
   return out
 }
 
-// ~4 marks top-to-bottom regardless of panel height — dense enough to read
-// "how far back" at a glance, sparse enough to stay unobtrusive. Shared by
-// the ruler labels AND the horizontal grid-line drawing, so both always
-// agree on exactly where a "time" line falls.
-//
-// totalRowsVisible is NOT the same for both rendering paths: the CPU 2D
-// fallback shifts its canvas by exactly 1 real pixel per new row
-// (putImageData), so rows visible = the panel's own pixel height. The GL
-// path (GLSpectrogram.tsx) instead keeps a FIXED 256-row ring texture
-// (TEX_H) that always gets stretched to fill the canvas's current pixel
-// height regardless of that height — so rows visible there is the
-// constant 256, not the panel's height. Passing the wrong one would give
-// a "-Ns" label/line that doesn't match what's actually on screen at that row.
-function computeTimeTicks(secondsPerRow: number, totalRowsVisible: number): DbTick[] {
-  const totalSec = totalRowsVisible * secondsPerRow
-  const count = 4
-  return Array.from({ length: count + 1 }, (_, i) => {
-    const frac = i / count
-    return { y: frac, label: `-${(frac * totalSec).toFixed(0)}s` }
-  }).slice(1) // skip the "-0s" mark at the very top — redundant with "now"
-}
-
 // HTML axis ruler for the plot's non-frequency axis — dB along the
 // spectrum graph's left edge, or elapsed time along the waterfall's right
 // edge. A real flex/block sibling OUTSIDE the plot canvas (not an overlay
@@ -419,7 +399,7 @@ function computeTimeTicks(secondsPerRow: number, totalRowsVisible: number): DbTi
 // drawGridLines), so the ruler's only remaining job is the tick labels.
 function AxisRuler(props: { ticks: DbTick[]; side: 'left' | 'right' }): JSX.Element {
   return (
-    <div class={`relative w-9 shrink-0 select-none ${props.side === 'left' ? 'order-first' : ''}`}>
+    <div class={`relative w-[66px] shrink-0 select-none ${props.side === 'left' ? 'order-first' : ''}`}>
       {props.ticks.map((t) => (
         <div
           class={`absolute flex items-center gap-1 ${props.side === 'left' ? 'right-0 flex-row-reverse' : 'left-0'}`}
@@ -697,6 +677,9 @@ interface Props {
   /** inside a PanelRow panel: no card of its own and no title (the panel's header has it) */
   bare?: boolean
   storageKeyPrefix?: string
+  /** Labels on the waterfall (FT: the decodes' senders in their callsign colours), on the rows of
+   *  their times, in the audio axis (left out on the raw I/Q tap). */
+  waterfallLabels?: WfLabel[]
 }
 
 type IQTapPoint = 'raw' | 'processed'
@@ -1286,14 +1269,13 @@ export default function SignalAnalysisPanel(props: Props): JSX.Element {
     const minHz = displayMinHz(),
       maxHz = displayMaxHz()
     drawGridLines(ctx, w, h, minHz, maxHz, gridVAlpha())
-    // CPU fallback shifts the canvas by exactly 1 real pixel per new row
-    // (putImageData) — see computeTimeTicks' own comment on why this
-    // differs from the GL path's fixed TEX_H basis.
-    drawHorizontalGridLines(ctx, w, h, computeTimeTicks(sg2dSpeed() / 1000, h).map((t) => t.y), gridHAlpha())
+    // the time lines roll with the rows: the ruler's 10 and 30 s marks (one canvas px a row here)
+    drawHorizontalGridLines(ctx, w, h, timeLineFracs(cpuClock, h, h), gridHAlpha())
     const txMarkerHz = props.txMarkerHz ?? 0
     if (txMarkerHz > 0) {
       drawTxMarker(ctx, w, h, txMarkerHz, minHz, maxHz)
     }
+    drawWfLabels(canvas, cpuClock, h)
   }
 
   // Grid overlay for the GL waterfall — a plain 2D canvas layered on top
@@ -1302,12 +1284,49 @@ export default function SignalAnalysisPanel(props: Props): JSX.Element {
   function drawGlGrid(canvas: HTMLCanvasElement) {
     const ctx = canvas.getContext('2d')
     if (!ctx) return
+    // the overlay at the screen's own pixels (the labels' text stays sharp)
+    const dpr = window.devicePixelRatio || 1
+    const pw = Math.round((canvas.clientWidth || 640) * dpr), ph = Math.round(sgH() * dpr)
+    if (canvas.width !== pw) canvas.width = pw
+    if (canvas.height !== ph) canvas.height = ph
     const w = canvas.width,
       h = canvas.height
     ctx.clearRect(0, 0, w, h)
     if (sgView() !== 'waterfall') return
     drawGridLines(ctx, w, h, displayMinHz(), displayMaxHz(), gridVAlpha())
-    drawHorizontalGridLines(ctx, w, h, computeTimeTicks(glRowInterval() / 1000, TEX_H).map((t) => t.y), gridHAlpha())
+    // the time lines roll with the rows: the ruler's 10 and 30 s marks (TEX_H rows stretched to h)
+    drawHorizontalGridLines(ctx, w, h, timeLineFracs(glClock, TEX_H, h), gridHAlpha())
+    drawWfLabels(canvas, glClock, TEX_H)
+  }
+
+  // ── the rolling UTC ruler (lib/views/waterfall/timeRuler.ts): beside the plot, as on the bridge ──
+  const glClock = new RowClock(50)
+  const cpuClock = new RowClock(50)
+  createEffect(() => glClock.setNominal(glRowInterval()))
+  createEffect(() => cpuClock.setNominal(sg2dSpeed()))
+  /** the 10 and 30 s marks as fractions of the plot's height */
+  function timeLineFracs(clock: RowClock, rows: number, h: number): number[] {
+    return rulerTicks(clock.head, clock.pxPerSec(rows, h), h).filter((k) => k.every >= 10).map((k) => k.y / h)
+  }
+  let timeRulerEl: HTMLCanvasElement | undefined
+  function drawTimeRulerNow() {
+    const el = timeRulerEl
+    if (!el) return
+    const h = sgH(), clock = glFailed() ? cpuClock : glClock, rows = glFailed() ? h : TEX_H
+    paintTimeRuler(el, rulerTicks(clock.head, clock.pxPerSec(rows, h), h), { width: el.clientWidth || 66, height: h, plotSide: 'left' })
+  }
+  /** the labels (FT decodes) over a 2D waterfall canvas whose internal width may be stretched: drawn
+   *  in CSS px on a context scaled to it */
+  function drawWfLabels(canvas: HTMLCanvasElement, clock: RowClock, rows: number) {
+    const list = props.waterfallLabels
+    if (!list || !list.length || onRawTap() || !clock.head) return
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return
+    const cw = canvas.clientWidth || canvas.width, ch = sgH()
+    ctx.save()
+    ctx.setTransform(canvas.width / cw, 0, 0, canvas.height / ch, 0, 0)
+    paintLabels(ctx, list, { width: cw, height: ch, minHz: displayMinHz(), maxHz: displayMaxHz(), yOf: (ms) => clock.yOf(ms, rows, ch) })
+    ctx.restore()
   }
 
   onMount(() => {
@@ -1329,17 +1348,20 @@ export default function SignalAnalysisPanel(props: Props): JSX.Element {
             if (sg && now - sg2dLastTs >= sg2dSpeed()) {
               sg2dLastTs = now
               drawSpectrogram(sg, fd)
+              cpuClock.push()
               sgFps.tick()
             }
           } else if (now - glLastTs >= glRowInterval()) {
             glLastTs = now
             glSg.current?.pushRow(fd)
+            glClock.push()
             sgFps.tick()
           }
         }
       }
       if (ov && glFailed()) drawSgOverlay(ov)
       if (gg && !glFailed()) drawGlGrid(gg)
+      if (sgView() === 'waterfall' || glFailed()) drawTimeRulerNow()
       glSpec.current?.render()
       glSg.current?.render()
       rafId = requestAnimationFrame(tick)
@@ -1563,7 +1585,7 @@ export default function SignalAnalysisPanel(props: Props): JSX.Element {
         </div>
         <div class="flex items-center gap-1">
           <FreqRuler minHz={displayMinHz()} maxHz={displayMaxHz()} vfoHz={axisVfoHz()} />
-          {source() && <div class="w-9 shrink-0" />}
+          {source() && <div class="w-[66px] shrink-0" />}
         </div>
 
         <div class="mt-1 flex items-center gap-1.5 text-[10px] text-ui-t2">
@@ -1694,24 +1716,23 @@ export default function SignalAnalysisPanel(props: Props): JSX.Element {
             <SgFpsBadge />
             {(sgView() === 'waterfall' || glFailed()) && <MarkerGrips host={() => sgContainerEl} />}
           </div>
-          {/* Time axis ruler — a real sibling OUTSIDE the plot (not an
-              overlay on top of the heatmap, per the operator's own
-              feedback that the in-plot overlay competed with the live
-              data for legibility). Row-basis differs by path: see
-              computeTimeTicks' own comment for why glFailed() uses sgH()
-              (real 1px-per-row) while the GL path uses the fixed TEX_H
-              ring depth instead. */}
-          {sgView() === 'waterfall' &&
-            (glFailed() ? (
-              <AxisRuler side="right" ticks={computeTimeTicks(sg2dSpeed() / 1000, sgH())} />
-            ) : (
-              <AxisRuler side="right" ticks={computeTimeTicks(glRowInterval() / 1000, TEX_H)} />
-            ))}
+          {/* The rolling UTC ruler — a real sibling OUTSIDE the plot (not an overlay on
+              the heatmap, which competed with the live data for legibility). Its rows: the
+              GL path stretches its fixed TEX_H ring over the height, the CPU fallback moves
+              one pixel a row (drawTimeRulerNow). */}
+          {(sgView() === 'waterfall' || glFailed()) && (
+            <canvas
+              ref={timeRulerEl}
+              class="w-[66px] shrink-0 select-none"
+              style={{ height: `${sgH()}px` }}
+              title="UTC of the rows: marks every second, longer at 5, 10 and 30 s"
+            />
+          )}
         </div>
         {(sgView() === 'waterfall' || glFailed()) && (
           <div class="flex items-center gap-1">
             <FreqRuler minHz={displayMinHz()} maxHz={displayMaxHz()} vfoHz={axisVfoHz()} />
-            <div class="w-9 shrink-0" />
+            <div class="w-[66px] shrink-0" />
           </div>
         )}
         <div class="flex flex-wrap items-center gap-3 text-xs text-ui-t2">

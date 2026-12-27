@@ -23,6 +23,7 @@ import { DecodeGate } from '$decoder-lib/ft/gate'
 import FTContactsPanel from './FTContactsPanel'
 import MsgText, { snrColor } from './FTMsgText'
 import { answerReady, answerCq } from '$decoder-lib/ft/answerChannel'
+import type { WfLabel } from '$decoder-lib/views/waterfall/labels'
 import FTWasmPanel from './FTWasmPanel'
 import PskReporterPanel from './PskReporterPanel'
 import { createPskReporter } from '$decoder-lib/ft/pskreporter/usePskReporter'
@@ -747,6 +748,21 @@ export default function FTDecoder(props: Props): JSX.Element {
   // ── Derived ───────────────────────────────────────────────────────────
   const windowSec = createMemo(() => FT_WINDOW_SECONDS[props.ftMode])
   const totalMsgs = createMemo(() => processor.state().results.reduce((s, r) => s + r.messages.length, 0))
+  // the decodes on the waterfall (lib/views/waterfall/labels.ts): each sender's call in its colour,
+  // on the row of its window's start. Live windows only (a window's start is wall-clock UTC).
+  const wfLabels = createMemo<WfLabel[]>(() => {
+    const now = Date.now(), out: WfLabel[] = []
+    for (const r of processor.state().results) {
+      const t = r.windowStart.getTime()
+      if (t > now || now - t > 10 * 60_000) continue
+      for (const m of r.messages) {
+        const call = parseFTMsgCached(m.msg).caller
+        if (!call || call.startsWith('<')) continue
+        out.push({ hz: m.freq, atMs: t, text: call, color: contactColor(call) })
+      }
+    }
+    return out
+  })
 
   // ── The bridge's LCD: the decoder's view ("ft-decodes", lib/lcd/views/ftDecodes.ts),
   // and the summary the FT session view also reads (lib/ft/decodeSummary.ts).
@@ -1096,6 +1112,7 @@ export default function FTDecoder(props: Props): JSX.Element {
               markers={(props.txAudioHz ?? 0) > 0 ? [{ freq: props.txAudioHz!, color: '#ef4444', label: 'TX' }] : undefined}
               onMarkerDrag={props.onTxAudioHzChange ? (_i, hz, _shiftKey, committed) => props.onTxAudioHzChange!(hz, committed ?? true) : undefined}
               markerFieldLabel="Tx"
+              waterfallLabels={wfLabels()}
               bare
               class="min-w-0 flex-1"
             />
@@ -1116,6 +1133,7 @@ export default function FTDecoder(props: Props): JSX.Element {
             passband={{ centerHz: props.iqBridge!.state().passbandCenterHz, bandwidthHz: props.iqBridge!.state().passbandBandwidthHz }}
             onPassbandChange={(p) => props.iqBridge!.setPassband(p.centerHz, p.bandwidthHz)}
             markerFieldLabel="Passband"
+            waterfallLabels={wfLabels()}
             bare
             class="min-w-0 flex-1"
           />
